@@ -52,7 +52,10 @@ jobs:
             [.devices | to_entries[]
              | select(.key | startswith("com.apple.CoreSimulator.SimRuntime.iOS-"))
              | .key as $runtime
-             | ($runtime | split("iOS-")[1] | split("-") | map(tonumber)) as $version
+             | ($runtime | ltrimstr("com.apple.CoreSimulator.SimRuntime.iOS-") | split("-")) as $version_parts
+             | select(($version_parts | length) >= 2
+                 and all($version_parts[]; test("^[0-9]+$")))
+             | ($version_parts | map(tonumber)) as $version
              | select($version[0] > 26 or ($version[0] == 26 and $version[1] >= 5))
              | .value[] | select(.isAvailable and (.name | startswith("iPhone")))
              | {udid, version: $version}]

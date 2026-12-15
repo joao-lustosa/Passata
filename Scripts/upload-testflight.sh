@@ -108,6 +108,59 @@ run_xcodebuild() {
     fi
 }
 
+update_project_build_number() {
+    local project_file="$1"
+    local uploaded_build_number="$2"
+    local configuration_count
+    local updated_count
+    local file_mode
+    local temporary_file
+
+    if [[ ! -f "$project_file" ]]; then
+        echo "Project file was not found; could not synchronize CURRENT_PROJECT_VERSION." >&2
+        return 1
+    fi
+
+    configuration_count="$(grep -cE '^[[:space:]]*CURRENT_PROJECT_VERSION = [0-9]+;' "$project_file" || true)"
+    if [[ ! "$configuration_count" =~ ^[1-9][0-9]*$ ]]; then
+        echo "Could not find project build-number settings to synchronize." >&2
+        return 1
+    fi
+
+    if ! file_mode="$(stat -f '%Lp' "$project_file")"; then
+        echo "Could not read project file permissions before synchronizing its build number." >&2
+        return 1
+    fi
+    if ! temporary_file="$(mktemp "${project_file}.XXXXXX")"; then
+        echo "Could not create a temporary project file to synchronize its build number." >&2
+        return 1
+    fi
+    if ! sed -E "s/(CURRENT_PROJECT_VERSION = )[0-9]+;/\\1${uploaded_build_number};/" "$project_file" > "$temporary_file"; then
+        rm -f "$temporary_file"
+        echo "Could not update the project build-number settings." >&2
+        return 1
+    fi
+
+    updated_count="$(grep -cF "CURRENT_PROJECT_VERSION = ${uploaded_build_number};" "$temporary_file" || true)"
+    if [[ "$updated_count" != "$configuration_count" ]]; then
+        rm -f "$temporary_file"
+        echo "The project build-number update did not cover every configuration." >&2
+        return 1
+    fi
+    if ! chmod "$file_mode" "$temporary_file"; then
+        rm -f "$temporary_file"
+        echo "Could not preserve project file permissions during build-number synchronization." >&2
+        return 1
+    fi
+    if ! mv -f "$temporary_file" "$project_file"; then
+        rm -f "$temporary_file"
+        echo "Could not replace the project file with its synchronized build number." >&2
+        return 1
+    fi
+
+    echo "Updated CURRENT_PROJECT_VERSION to $uploaded_build_number in $updated_count project configurations. Commit this change before the next upload."
+}
+
 echo "Archiving Passata at build $build_number."
 if [[ -n "$requested_marketing_version" ]]; then
     run_xcodebuild "$temporary_directory/archive.log" \
@@ -168,6 +221,10 @@ else
         "${signing_arguments[@]}"; then
         actual_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_info")"
         echo "Upload submitted: version ${requested_marketing_version:-$actual_version}, build $build_number."
+        if ! update_project_build_number "$repository_root/Passata.xcodeproj/project.pbxproj" "$build_number"; then
+            echo "The upload succeeded, but the project build number could not be synchronized; update and commit it manually." >&2
+            exit 1
+        fi
     else
         result=$?
         exit "$result"

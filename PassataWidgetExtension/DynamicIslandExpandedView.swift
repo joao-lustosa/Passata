@@ -13,8 +13,8 @@ struct DynamicIslandExpandedView: View {
                 .foregroundStyle(accent)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: 48)
-                .frame(maxWidth: .infinity)
                 .overlay(alignment: .trailing) {
                     if case .paused = state.render {
                         Text("Paused").font(.caption.weight(.semibold)).foregroundStyle(.white)
@@ -23,7 +23,6 @@ struct DynamicIslandExpandedView: View {
             LiveActivityLinearProgressBar(render: state.render, accent: accent, track: PassataPalette.activityTrack)
                 .frame(height: 6)
         }
-        .dynamicIsland(verticalPlacement: .belowIfTooWide)
     }
 
     var phaseLabel: some View {

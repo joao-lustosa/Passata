@@ -12,14 +12,16 @@ struct PassataWidgetExtension: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    DynamicIslandExpandedView(state: context.state).phaseLabel
+                    DynamicIslandExpandedView(state: context.state).phaseLabel.padding(.leading, 8)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    DynamicIslandExpandedView(state: context.state).sessionCaption
+                    DynamicIslandExpandedView(state: context.state).sessionCaption.padding(.trailing, 8)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     DynamicIslandExpandedView(state: context.state)
                         .environment(\.colorScheme, .dark)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
                 }
             } compactLeading: {
                 DynamicIslandCompactLeadingView(state: context.state)

@@ -71,7 +71,7 @@ struct CompletionOverlayView: View {
     }
 }
 
-enum CompletionCopy {
+nonisolated enum CompletionCopy {
     static func title(for phase: Phase) -> String {
         switch phase {
         case .focus: "Focus complete"

@@ -135,7 +135,9 @@ struct PassataApp: App {
     private var timerScreenContent: some View {
         TimerScreen(engine: engine, store: store)
             .modifier(DebugEnvironmentOverrides())
+            #if os(macOS)
             .frame(minWidth: 420, idealWidth: 500, minHeight: 620, idealHeight: 760)
+            #endif
     }
 
     var body: some Scene {

@@ -7,6 +7,7 @@ struct PassataWidgetExtension: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PassataActivityAttributes.self) { context in
             LockScreenView(state: context.state)
+                .activityBackgroundTint(PassataPalette.activityBackground)
                 .environment(\.colorScheme, .dark)
         } dynamicIsland: { context in
             DynamicIsland {

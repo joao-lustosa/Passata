@@ -19,13 +19,18 @@ struct ProgressRingView: View {
         ZStack {
             Circle()
                 .strokeBorder(PassataPalette.track, lineWidth: 10)
-            Circle()
-                .inset(by: 5)
-                .trim(from: 0, to: progress)
-                .stroke(accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .id(engine.phase)
-                .animation(PassataMotion.ringProgress(reduceMotion: reduceMotion), value: progress)
+            ZStack {
+                Circle()
+                    .inset(by: 5)
+                    .trim(from: 0, to: progress)
+                    .stroke(accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .animation(PassataMotion.ringProgress(reduceMotion: reduceMotion), value: progress)
+                    .id(engine.phase)
+                    .transition(.opacity)
+            }
+            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
+            .animation(PassataMotion.ringReset(reduceMotion: reduceMotion), value: engine.status == .idle)
 
             VStack(spacing: 4) {
                 Text(engine.phase.displayName)

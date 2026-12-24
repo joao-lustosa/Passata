@@ -34,10 +34,11 @@ struct TimerScreen: View {
                         autoStartNext: engine.autoStartNext,
                         onStartNext: engine.onStartNext
                     )
-                        .transition(PassataMotion.completion(reduceMotion: reduceMotion))
+                        .transition(.opacity)
+                        .zIndex(1)
                 }
             }
-            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
+            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.status == .complete)
             .onChange(of: context.date) { _, _ in
                 engine.recomputeRemaining()
                 engine.checkForCompletion()

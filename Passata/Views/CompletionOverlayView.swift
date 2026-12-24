@@ -8,46 +8,19 @@ struct CompletionOverlayView: View {
     let autoStartNext: Bool
     let onStartNext: () -> Void
 
-    private var next: Phase {
-        phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase
-    }
-
     private var background: Color { PassataPalette.accentDeep(for: phase) }
 
     private var title: String {
-        switch phase {
-        case .focus: "Focus complete"
-        case .shortBreak: "Break complete"
-        case .longBreak: "Cycle complete"
-        }
+        CompletionCopy.title(for: phase)
     }
 
     private var subtitle: String {
-        if phase == .longBreak {
-            return "Start when you're ready."
-        }
-
-        if autoStartNext {
-            switch next {
-            case .focus: return "Starting the next session…"
-            case .shortBreak: return "Starting your short break…"
-            case .longBreak: return "Starting your long break…"
-            }
-        }
-
-        switch next {
-        case .focus: return "Ready for the next focus session."
-        case .shortBreak: return "Time for a short break."
-        case .longBreak: return "Time for a long break."
-        }
+        CompletionCopy.subtitle(for: phase, sessionIndex: sessionIndex,
+                                sessionsPerCycle: sessionsPerCycle, autoStartNext: autoStartNext)
     }
 
     private var ctaLabel: String {
-        switch next {
-        case .focus: "Start Focus"
-        case .shortBreak: "Start Short Break"
-        case .longBreak: "Start Long Break"
-        }
+        CompletionCopy.actionTitle(for: phase, sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
     }
 
     var body: some View {
@@ -95,6 +68,42 @@ struct CompletionOverlayView: View {
         .background(background.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+    }
+}
+
+enum CompletionCopy {
+    static func title(for phase: Phase) -> String {
+        switch phase {
+        case .focus: "Focus complete"
+        case .shortBreak: "Break complete"
+        case .longBreak: "Cycle complete"
+        }
+    }
+
+    static func subtitle(for phase: Phase, sessionIndex: Int, sessionsPerCycle: Int, autoStartNext: Bool) -> String {
+        if phase == .longBreak { return "Start when you're ready." }
+        let next = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase
+        if autoStartNext {
+            switch next {
+            case .focus: "Starting the next session…"
+            case .shortBreak: "Starting your short break…"
+            case .longBreak: "Starting your long break…"
+            }
+        } else {
+            switch next {
+            case .focus: "Ready for the next focus session."
+            case .shortBreak: "Time for a short break."
+            case .longBreak: "Time for a long break."
+            }
+        }
+    }
+
+    static func actionTitle(for phase: Phase, sessionIndex: Int, sessionsPerCycle: Int) -> String {
+        switch phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase {
+        case .focus: "Start Focus"
+        case .shortBreak: "Start Short Break"
+        case .longBreak: "Start Long Break"
+        }
     }
 }
 

@@ -92,8 +92,7 @@ struct MenuBarExtraContentView: View {
                         Button("Restart Cycle", systemImage: "arrow.counterclockwise", action: requestRestartCycle)
                     }
             }
-
-            .buttonStyle(MenuTimerButtonStyle(fill: PassataPalette.surface, ink: PassataPalette.ink))
+                .buttonStyle(MenuTimerButtonStyle(fill: PassataPalette.surface, ink: PassataPalette.ink))
 
             Rectangle().fill(PassataPalette.track).frame(height: 1)
             HStack {

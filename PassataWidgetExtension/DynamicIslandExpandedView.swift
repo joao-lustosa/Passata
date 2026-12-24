@@ -42,7 +42,6 @@ struct DynamicIslandExpandedView: View {
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
-
 }
 
 #Preview("Dynamic Island expanded progress states") {

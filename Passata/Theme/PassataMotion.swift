@@ -12,8 +12,4 @@ enum PassataMotion {
     static func phaseChange(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.45)
     }
-
-    static func completion(reduceMotion: Bool) -> AnyTransition {
-        .opacity.animation(phaseChange(reduceMotion: reduceMotion))
-    }
 }

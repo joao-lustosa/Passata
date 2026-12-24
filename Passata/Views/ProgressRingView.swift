@@ -3,15 +3,7 @@ import SwiftUI
 struct ProgressRingView: View {
     let engine: TimerEngine
 
-    @ScaledMetric(relativeTo: .largeTitle) private var ringDiameter = 250.0
-    @ScaledMetric(relativeTo: .largeTitle) private var numeralFontSize = 76.0
-    @ScaledMetric(relativeTo: .largeTitle) private var phaseFontSize = 13.0
-    @ScaledMetric(relativeTo: .largeTitle) private var pausedTagFontSize = 13.0
-
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.passataDebugReduceTransparency) private var debugReduceTransparency
-
-    private let strokeWidth = 16.0
+    let showsCaption: Bool
 
     private var accent: Color { PassataPalette.accent(for: engine.phase) }
 
@@ -21,93 +13,59 @@ struct ProgressRingView: View {
         return min(1, max(0, 1 - Double(engine.remainingSeconds) / Double(duration)))
     }
 
-    private var timeLabel: String {
-        engine.remainingSeconds.asClockString
-    }
-
-    private var phaseLabel: String {
-        engine.phase.displayName
-    }
-
     var body: some View {
-        GeometryReader { proxy in
-            let diameter = min(ringDiameter, max(0, proxy.size.width - 48))
-            ringContent(diameter: diameter)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .aspectRatio(1, contentMode: .fit)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(phaseLabel), \(timeLabel)\(engine.status == .paused ? ", paused" : "")")
-    }
-
-    private func boundedNumeralFontSize(for diameter: Double) -> Double {
-        min(numeralFontSize, (diameter - strokeWidth * 2 - 30) / 2.3)
-    }
-
-    @ViewBuilder
-    private func ringContent(diameter: Double) -> some View {
         ZStack {
-            ringHalo(diameter: diameter)
+            Circle()
+                .strokeBorder(PassataPalette.track, lineWidth: 10)
+            Circle()
+                .inset(by: 5)
+                .trim(from: 0, to: progress)
+                .stroke(accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(.linear(duration: 0.3), value: progress)
 
-            ZStack {
-                Circle()
-                    .stroke(Color("PassataTrack").opacity(reduceTransparency || debugReduceTransparency ? 1 : 0.55), lineWidth: strokeWidth)
-
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(accent, style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(.linear(duration: 0.3), value: progress)
-
-                VStack(spacing: 6) {
-                    HStack(spacing: 7) {
-                        Circle()
-                            .fill(accent)
-                            .frame(width: 7, height: 7)
-                        Text(phaseLabel.uppercased())
-                            .font(.system(size: phaseFontSize, weight: .semibold))
-                            .tracking(1.1)
-                            .foregroundStyle(Color("PassataInk2"))
-                    }
-
-                    Text(timeLabel)
-                        .font(.system(size: boundedNumeralFontSize(for: diameter), weight: .thin))
-                        .monospacedDigit()
-                        .tracking(-1.5)
-                        .foregroundStyle(Color("PassataInk"))
+            VStack(spacing: 4) {
+                Text(engine.phase.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.35)
+                Text(engine.remainingSeconds.asClockString)
+                    .font(.system(size: 80, weight: .light))
+                    .monospacedDigit()
+                    .tracking(-2)
+                    .foregroundStyle(PassataPalette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.2)
+                if showsCaption {
+                    PhaseCaptionView(engine: engine)
                         .lineLimit(1)
-
-                    if engine.status == .paused {
-                        Text("Paused")
-                            .font(.system(size: pausedTagFontSize, weight: .medium))
-                            .foregroundStyle(Color("PassataInk2"))
-                            .padding(.top, 2)
-                    }
+                        .minimumScaleFactor(0.6)
                 }
             }
-            .frame(width: diameter, height: diameter)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: diameter + 21, height: diameter + 21)
+        .aspectRatio(1, contentMode: .fit)
+        .accessibilityElement(children: .combine)
     }
+}
 
-    // glassEffect fallback: on iOS 27, Liquid Glass's darkened edge plus brighter specular
-    // highlights compress this 7pt annulus into a hard ring with a bright highlight band
-    // rather than the mockup's soft, accent-tinted ambient glow (confirmed by screenshot
-    // comparison, not assumed) — thinner than any other glass surface in this app was ever
-    // going to survive that treatment. A blurred stroke reproduces the intended look directly
-    // instead. Leaving glassEffect means its automatic Reduce Transparency degrade goes with
-    // it, so that branch is written explicitly here.
-    @ViewBuilder
-    private func ringHalo(diameter: Double) -> some View {
-        if reduceTransparency || debugReduceTransparency {
-            Circle()
-                .stroke(accent.opacity(0.10), lineWidth: 7)
-                .frame(width: diameter + 21, height: diameter + 21)
+struct PhaseCaptionView: View {
+    let engine: TimerEngine
+
+    var body: some View {
+        if engine.status == .paused {
+            Text("Paused")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(PassataPalette.ink)
         } else {
-            Circle()
-                .stroke(accent.opacity(0.12), lineWidth: 7)
-                .frame(width: diameter + 21, height: diameter + 21)
-                .blur(radius: 3)
+            Text(engine.phase.nextPhaseCaption(
+                sessionIndex: engine.sessionIndex, sessionsPerCycle: engine.sessionsPerCycle
+            ))
+            .font(.subheadline)
+            .foregroundStyle(PassataPalette.ink2)
         }
     }
 }
@@ -117,7 +75,7 @@ struct ProgressRingView: View {
     engine.start()
     engine.pause()
 
-    return ProgressRingView(engine: engine)
+    return ProgressRingView(engine: engine, showsCaption: true)
         .padding(28)
         .background(Color("PassataBackground"))
 }

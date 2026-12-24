@@ -119,6 +119,7 @@ struct TimerScreen: View {
             VStack(spacing: landscape ? 16 : 32) {
                 if dynamicTypeSize.isAccessibilitySize {
                     PhaseCaptionView(engine: engine)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 SessionDotsView(
                     phase: engine.phase,

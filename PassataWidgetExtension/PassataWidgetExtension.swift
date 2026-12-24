@@ -12,10 +12,16 @@ struct PassataWidgetExtension: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    DynamicIslandExpandedView(state: context.state).phaseLabel.padding(.leading, 8)
+                    DynamicIslandExpandedView(state: context.state)
+                        .phaseLabel
+                        .padding(.leading, 8)
+                        .environment(\.colorScheme, .dark)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    DynamicIslandExpandedView(state: context.state).sessionCaption.padding(.trailing, 8)
+                    DynamicIslandExpandedView(state: context.state)
+                        .sessionCaption
+                        .padding(.trailing, 8)
+                        .environment(\.colorScheme, .dark)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     DynamicIslandExpandedView(state: context.state)
@@ -36,6 +42,7 @@ struct PassataWidgetExtension: Widget {
                 }
             } minimal: {
                 DynamicIslandMinimalView(state: context.state)
+                    .environment(\.colorScheme, .dark)
             }
         }
     }

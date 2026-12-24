@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Refresh timer, completion, settings, menu bar and Live Activity presentation with adaptive layouts and reduced-motion transitions.
+
 ### Added
 
 - Editable focus and break durations, sessions per cycle, and reset-to-default settings.

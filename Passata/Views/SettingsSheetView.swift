@@ -24,7 +24,7 @@ struct SettingsSheetView: View {
                             .frame(width: 44, height: 44)
                             .background {
                                 Circle()
-                                    .fill(PassataPalette.surface)
+                                    .fill(PassataPalette.track)
                                 }
                     }
                     .buttonStyle(.plain)

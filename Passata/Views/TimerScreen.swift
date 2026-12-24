@@ -39,6 +39,7 @@ struct TimerScreen: View {
                 }
             }
             .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.status == .complete)
+            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
             .onChange(of: context.date) { _, _ in
                 engine.recomputeRemaining()
                 engine.checkForCompletion()

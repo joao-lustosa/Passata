@@ -20,7 +20,7 @@ struct SettingsSheetView: View {
                     Button(action: closeSettings) {
                         Image(systemName: "xmark")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(PassataPalette.ink2)
+                            .foregroundStyle(PassataPalette.ink)
                             .frame(width: 44, height: 44)
                             .background {
                                 Circle()

@@ -25,12 +25,16 @@ struct ProgressRingView: View {
                     .trim(from: 0, to: progress)
                     .stroke(accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .animation(PassataMotion.ringProgress(reduceMotion: reduceMotion), value: progress)
+                    .animation(
+                        engine.status == .idle
+                            ? PassataMotion.ringReset(reduceMotion: reduceMotion)
+                            : PassataMotion.ringProgress(reduceMotion: reduceMotion),
+                        value: progress
+                    )
                     .id(engine.phase)
                     .transition(.opacity)
             }
             .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
-            .animation(PassataMotion.ringReset(reduceMotion: reduceMotion), value: engine.status == .idle)
 
             VStack(spacing: 4) {
                 Text(engine.phase.displayName)

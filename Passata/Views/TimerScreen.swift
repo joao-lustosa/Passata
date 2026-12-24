@@ -6,6 +6,7 @@ struct TimerScreen: View {
 
     @State private var settingsOpen = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -33,10 +34,10 @@ struct TimerScreen: View {
                         autoStartNext: engine.autoStartNext,
                         onStartNext: engine.onStartNext
                     )
-                        .transition(.opacity)
+                        .transition(PassataMotion.completion(reduceMotion: reduceMotion))
                 }
             }
-            .animation(.default, value: engine.status)
+            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
             .onChange(of: context.date) { _, _ in
                 engine.recomputeRemaining()
                 engine.checkForCompletion()

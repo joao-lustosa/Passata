@@ -5,6 +5,8 @@ struct ProgressRingView: View {
 
     let showsCaption: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var accent: Color { PassataPalette.accent(for: engine.phase) }
 
     private var progress: Double {
@@ -22,7 +24,8 @@ struct ProgressRingView: View {
                 .trim(from: 0, to: progress)
                 .stroke(accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-                .animation(.linear(duration: 0.3), value: progress)
+                .id(engine.phase)
+                .animation(PassataMotion.ringProgress(reduceMotion: reduceMotion), value: progress)
 
             VStack(spacing: 4) {
                 Text(engine.phase.displayName)

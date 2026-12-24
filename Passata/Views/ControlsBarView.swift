@@ -103,8 +103,7 @@ private struct RoundControlStyle: ViewModifier {
             .font(.system(size: 20, weight: .medium))
             .foregroundStyle(PassataPalette.ink)
             .frame(width: 56, height: 56)
-            .background(PassataPalette.surface, in: Circle())
-            .contentShape(Circle())
+            .roundControlBackground()
             #if os(iOS)
             .accessibilityShowsLargeContentViewer()
             #endif

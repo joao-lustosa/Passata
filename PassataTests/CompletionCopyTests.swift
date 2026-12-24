@@ -7,6 +7,7 @@ import Testing
     (.shortBreak, 1, "Break complete", "Starting the next session…", "Ready for the next focus session.", "Start Focus"),
     (.longBreak, 4, "Cycle complete", "Start when you're ready.", "Start when you're ready.", "Start Focus")
 ])
+@MainActor
 func completionCopyMatchesPhaseProgress(
     phase: Phase, sessionIndex: Int, title: String, autoStartSubtitle: String,
     manualStartSubtitle: String, actionTitle: String

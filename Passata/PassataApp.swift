@@ -151,9 +151,9 @@ struct PassataApp: App {
         .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra {
-            MenuBarExtraContentView(engine: engine, store: store)
+            MenuBarExtraContentView(engine: engine)
         } label: {
-            MenuBarExtraContentView(engine: engine, store: store).label
+            MenuBarExtraContentView(engine: engine).label
         }
         .menuBarExtraStyle(.window)
         #else

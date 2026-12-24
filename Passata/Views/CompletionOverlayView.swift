@@ -84,13 +84,13 @@ enum CompletionCopy {
         if phase == .longBreak { return "Start when you're ready." }
         let next = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase
         if autoStartNext {
-            switch next {
+            return switch next {
             case .focus: "Starting the next session…"
             case .shortBreak: "Starting your short break…"
             case .longBreak: "Starting your long break…"
             }
         } else {
-            switch next {
+            return switch next {
             case .focus: "Ready for the next focus session."
             case .shortBreak: "Time for a short break."
             case .longBreak: "Time for a long break."

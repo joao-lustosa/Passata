@@ -1,67 +1,26 @@
 import SwiftUI
 
 struct TopBarView: View {
-    let engine: TimerEngine
     let onSettingsTapped: () -> Void
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    private var sessionDots: some View {
-        SessionDotsView(
-            phase: engine.phase,
-            sessionIndex: engine.sessionIndex,
-            sessionsPerCycle: engine.sessionsPerCycle
-        )
-    }
-
-    private var settingsButton: some View {
-        Button(action: onSettingsTapped) {
-            Image(systemName: "slider.horizontal.3")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(Color("PassataInk2"))
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular, in: .circle)
-        .accessibilityLabel("Settings")
-    }
-
     var body: some View {
-        #if os(macOS)
-        ZStack {
-            sessionDots
-            .frame(maxWidth: .infinity)
-
-            HStack {
-                Spacer()
-                settingsButton
+        HStack {
+            Text("Passata")
+                .font(.headline)
+                .foregroundStyle(PassataPalette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button(action: onSettingsTapped) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(PassataPalette.ink)
+                    .frame(width: 44, height: 44)
+                    .roundControlBackground()
             }
+            .buttonStyle(.plain)
+            .passataMacHoverFeedback()
+            .accessibilityLabel("Settings")
         }
-        .padding(.horizontal, 20)
-        #else
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                ZStack {
-                    sessionDots
-                        .frame(maxWidth: .infinity)
-
-                    HStack {
-                        Spacer(minLength: 0)
-                        settingsButton
-                    }
-                }
-                .padding(.horizontal, 20)
-            } else {
-                HStack {
-                    sessionDots
-                    Spacer()
-                    settingsButton
-                }
-                .padding(.horizontal, 20)
-            }
-        }
-        #endif
     }
 }
 
@@ -80,6 +39,16 @@ struct PassataMacHoverFeedback: ViewModifier {
 }
 
 extension View {
+    func roundControlBackground() -> some View {
+        let shadow = Color(red: 60 / 255, green: 30 / 255, blue: 10 / 255).opacity(0.08)
+        return background {
+            Circle()
+                .fill(PassataPalette.surface)
+                .shadow(color: shadow, radius: 10, y: 2)
+        }
+        .contentShape(Circle())
+    }
+
     func passataMacHoverFeedback() -> some View {
         modifier(PassataMacHoverFeedback())
     }

@@ -14,26 +14,18 @@ struct SessionDotsView: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            ForEach(1...displayedSessionsPerCycle, id: \.self) { dotNumber in
-                let isFilled = dotNumber <= filledCount
-                let isCurrent = phase == .focus && dotNumber == sessionIndex && !isFilled
-
-                Circle()
-                    .fill(isFilled ? Color("PassataFocus") : .clear)
-                    .overlay {
-                        if !isFilled {
-                            Circle()
-                                .stroke(
-                                    isCurrent ? PassataPalette.accent(for: phase) : Color("PassataInk3"),
-                                    lineWidth: 2
-                                )
-                        }
-                    }
-                    .frame(width: isCurrent ? 9 : 7, height: isCurrent ? 9 : 7)
-                    .animation(.easeInOut(duration: 0.15), value: phase)
-                    .animation(.easeInOut(duration: 0.15), value: sessionIndex)
+        VStack(spacing: 10) {
+            HStack(spacing: 6) {
+                ForEach(1...displayedSessionsPerCycle, id: \.self) { session in
+                    let current = phase == .focus && session == sessionIndex
+                    Capsule()
+                        .fill(session <= filledCount || current ? PassataPalette.accent(for: phase) : PassataPalette.track)
+                        .frame(width: current ? 24 : 8, height: 8)
+                }
             }
+            Text(phase.sessionCaption(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))
+                .font(.footnote)
+                .foregroundStyle(PassataPalette.ink2)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Session \(sessionIndex) of \(displayedSessionsPerCycle)")

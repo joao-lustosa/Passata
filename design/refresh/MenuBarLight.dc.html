@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Menu bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><style>body{margin:0}</style></helmet>
+<div style="width:280px;height:240px;box-sizing:border-box;padding:18px;justify-content:space-between !important;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;background:#FBF6F1;color:#1D1612;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif">
+<div style="width:100%;display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:14px;font-weight:600;color:#B9321F">Focus</span><span style="font-size:13px;color:#665C55">Session 2 of 4</span></div>
+<span style="align-self:flex-start;font-size:48px;font-weight:300;font-variant-numeric:tabular-nums">15:30</span>
+<div style="width:100%;height:6px;border-radius:3px;background:#EFE3D8"><div style="width:62%;height:6px;border-radius:3px;background:#B9321F"></div></div>
+<div style="width:100%;display:flex;gap:8px"><button type="button" aria-label="Pause" style="border:0;cursor:pointer;font:inherit;display:flex;align-items:center;justify-content:center;gap:8px;flex:1;height:32px;border-radius:16px;font-size:13px;font-weight:600;background:#B9321F;color:#FFFFFF">Pause</button><button type="button" aria-label="Skip" style="border:0;cursor:pointer;font:inherit;display:flex;align-items:center;justify-content:center;gap:8px;flex:1;height:32px;border-radius:16px;font-size:13px;font-weight:600;background:#FFFFFF;color:#1D1612">Skip</button><button type="button" aria-label="Reset" style="border:0;cursor:pointer;font:inherit;display:flex;align-items:center;justify-content:center;gap:8px;flex:1;height:32px;border-radius:16px;font-size:13px;font-weight:600;background:#FFFFFF;color:#1D1612">Reset</button></div>
+<div style="width:100%;border-top:1px solid #EFE3D8;padding-top:10px;display:flex;justify-content:space-between;font-size:13px"><span>Open Passata</span><span>Quit Passata</span></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":280,"height":240}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

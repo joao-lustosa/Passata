@@ -4,12 +4,6 @@ struct SettingsSheetView: View {
     let store: TimerSettingsStore
     let onClose: () -> Void
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.passataDebugReduceTransparency) private var debugReduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
-
-    @ScaledMetric(relativeTo: .title) private var titleFontSize = 20.0
-    @ScaledMetric(relativeTo: .caption) private var groupHeaderFontSize = 12.5
     @ScaledMetric(relativeTo: .caption) private var footerFontSize = 12.5
 
     var body: some View {
@@ -17,21 +11,21 @@ struct SettingsSheetView: View {
             VStack(spacing: 0) {
                 HStack {
                     Text("Settings")
-                        .font(.system(size: titleFontSize, weight: .bold))
-                        .foregroundStyle(Color("PassataInk"))
+                        .font(.title.bold())
+                        .accessibilityAddTraits(.isHeader)
+                        .foregroundStyle(PassataPalette.ink)
 
                     Spacer()
 
                     Button(action: closeSettings) {
                         Image(systemName: "xmark")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Color("PassataInk2"))
+                            .foregroundStyle(PassataPalette.ink)
                             .frame(width: 44, height: 44)
                             .background {
                                 Circle()
-                                    .fill(Color("PassataTrack"))
-                                    .padding(7)
-                            }
+                                    .fill(PassataPalette.track)
+                                }
                     }
                     .buttonStyle(.plain)
                     .passataMacHoverFeedback()
@@ -90,9 +84,10 @@ struct SettingsSheetView: View {
                     )
                     rowDivider
                     Button("Reset to Defaults", action: store.resetToDefaults)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Color("PassataInk"))
-                        .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                        .buttonStyle(.plain)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(PassataPalette.accent(for: .focus))
+                        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                         .padding(.horizontal, 16)
                 }
 
@@ -111,7 +106,7 @@ struct SettingsSheetView: View {
                 #if os(iOS)
                 Text("Notifications always follow your iPhone's silent setting")
                     .font(.system(size: footerFontSize, weight: .regular))
-                    .foregroundStyle(Color("PassataInk2"))
+                    .foregroundStyle(PassataPalette.ink2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 8)
                     .padding(.top, 7)
@@ -122,7 +117,7 @@ struct SettingsSheetView: View {
                     Text("Version 1.0")
                 }
                 .font(.system(size: footerFontSize))
-                .foregroundStyle(Color("PassataInk2"))
+                .foregroundStyle(PassataPalette.ink2)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
                 .padding(.top, 24)
@@ -192,15 +187,15 @@ struct SettingsSheetView: View {
 
     private var rowDivider: some View {
         Rectangle()
-            .fill(colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08))
+            .fill(PassataPalette.track)
             .frame(height: 0.5)
     }
 
     private func sectionHeader(_ title: String) -> some View {
-        Text(title.uppercased())
-            .font(.system(size: groupHeaderFontSize, weight: .semibold))
-            .tracking(0.4)
-            .foregroundStyle(Color("PassataInk2"))
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .accessibilityAddTraits(.isHeader)
+            .foregroundStyle(PassataPalette.ink2)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 6)
             .padding(.top, 22)
@@ -211,22 +206,7 @@ struct SettingsSheetView: View {
         VStack(spacing: 0) {
             content()
         }
-            .background(groupBackground)
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay {
-                if colorScheme == .light {
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(Color.black.opacity(0.05), lineWidth: 0.5)
-                }
-            }
-    }
-
-    private var groupBackground: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(PassataPalette.settingsGroupBackground(
-                colorScheme: colorScheme,
-                reduceTransparency: reduceTransparency || debugReduceTransparency
-            ))
+        .background(PassataPalette.surface, in: RoundedRectangle(cornerRadius: 18))
     }
 }
 
@@ -235,7 +215,7 @@ struct SettingsSheetView: View {
         store: TimerSettingsStore(persister: PreviewSettingsPersister()),
         onClose: {}
     )
-    .background(Color("PassataBackground"))
+    .background(PassataPalette.background)
 }
 
 private final class PreviewSettingsPersister: SettingsPersisting {

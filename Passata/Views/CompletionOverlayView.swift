@@ -1,149 +1,112 @@
 import SwiftUI
 
-/// Present this from a parent when `engine.status == .complete`, with the parent's transition.
-/// The CTA is intentionally the only dismissal path for this completion gate.
 struct CompletionOverlayView: View {
-    let engine: TimerEngine
+    // Capture the completed phase so the outgoing overlay survives a change of phase.
+    let phase: Phase
+    let sessionIndex: Int
+    let sessionsPerCycle: Int
+    let autoStartNext: Bool
+    let onStartNext: () -> Void
 
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.passataDebugReduceTransparency) private var debugReduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
-
-    @ScaledMetric(relativeTo: .title) private var titleFontSize = 20.0
-    @ScaledMetric(relativeTo: .body) private var subtitleFontSize = 14.0
-    @ScaledMetric(relativeTo: .body) private var ctaFontSize = 16.0
-
-    private var next: (phase: Phase, sessionIndex: Int) {
-        engine.phase.next(sessionIndex: engine.sessionIndex, sessionsPerCycle: engine.sessionsPerCycle)
-    }
-
-    private var accentDeep: Color { PassataPalette.accentDeep(for: engine.phase) }
-    private var nextAccentDeep: Color { PassataPalette.accentDeep(for: next.phase) }
+    private var background: Color { PassataPalette.accentDeep(for: phase) }
 
     private var title: String {
-        switch engine.phase {
-        case .focus: "Focus Complete"
-        case .shortBreak: "Short Break Complete"
-        case .longBreak: "Long Break Complete"
-        }
+        CompletionCopy.title(for: phase)
     }
 
     private var subtitle: String {
-        if engine.phase == .longBreak {
-            return "Cycle complete. Start when you're ready."
-        }
-
-        if engine.autoStartNext {
-            switch next.phase {
-            case .focus: return "Starting the next session…"
-            case .shortBreak: return "Starting your short break…"
-            case .longBreak: return "Starting your long break…"
-            }
-        }
-
-        switch next.phase {
-        case .focus: return "Ready for the next focus session."
-        case .shortBreak: return "Time for a short break."
-        case .longBreak: return "Time for a long break."
-        }
+        CompletionCopy.subtitle(for: phase, sessionIndex: sessionIndex,
+                                sessionsPerCycle: sessionsPerCycle, autoStartNext: autoStartNext)
     }
 
     private var ctaLabel: String {
-        switch next.phase {
+        CompletionCopy.actionTitle(for: phase, sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 24) {
+                    Text("Session \(sessionIndex) of \(Phase.displayedSessionCount(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer(minLength: 0)
+                    VStack(spacing: 16) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 48, weight: .bold))
+                            .foregroundStyle(background)
+                            .frame(width: 104, height: 104)
+                            .background(.white, in: Circle())
+                            .accessibilityHidden(true)
+                        Text(title)
+                            .font(.largeTitle.bold())
+                            .accessibilityAddTraits(.isHeader)
+                        Text(subtitle)
+                            .font(.body)
+                    }
+                    Spacer(minLength: 0)
+                    Button(action: onStartNext) {
+                        Text(ctaLabel)
+                            .font(.title3.bold())
+                            .foregroundStyle(background)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, minHeight: 64)
+                            .background(.white, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .passataMacHoverFeedback()
+                }
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white)
+                .frame(maxWidth: 420)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .background(background.ignoresSafeArea())
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+    }
+}
+
+enum CompletionCopy {
+    static func title(for phase: Phase) -> String {
+        switch phase {
+        case .focus: "Focus complete"
+        case .shortBreak: "Break complete"
+        case .longBreak: "Cycle complete"
+        }
+    }
+
+    static func subtitle(for phase: Phase, sessionIndex: Int, sessionsPerCycle: Int, autoStartNext: Bool) -> String {
+        if phase == .longBreak { return "Start when you're ready." }
+        let next = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase
+        if autoStartNext {
+            return switch next {
+            case .focus: "Starting the next session…"
+            case .shortBreak: "Starting your short break…"
+            case .longBreak: "Starting your long break…"
+            }
+        } else {
+            return switch next {
+            case .focus: "Ready for the next focus session."
+            case .shortBreak: "Time for a short break."
+            case .longBreak: "Time for a long break."
+            }
+        }
+    }
+
+    static func actionTitle(for phase: Phase, sessionIndex: Int, sessionsPerCycle: Int) -> String {
+        switch phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase {
         case .focus: "Start Focus"
         case .shortBreak: "Start Short Break"
         case .longBreak: "Start Long Break"
         }
     }
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack {
-                backdrop
-
-                VStack(spacing: 14) {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 25, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 56, height: 56)
-                        .background(accentDeep, in: Circle())
-
-                    Text(title)
-                        .font(.system(size: titleFontSize, weight: .bold))
-                        .foregroundStyle(Color("PassataInk"))
-
-                    Text(subtitle)
-                        .font(.system(size: subtitleFontSize))
-                        .foregroundStyle(Color("PassataInk2"))
-                        .multilineTextAlignment(.center)
-                        .lineSpacing(5)
-
-                    Button(action: engine.onStartNext) {
-                        Text(ctaLabel)
-                            .font(.system(size: ctaFontSize, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.vertical, 13)
-                            .padding(.horizontal, 30)
-                    }
-                    .buttonStyle(.plain)
-                    .passataMacHoverFeedback()
-                    .padding(.top, 6)
-                    .glassEffect(.regular.tint(nextAccentDeep), in: .capsule)
-                }
-                .padding(.vertical, 32)
-                .padding(.horizontal, 26)
-                .frame(width: min(proxy.size.width * 0.82, 300))
-                .background { cardBackground }
-                .shadow(color: .black.opacity(0.25), radius: 25, y: 20)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private var backdrop: some View {
-        Group {
-            if colorScheme == .dark {
-                Color.black.opacity(0.55)
-            } else {
-                Color(red: 30 / 255, green: 20 / 255, blue: 14 / 255).opacity(0.50)
-            }
-        }
-        .ignoresSafeArea()
-    }
-
-    @ViewBuilder
-    private var cardBackground: some View {
-        if reduceTransparency || debugReduceTransparency {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(PassataPalette.overlayCardRTBackground())
-                .overlay {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .strokeBorder(
-                            colorScheme == .dark ? Color.white.opacity(0.15) : Color.black.opacity(0.06),
-                            lineWidth: 0.5
-                        )
-                }
-        } else {
-            let overlayCardGlassTint = colorScheme == .dark
-                ? Color(red: 40 / 255, green: 40 / 255, blue: 46 / 255).opacity(0.78)
-                : Color.white.opacity(0.94)
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(.clear)
-                .glassEffect(.regular.tint(overlayCardGlassTint), in: .rect(cornerRadius: 28))
-        }
-    }
 }
 
 #Preview("Focus complete") {
-    let durationProvider = CompletionOverlayPreviewDurationProvider()
-    let engine = TimerEngine(durationProvider: durationProvider, persister: NoOpTimerStateStore())
-
-    return CompletionOverlayView(engine: engine)
-        .frame(width: 390, height: 844)
-}
-
-private struct CompletionOverlayPreviewDurationProvider: DurationProviding {
-    func duration(for phase: Phase) -> Int {
-        PhaseDurations.classic.seconds(for: phase)
-    }
+    CompletionOverlayView(phase: .focus, sessionIndex: 2, sessionsPerCycle: 4, autoStartNext: false, onStartNext: {})
 }

@@ -25,8 +25,8 @@ struct DurationStepperRowView: View {
 
             if let validationError {
                 Text(validationError)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.red)
+                    .font(.footnote)
+                    .foregroundStyle(PassataPalette.accent(for: .focus))
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
                     .accessibilityLabel("Invalid \(label) value. \(validationError)")
@@ -67,22 +67,21 @@ struct DurationStepperRowView: View {
             HStack(spacing: 12) {
                 rowLabel
                 Spacer(minLength: 0)
-                HStack(spacing: 2) {
+                HStack(spacing: 8) {
                     stepperButton(symbol: "minus", enabled: canDecrease, action: onMinus)
                     valueButton
                     stepperButton(symbol: "plus", enabled: canIncrease, action: onPlus)
                 }
-                .padding(.trailing, -8)
             }
             .padding(.horizontal, 16)
-            .frame(minHeight: 46)
+            .frame(minHeight: 52)
         }
     }
 
     private var rowLabel: some View {
         Text(label)
             .font(.system(size: labelFontSize, weight: .medium))
-            .foregroundStyle(Color("PassataInk"))
+            .foregroundStyle(PassataPalette.ink)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -93,9 +92,9 @@ struct DurationStepperRowView: View {
             isShowingValueEntry = true
         } label: {
             Text(valueLabel)
-                .font(.system(size: valueFontSize))
+                .font(.system(size: valueFontSize, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(Color("PassataInk2"))
+                .foregroundStyle(PassataPalette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
                 .frame(minWidth: 56)
@@ -108,12 +107,11 @@ struct DurationStepperRowView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color("PassataInk"))
+                .foregroundStyle(PassataPalette.ink)
                 .frame(width: 44, height: 44)
                 .background {
                     Circle()
-                        .fill(Color("PassataTrack"))
-                        .padding(8)
+                        .fill(PassataPalette.track)
                 }
         }
         .buttonStyle(.plain)

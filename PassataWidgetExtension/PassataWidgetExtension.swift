@@ -11,6 +11,12 @@ struct PassataWidgetExtension: Widget {
                 .environment(\.colorScheme, .dark)
         } dynamicIsland: { context in
             DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    DynamicIslandExpandedView(state: context.state).phaseLabel
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    DynamicIslandExpandedView(state: context.state).sessionCaption
+                }
                 DynamicIslandExpandedRegion(.bottom) {
                     DynamicIslandExpandedView(state: context.state)
                         .environment(\.colorScheme, .dark)

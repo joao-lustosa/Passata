@@ -49,7 +49,6 @@ extension View {
         .contentShape(Circle())
     }
 
-
     func passataMacHoverFeedback() -> some View {
         modifier(PassataMacHoverFeedback())
     }

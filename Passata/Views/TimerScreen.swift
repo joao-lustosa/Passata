@@ -29,8 +29,14 @@ struct TimerScreen: View {
                 .accessibilityHidden(engine.status == .complete)
 
                 if engine.status == .complete {
-                    CompletionOverlayView(engine: engine)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    CompletionOverlayView(
+                        phase: engine.phase,
+                        sessionIndex: engine.sessionIndex,
+                        sessionsPerCycle: engine.sessionsPerCycle,
+                        autoStartNext: engine.autoStartNext,
+                        onStartNext: engine.onStartNext
+                    )
+                        .transition(.opacity)
                 }
             }
             .animation(.default, value: engine.status)

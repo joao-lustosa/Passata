@@ -6,9 +6,6 @@ struct TimerScreen: View {
 
     @State private var settingsOpen = false
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.passataDebugReduceTransparency) private var debugReduceTransparency
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -60,39 +57,11 @@ struct TimerScreen: View {
                 settingsOpen = false
             }
             #if os(iOS)
-            .presentationDetents([.fraction(0.72)])
+            .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(32)
             #endif
-            .presentationBackground {
-                if reduceTransparency || debugReduceTransparency {
-                    let sheetShape = UnevenRoundedRectangle(
-                        cornerRadii: .init(
-                            topLeading: 32,
-                            bottomLeading: 0,
-                            bottomTrailing: 0,
-                            topTrailing: 32
-                        ),
-                        style: .continuous
-                    )
-                    sheetShape
-                        .fill(PassataPalette.sheetRTBackground())
-                        .overlay {
-                            sheetShape.strokeBorder(
-                                colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.05),
-                                lineWidth: 0.5
-                            )
-                        }
-                        .shadow(color: .black.opacity(0.2), radius: 20, y: -10)
-                } else {
-                    let sheetGlassTint = colorScheme == .dark
-                        ? Color(red: 28 / 255, green: 28 / 255, blue: 32 / 255).opacity(0.78)
-                        : Color(red: 250 / 255, green: 248 / 255, blue: 246 / 255).opacity(0.94)
-                    RoundedRectangle(cornerRadius: 32, style: .continuous)
-                        .fill(.clear)
-                        .glassEffect(.regular.tint(sheetGlassTint), in: .rect(cornerRadius: 32))
-                }
-            }
+            .presentationBackground(PassataPalette.background)
         }
     }
 

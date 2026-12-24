@@ -10,12 +10,12 @@ struct ToggleRowView: View {
         Toggle(isOn: $isOn) {
             Text(label)
                 .font(.system(size: labelFontSize, weight: .medium))
-                .foregroundStyle(Color("PassataInk"))
+                .foregroundStyle(PassataPalette.ink)
         }
         .toggleStyle(.switch)
-        .tint(Color("PassataFocus"))
+        .tint(PassataPalette.accent(for: .focus))
         .passataMacHoverFeedback()
         .padding(.horizontal, 16)
-        .frame(minHeight: 46)
+        .frame(minHeight: 52)
     }
 }

@@ -24,6 +24,7 @@ func completionCopyMatchesPhaseProgress(
     (.shortBreak, false, false),
     (.longBreak, false, false)
 ])
+@MainActor
 func skipBreakIsOfferedOnlyAfterFocusWhenNoAdvanceIsPending(
     phase: Phase, isAutoAdvancePending: Bool, expected: Bool
 ) {

@@ -6,6 +6,8 @@ struct ProgressRingView: View {
     let showsHintInsideRing: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
 
     private var colours: PhaseColours {
         PassataPalette.colours(for: engine.phase, theme: theme)
@@ -21,8 +23,12 @@ struct ProgressRingView: View {
     var body: some View {
         ZStack {
             Circle()
-                .strokeBorder(.white.opacity(0.22), lineWidth: 12)
+                .strokeBorder(
+                    RingTrackColor.resolve(background: colours.background, scheme: colorScheme, reduceTransparency: reduceTransparency),
+                    lineWidth: 12
+                )
             Circle()
+                .inset(by: 6)
                 .trim(from: 0, to: remainingFraction)
                 .stroke(.white, style: StrokeStyle(lineWidth: 12, lineCap: .round))
                 .rotationEffect(.degrees(-90))
@@ -43,10 +49,14 @@ struct ProgressRingView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.2)
                     .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+                    .animation(
+                        reduceMotion ? nil : .linear(duration: 0.45),
+                        value: engine.remainingSeconds
+                    )
                 if showsHintInsideRing {
                     TimerHintView(phase: engine.phase, status: engine.status)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }
@@ -91,9 +101,10 @@ struct TimerPhaseHeaderView: View {
             phaseTitle
                 .font(.title2.weight(.bold))
                 .foregroundStyle(.white)
+                .accessibilityAddTraits(.isHeader)
             Text("Session \(sessionIndex) of \(Phase.displayedSessionCount(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.85))
+                .foregroundStyle(.white)
         }
         .multilineTextAlignment(.center)
     }

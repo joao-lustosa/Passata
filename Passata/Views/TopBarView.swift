@@ -7,7 +7,7 @@ struct TopBarView: View {
         HStack {
             Text("Passata")
                 .font(.headline)
-                .foregroundStyle(PassataPalette.ink)
+                .foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button(action: onSettingsTapped) {

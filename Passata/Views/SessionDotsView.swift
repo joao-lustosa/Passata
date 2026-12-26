@@ -22,8 +22,6 @@ struct SessionDotsView: View {
                     .frame(width: current ? 24 : 8, height: 8)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Session progress"))
-        .accessibilityValue(Text("Session \(sessionIndex) of \(displayedSessionsPerCycle)"))
+        .accessibilityHidden(true)
     }
 }

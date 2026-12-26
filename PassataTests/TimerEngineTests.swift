@@ -52,6 +52,7 @@ final class TimerEngineTests: XCTestCase {
             XCTAssertEqual(engine.phase, expectedPhase, name)
             XCTAssertEqual(engine.sessionIndex, 1, name)
             await delay.waitForCancellationCount(1)
+            XCTAssertFalse(engine.isAutoAdvancePending, name)
 
             var staleAdvanceOccurred = false
             engine.onStateChange = { _, _, _, kind in
@@ -83,8 +84,115 @@ final class TimerEngineTests: XCTestCase {
             XCTAssertEqual(engine.phase, step.0, "Transition \(index)")
             XCTAssertEqual(engine.sessionIndex, step.1, "Transition \(index)")
             XCTAssertEqual(engine.remainingSeconds, step.2, "Transition \(index)")
-            XCTAssertEqual(engine.status, index.isMultiple(of: 2) ? .idle : .running)
+            XCTAssertEqual(engine.status, index == 0 ? .idle : .running)
         }
+    }
+
+    func testSkipStartsNextPhaseOnlyWhenAutoStartIsEnabledForAnActivePhase() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+
+        let running = makeEngine(clock: FakeDateProvider(now: now))
+        running.start()
+        running.onSkip()
+        XCTAssertEqual(running.phase, .shortBreak)
+        XCTAssertEqual(running.status, .running)
+
+        let paused = makeEngine(clock: FakeDateProvider(now: now))
+        paused.start()
+        paused.pause()
+        paused.onSkip()
+        XCTAssertEqual(paused.phase, .shortBreak)
+        XCTAssertEqual(paused.status, .running)
+
+        let disabled = makeEngine(clock: FakeDateProvider(now: now))
+        disabled.autoStartNext = false
+        disabled.start()
+        disabled.onSkip()
+        XCTAssertEqual(disabled.phase, .shortBreak)
+        XCTAssertEqual(disabled.status, .idle)
+
+        let waiting = makeEngine(clock: FakeDateProvider(now: now))
+        waiting.onSkip()
+        XCTAssertEqual(waiting.phase, .shortBreak)
+        XCTAssertEqual(waiting.status, .idle)
+
+        let completed = makeEngine(
+            clock: FakeDateProvider(now: now),
+            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .focus,
+                status: .complete,
+                sessionIndex: 1,
+                endDate: nil,
+                pausedRemaining: nil
+            ))
+        )
+        completed.onSkip()
+        XCTAssertEqual(completed.phase, .shortBreak)
+        XCTAssertEqual(completed.status, .idle)
+    }
+
+    func testSkipUpcomingBreakMovesToTheNextFocusAndHonoursAutoStart() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+
+        let middle = makeEngine(
+            clock: FakeDateProvider(now: now),
+            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .focus,
+                status: .complete,
+                sessionIndex: 2,
+                endDate: nil,
+                pausedRemaining: nil
+            ))
+        )
+        middle.skipUpcomingBreak()
+        XCTAssertEqual(middle.phase, .focus)
+        XCTAssertEqual(middle.sessionIndex, 3)
+        XCTAssertEqual(middle.status, .running)
+
+        let last = makeEngine(
+            clock: FakeDateProvider(now: now),
+            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .focus,
+                status: .complete,
+                sessionIndex: 4,
+                endDate: nil,
+                pausedRemaining: nil
+            ))
+        )
+        last.skipUpcomingBreak()
+        XCTAssertEqual(last.phase, .focus)
+        XCTAssertEqual(last.sessionIndex, 1)
+        XCTAssertEqual(last.status, .running)
+
+        let waiting = makeEngine(
+            clock: FakeDateProvider(now: now),
+            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .focus,
+                status: .complete,
+                sessionIndex: 2,
+                endDate: nil,
+                pausedRemaining: nil
+            ))
+        )
+        waiting.autoStartNext = false
+        waiting.skipUpcomingBreak()
+        XCTAssertEqual(waiting.phase, .focus)
+        XCTAssertEqual(waiting.sessionIndex, 3)
+        XCTAssertEqual(waiting.status, .idle)
+
+        let notFocus = makeEngine(
+            clock: FakeDateProvider(now: now),
+            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .shortBreak,
+                status: .complete,
+                sessionIndex: 2,
+                endDate: nil,
+                pausedRemaining: nil
+            ))
+        )
+        notFocus.skipUpcomingBreak()
+        XCTAssertEqual(notFocus.phase, .shortBreak)
+        XCTAssertEqual(notFocus.status, .complete)
     }
 
     func testFractionalRemainingRoundsUpConsistentlyEverywhere() {
@@ -564,6 +672,7 @@ final class TimerEngineTests: XCTestCase {
         let longBreakEngine = makeEngine(clock: longBreakClock, store: longBreakStore, autoAdvanceDelay: longBreakDelay)
         XCTAssertEqual(longBreakEngine.status, .complete)
         XCTAssertEqual(longBreakEngine.phase, .longBreak)
+        XCTAssertFalse(longBreakEngine.isAutoAdvancePending)
         let longBreakCallCount = longBreakDelay.currentCallCount()
         XCTAssertEqual(longBreakCallCount, 0)
 
@@ -584,11 +693,13 @@ final class TimerEngineTests: XCTestCase {
         enabledEngine.recomputeRemaining()
         enabledEngine.checkForCompletion()
         await enabledDelay.waitForCallCount(1)
+        XCTAssertTrue(enabledEngine.isAutoAdvancePending)
         enabledDelay.resumeNext()
         await fulfillment(of: [startedNext], timeout: 2)
         XCTAssertEqual(enabledEngine.status, .running)
         XCTAssertEqual(enabledEngine.phase, .shortBreak)
         XCTAssertEqual(enabledEngine.remainingSeconds, 60)
+        XCTAssertFalse(enabledEngine.isAutoAdvancePending)
     }
 
     func testMissedBoundaryWalkLandsInCurrentPhaseWithOriginalDeadline() {

@@ -10,13 +10,6 @@ struct TimerScreen: View {
 
     var body: some View {
         ZStack {
-            LivingBackgroundView(
-                phase: engine.phase,
-                theme: .tomato,
-                motion: .full,
-                timerIsRunning: engine.status == .running
-            )
-
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 ZStack {
                     GeometryReader { geometry in
@@ -49,6 +42,17 @@ struct TimerScreen: View {
                     engine.recomputeRemaining()
                     engine.checkForCompletion()
                 }
+            }
+        }
+        .backgroundPreferenceValue(PrimaryControlCenterPreferenceKey.self) { anchor in
+            GeometryReader { geometry in
+                LivingBackgroundView(
+                    phase: engine.phase,
+                    theme: .tomato,
+                    motion: .full,
+                    timerIsRunning: engine.status == .running,
+                    transitionOrigin: anchor.map { geometry[$0] }
+                )
             }
         }
         .onAppear {
@@ -114,11 +118,11 @@ struct TimerScreen: View {
                     theme: .tomato,
                     showsHintInsideRing: !dynamicTypeSize.isAccessibilitySize
                 )
-                .frame(minWidth: 160, maxWidth: maximumRingDiameter, minHeight: 160, maxHeight: maximumRingDiameter)
+                .frame(minWidth: 160, maxWidth: maximumRingDiameter, minHeight: 160, idealHeight: 160, maxHeight: maximumRingDiameter)
                 if dynamicTypeSize.isAccessibilitySize {
                     TimerHintView(phase: engine.phase, status: engine.status)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
+                        .foregroundStyle(.white)
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.center)
                 }
@@ -132,7 +136,7 @@ struct TimerScreen: View {
                     sessionIndex: engine.sessionIndex,
                     sessionsPerCycle: engine.sessionsPerCycle
                 )
-                ControlsBarView(engine: engine)
+                ControlsBarView(engine: engine, theme: .tomato)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: 328)

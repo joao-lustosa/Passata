@@ -6,40 +6,40 @@ struct TimerScreen: View {
 
     @State private var settingsOpen = false
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.passataDebugReduceTransparency) private var debugReduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             ZStack {
-                Color("PassataBackground")
+                PassataPalette.background
                     .ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    TopBarView(engine: engine) {
-                        settingsOpen = true
+                GeometryReader { geometry in
+                    let landscape = geometry.size.height < 480 && geometry.size.width > geometry.size.height
+                    ViewThatFits(in: .vertical) {
+                        timerContent(landscape: landscape)
+                        ScrollView {
+                            timerContent(landscape: landscape)
+                        }
                     }
-                    #if os(macOS)
-                    // Reserve breathing room below the hidden title bar's traffic lights.
-                    .padding(.top, 32)
-                    #endif
-
-                    Spacer()
-
-                    ProgressRingView(engine: engine)
-
-                    Spacer()
-
-                    ControlsBarView(engine: engine)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .accessibilityHidden(engine.status == .complete)
 
                 if engine.status == .complete {
-                    CompletionOverlayView(engine: engine)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    CompletionOverlayView(
+                        phase: engine.phase,
+                        sessionIndex: engine.sessionIndex,
+                        sessionsPerCycle: engine.sessionsPerCycle,
+                        autoStartNext: engine.autoStartNext,
+                        onStartNext: engine.onStartNext
+                    )
+                        .transition(.opacity)
+                        .zIndex(1)
                 }
             }
-            .animation(.default, value: engine.status)
+            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.status == .complete)
+            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
             .onChange(of: context.date) { _, _ in
                 engine.recomputeRemaining()
                 engine.checkForCompletion()
@@ -60,39 +60,54 @@ struct TimerScreen: View {
                 settingsOpen = false
             }
             #if os(iOS)
-            .presentationDetents([.fraction(0.72)])
+            .presentationDetents([.large])
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(32)
             #endif
-            .presentationBackground {
-                if reduceTransparency || debugReduceTransparency {
-                    let sheetShape = UnevenRoundedRectangle(
-                        cornerRadii: .init(
-                            topLeading: 32,
-                            bottomLeading: 0,
-                            bottomTrailing: 0,
-                            topTrailing: 32
-                        ),
-                        style: .continuous
-                    )
-                    sheetShape
-                        .fill(PassataPalette.sheetRTBackground())
-                        .overlay {
-                            sheetShape.strokeBorder(
-                                colorScheme == .dark ? Color.white.opacity(0.12) : Color.black.opacity(0.05),
-                                lineWidth: 0.5
-                            )
-                        }
-                        .shadow(color: .black.opacity(0.2), radius: 20, y: -10)
-                } else {
-                    let sheetGlassTint = colorScheme == .dark
-                        ? Color(red: 28 / 255, green: 28 / 255, blue: 32 / 255).opacity(0.78)
-                        : Color(red: 250 / 255, green: 248 / 255, blue: 246 / 255).opacity(0.94)
-                    RoundedRectangle(cornerRadius: 32, style: .continuous)
-                        .fill(.clear)
-                        .glassEffect(.regular.tint(sheetGlassTint), in: .rect(cornerRadius: 32))
-                }
+            .presentationBackground(PassataPalette.background)
+        }
+    }
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private func timerContent(landscape: Bool) -> some View {
+        VStack(spacing: 16) {
+            TopBarView { settingsOpen = true }
+                #if os(macOS)
+                .padding(.top, 32)
+                #endif
+            timerLayout(landscape: landscape)
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 12)
+        .frame(maxWidth: landscape ? 728 : 480)
+    }
+
+    private func timerLayout(landscape: Bool) -> some View {
+        let layout = landscape ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 20))
+        return layout {
+            if !landscape {
+                Spacer(minLength: 0)
             }
+            ProgressRingView(engine: engine, showsCaption: !dynamicTypeSize.isAccessibilitySize)
+                .frame(minWidth: 160, maxWidth: 312, minHeight: 160, idealHeight: 160, maxHeight: 312)
+            if !landscape {
+                Spacer(minLength: 0)
+            }
+            VStack(spacing: landscape ? 16 : 32) {
+                if dynamicTypeSize.isAccessibilitySize {
+                    PhaseCaptionView(engine: engine)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                SessionDotsView(
+                    phase: engine.phase,
+                    sessionIndex: engine.sessionIndex,
+                    sessionsPerCycle: engine.sessionsPerCycle
+                )
+                ControlsBarView(engine: engine)
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 328)
         }
     }
 }

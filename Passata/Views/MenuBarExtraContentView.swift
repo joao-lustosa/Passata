@@ -3,7 +3,6 @@ import SwiftUI
 
 struct MenuBarExtraContentView: View {
     let engine: TimerEngine
-    let store: TimerSettingsStore
 
     @State private var isShowingRestartCycleConfirmation = false
 
@@ -42,39 +41,46 @@ struct MenuBarExtraContentView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Circle()
-                    .fill(accent)
-                    .frame(width: 8, height: 8)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
                 Text(phaseLabel)
-                    .font(.headline)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(accent)
                 Spacer()
-                Text(timeLabel)
-                    .font(.title2.monospacedDigit())
+                Text(engine.phase.sessionCaption(
+                    sessionIndex: engine.sessionIndex, sessionsPerCycle: engine.sessionsPerCycle
+                ))
+                .foregroundStyle(PassataPalette.ink2)
             }
             .accessibilityElement(children: .combine)
 
-            SessionDotsView(
-                phase: engine.phase,
-                sessionIndex: engine.sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle
-            )
-
-            ProgressView(value: progress)
-                .tint(accent)
-
-            if engine.status == .paused {
-                Text("Paused")
-                    .foregroundStyle(.secondary)
-            } else if engine.status == .complete {
-                Text("Complete")
-                    .foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline) {
+                Text(timeLabel)
+                    .font(.system(size: 48, weight: .light).monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Spacer(minLength: 4)
+                if engine.status == .paused {
+                    Text("Paused")
+                } else if engine.status == .complete {
+                    Text("Complete")
+                }
             }
 
-            HStack {
+            Capsule()
+                .fill(PassataPalette.track)
+                .frame(height: 6)
+                .overlay(alignment: .leading) {
+                    GeometryReader { geometry in
+                        Capsule().fill(accent).frame(width: geometry.size.width * progress)
+                    }
+                }
+                .accessibilityHidden(true)
+
+            HStack(spacing: 8) {
                 if engine.status != .complete {
                     Button(primaryLabel, action: engine.togglePrimary)
+                        .buttonStyle(MenuTimerButtonStyle(fill: accent, ink: PassataPalette.onAccent))
                 }
                 Button("Skip", action: engine.onSkip)
                 Button("Reset", action: performReset)
@@ -86,21 +92,21 @@ struct MenuBarExtraContentView: View {
                         Button("Restart Cycle", systemImage: "arrow.counterclockwise", action: requestRestartCycle)
                     }
             }
+                .buttonStyle(MenuTimerButtonStyle(fill: PassataPalette.surface, ink: PassataPalette.ink))
 
-            Divider()
-
-            Button("Open Passata") {
-                openWindow(id: "main")
+            Rectangle().fill(PassataPalette.track).frame(height: 1)
+            HStack {
+                Button("Open Passata") { openWindow(id: "main") }
+                Spacer()
+                Button("Quit Passata") { NSApplication.shared.terminate(nil) }
             }
-
-            Divider()
-
-            Button("Quit Passata") {
-                NSApplication.shared.terminate(nil)
-            }
+            .buttonStyle(.plain)
         }
-        .padding(16)
-        .frame(width: 260)
+        .font(.system(size: 13))
+        .foregroundStyle(PassataPalette.ink)
+        .padding(18)
+        .frame(width: 280)
+        .background(PassataPalette.background)
         .alert("Restart cycle?", isPresented: $isShowingRestartCycleConfirmation) {
             Button("Restart Cycle", role: .destructive) { engine.restartCycle() }
             Button("Cancel", role: .cancel) {}
@@ -123,5 +129,23 @@ struct MenuBarExtraContentView: View {
         } else {
             engine.restartCycle()
         }
+    }
+}
+
+private struct MenuTimerButtonStyle: ButtonStyle {
+    let fill: Color
+    let ink: Color
+
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .fontWeight(.semibold)
+            .foregroundStyle(ink)
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .background(fill, in: Capsule())
+            .contentShape(Capsule())
+            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.35)
+            .passataMacHoverFeedback()
     }
 }

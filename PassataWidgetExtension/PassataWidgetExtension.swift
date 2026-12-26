@@ -7,12 +7,27 @@ struct PassataWidgetExtension: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PassataActivityAttributes.self) { context in
             LockScreenView(state: context.state)
+                .activityBackgroundTint(PassataPalette.activityBackground)
                 .environment(\.colorScheme, .dark)
         } dynamicIsland: { context in
             DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    DynamicIslandExpandedView(state: context.state)
+                        .phaseLabel
+                        .padding(.leading, 8)
+                        .environment(\.colorScheme, .dark)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    DynamicIslandExpandedView(state: context.state)
+                        .sessionCaption
+                        .padding(.trailing, 8)
+                        .environment(\.colorScheme, .dark)
+                }
                 DynamicIslandExpandedRegion(.bottom) {
                     DynamicIslandExpandedView(state: context.state)
                         .environment(\.colorScheme, .dark)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
                 }
             } compactLeading: {
                 DynamicIslandCompactLeadingView(state: context.state)
@@ -27,6 +42,7 @@ struct PassataWidgetExtension: Widget {
                 }
             } minimal: {
                 DynamicIslandMinimalView(state: context.state)
+                    .environment(\.colorScheme, .dark)
             }
         }
     }

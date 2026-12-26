@@ -134,8 +134,9 @@ struct PassataApp: App {
 
     private var timerScreenContent: some View {
         TimerScreen(engine: engine, store: store)
-            .modifier(DebugEnvironmentOverrides())
+            #if os(macOS)
             .frame(minWidth: 420, idealWidth: 500, minHeight: 620, idealHeight: 760)
+            #endif
     }
 
     var body: some Scene {
@@ -149,9 +150,9 @@ struct PassataApp: App {
         .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra {
-            MenuBarExtraContentView(engine: engine, store: store)
+            MenuBarExtraContentView(engine: engine)
         } label: {
-            MenuBarExtraContentView(engine: engine, store: store).label
+            MenuBarExtraContentView(engine: engine).label
         }
         .menuBarExtraStyle(.window)
         #else

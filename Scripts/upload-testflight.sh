@@ -76,7 +76,12 @@ if [[ -n "$requested_build_number" ]]; then
     [[ "$requested_build_number" =~ ^[0-9]+$ ]] || { echo "Build number must be a positive integer." >&2; exit 2; }
     build_number="$requested_build_number"
 else
-    current_build_number="$(xcodebuild -project "$repository_root/Passata.xcodeproj" -scheme Passata -configuration Release -sdk iphoneos -showBuildSettings 2>/dev/null | awk -F ' = ' '/^[[:space:]]*CURRENT_PROJECT_VERSION = / { print $2; exit }')"
+    if ! build_settings="$(xcodebuild -project "$repository_root/Passata.xcodeproj" -scheme Passata -configuration Release -sdk iphoneos -showBuildSettings 2>/dev/null)"; then
+        echo "Could not read Xcode build settings to determine CURRENT_PROJECT_VERSION." >&2
+        exit 1
+    fi
+    current_build_number="$(awk -F ' = ' '/^[[:space:]]*CURRENT_PROJECT_VERSION = / { print $2; exit }' <<< "$build_settings")"
+    unset build_settings
     [[ "$current_build_number" =~ ^[0-9]+$ ]] || { echo "Could not determine CURRENT_PROJECT_VERSION from Xcode build settings." >&2; exit 1; }
     build_number="$((current_build_number + 1))"
 fi
@@ -101,6 +106,59 @@ run_xcodebuild() {
         sed -e "s/${ASC_KEY_ID}/[REDACTED]/g" -e "s/${ASC_ISSUER_ID}/[REDACTED]/g" "$log_path" >&2
         return "$result"
     fi
+}
+
+update_project_build_number() {
+    local project_file="$1"
+    local uploaded_build_number="$2"
+    local configuration_count
+    local updated_count
+    local file_mode
+    local temporary_file
+
+    if [[ ! -f "$project_file" ]]; then
+        echo "Project file was not found; could not synchronize CURRENT_PROJECT_VERSION." >&2
+        return 1
+    fi
+
+    configuration_count="$(grep -cE '^[[:space:]]*CURRENT_PROJECT_VERSION = [0-9]+;' "$project_file" || true)"
+    if [[ ! "$configuration_count" =~ ^[1-9][0-9]*$ ]]; then
+        echo "Could not find project build-number settings to synchronize." >&2
+        return 1
+    fi
+
+    if ! file_mode="$(stat -f '%Lp' "$project_file")"; then
+        echo "Could not read project file permissions before synchronizing its build number." >&2
+        return 1
+    fi
+    if ! temporary_file="$(mktemp "${project_file}.XXXXXX")"; then
+        echo "Could not create a temporary project file to synchronize its build number." >&2
+        return 1
+    fi
+    if ! sed -E "s/(CURRENT_PROJECT_VERSION = )[0-9]+;/\\1${uploaded_build_number};/" "$project_file" > "$temporary_file"; then
+        rm -f "$temporary_file"
+        echo "Could not update the project build-number settings." >&2
+        return 1
+    fi
+
+    updated_count="$(grep -cF "CURRENT_PROJECT_VERSION = ${uploaded_build_number};" "$temporary_file" || true)"
+    if [[ "$updated_count" != "$configuration_count" ]]; then
+        rm -f "$temporary_file"
+        echo "The project build-number update did not cover every configuration." >&2
+        return 1
+    fi
+    if ! chmod "$file_mode" "$temporary_file"; then
+        rm -f "$temporary_file"
+        echo "Could not preserve project file permissions during build-number synchronization." >&2
+        return 1
+    fi
+    if ! mv -f "$temporary_file" "$project_file"; then
+        rm -f "$temporary_file"
+        echo "Could not replace the project file with its synchronized build number." >&2
+        return 1
+    fi
+
+    echo "Updated CURRENT_PROJECT_VERSION to $uploaded_build_number in $updated_count project configurations. Commit this change before the next upload."
 }
 
 echo "Archiving Passata at build $build_number."
@@ -156,17 +214,19 @@ else
     cp "$export_options" "$upload_options"
     /usr/libexec/PlistBuddy -c 'Set :destination upload' "$upload_options"
     export_log="$temporary_directory/export-upload.log"
-    if xcodebuild \
+    if run_xcodebuild "$export_log" \
         -exportArchive \
         -archivePath "$archive_path" \
         -exportOptionsPlist "$upload_options" \
-        "${signing_arguments[@]}" >"$export_log" 2>&1; then
-        sed -e "s/${ASC_KEY_ID}/[REDACTED]/g" -e "s/${ASC_ISSUER_ID}/[REDACTED]/g" "$export_log"
+        "${signing_arguments[@]}"; then
         actual_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_info")"
         echo "Upload submitted: version ${requested_marketing_version:-$actual_version}, build $build_number."
+        if ! update_project_build_number "$repository_root/Passata.xcodeproj/project.pbxproj" "$build_number"; then
+            echo "The upload succeeded, but the project build number could not be synchronized; update and commit it manually." >&2
+            exit 1
+        fi
     else
         result=$?
-        sed -e "s/${ASC_KEY_ID}/[REDACTED]/g" -e "s/${ASC_ISSUER_ID}/[REDACTED]/g" "$export_log" >&2
         exit "$result"
     fi
 fi

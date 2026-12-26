@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Refresh timer, completion, settings, menu bar and Live Activity presentation with adaptive layouts and reduced-motion transitions.
 - Preserve saved settings when newer settings fields are absent, and keep the timer ring and countdown aligned when durations change.
 ### Fixed
 

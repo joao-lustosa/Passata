@@ -32,3 +32,22 @@ extension Phase {
         }
     }
 }
+
+extension Phase {
+    func nextPhaseCaption(sessionIndex: Int, sessionsPerCycle: Int) -> String {
+        let upcoming = next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
+        switch upcoming.phase {
+        case .focus: return "Focus next"
+        case .shortBreak: return "Short break next"
+        case .longBreak: return "Long break next"
+        }
+    }
+
+    func sessionCaption(sessionIndex: Int, sessionsPerCycle: Int) -> String {
+        let total = Phase.displayedSessionCount(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
+        if self == .focus {
+            return "Session \(sessionIndex) of \(total)"
+        }
+        return "\(filledSessionCount(sessionIndex: sessionIndex)) of \(total) done"
+    }
+}

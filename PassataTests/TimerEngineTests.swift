@@ -397,13 +397,13 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(completionCount, 1)
     }
 
-    func testSkipLandsIdleAndStartNextLandsRunningOnTheNextPhase() {
+    func testSkipAndStartNextRunTheNextPhaseWhenAutoStartIsEnabled() {
         let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let engine = makeEngine(clock: clock)
 
         engine.onSkip()
         XCTAssertEqual(engine.phase, .shortBreak)
-        XCTAssertEqual(engine.status, .idle)
+        XCTAssertEqual(engine.status, .running)
         XCTAssertEqual(engine.remainingSeconds, 60)
 
         let anotherEngine = makeEngine(clock: clock)

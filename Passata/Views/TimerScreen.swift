@@ -67,6 +67,11 @@ struct TimerScreen: View {
                 engine.checkForCompletion()
             }
         }
+        #if os(iOS)
+        .sensoryFeedback(.impact(weight: .light), trigger: engine.controlFeedbackToken) { _, _ in
+            store.settings.hapticsOn
+        }
+        #endif
         .sheet(isPresented: $settingsOpen) {
             SettingsSheetView(store: store) {
                 settingsOpen = false

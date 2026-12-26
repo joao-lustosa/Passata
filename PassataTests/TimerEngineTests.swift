@@ -32,6 +32,36 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(completedEvents, 1)
     }
 
+    func testControlFeedbackTokenTracksManualActionsButNotTimerCompletion() async {
+        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let delay = ManualAutoAdvanceDelay()
+        let engine = makeEngine(clock: clock, autoAdvanceDelay: delay)
+
+        XCTAssertEqual(engine.controlFeedbackToken, 0)
+        engine.start()
+        XCTAssertEqual(engine.controlFeedbackToken, 1)
+        engine.pause()
+        XCTAssertEqual(engine.controlFeedbackToken, 2)
+        engine.resume()
+        XCTAssertEqual(engine.controlFeedbackToken, 3)
+        engine.restartCurrentPhase()
+        XCTAssertEqual(engine.controlFeedbackToken, 4)
+        engine.onSkip()
+        XCTAssertEqual(engine.controlFeedbackToken, 5)
+        engine.onReset()
+        XCTAssertEqual(engine.controlFeedbackToken, 6)
+
+        engine.start()
+        XCTAssertEqual(engine.controlFeedbackToken, 7)
+        clock.now = clock.now.addingTimeInterval(121)
+        engine.checkForCompletion()
+        XCTAssertEqual(engine.controlFeedbackToken, 7)
+        await delay.waitForCallCount(1)
+        delay.resumeNext()
+        await Task.yield()
+        XCTAssertEqual(engine.controlFeedbackToken, 7)
+    }
+
     func testManualTransitionsCancelPendingAutoAdvanceEvenIfAnotherPhaseCompletes() async {
         let actions: [(String, (TimerEngine) -> Void, Phase)] = [
             ("reset", { $0.onReset() }, .focus),

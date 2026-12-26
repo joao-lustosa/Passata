@@ -17,6 +17,7 @@ import Observation
     var sessionsPerCycle: Int { durationProvider.sessionsPerCycle }
     // Stored so the macOS no-window timer loop triggers observation updates.
     private(set) var remainingSeconds: Int
+    private(set) var controlFeedbackToken = 0
     var autoStartNext = true
     private(set) var isAutoAdvancePending = false
     var onPhaseCompleted: (() -> Void)?
@@ -81,6 +82,7 @@ import Observation
 
     func start() {
         guard state == .idle else { return }
+        recordControlAction()
         advancePhaseOccurrence()
         let phaseDuration = durationProvider.duration(for: phase)
         state = .running(phaseDuration: phaseDuration,
@@ -91,6 +93,7 @@ import Observation
 
     func resume() {
         guard case .paused(let phaseDuration, let remaining) = state else { return }
+        recordControlAction()
         state = .running(phaseDuration: phaseDuration,
                          endDate: dateProvider.now.addingTimeInterval(remaining))
         recomputeRemaining()
@@ -100,6 +103,7 @@ import Observation
 
     func pause() {
         guard case .running(let phaseDuration, let endDate) = state else { return }
+        recordControlAction()
         state = .paused(phaseDuration: phaseDuration,
                         remaining: max(0, endDate.timeIntervalSince(dateProvider.now)))
         recomputeRemaining()
@@ -118,6 +122,7 @@ import Observation
 
     func onReset() {
         guard state != .idle else { return }
+        recordControlAction()
         cancelPendingAutoAdvance()
         advancePhaseOccurrence()
         let fullDuration = durationProvider.duration(for: phase)
@@ -128,6 +133,7 @@ import Observation
     }
 
     func restartCycle() {
+        recordControlAction()
         cancelPendingAutoAdvance()
         advancePhaseOccurrence()
         phase = .focus
@@ -139,6 +145,7 @@ import Observation
     }
 
     func onSkip() {
+        recordControlAction()
         let startsNextPhase = (status == .running || status == .paused)
             && autoStartNext
             && shouldAutomaticallyAdvance(after: phase)
@@ -148,6 +155,7 @@ import Observation
     }
 
     func onStartNext() {
+        recordControlAction()
         cancelPendingAutoAdvance()
         transitionToNextPhase(autoStart: true)
         emitStateChange(.startedNext)
@@ -155,6 +163,7 @@ import Observation
 
     func skipUpcomingBreak() {
         guard status == .complete, phase == .focus else { return }
+        recordControlAction()
         cancelPendingAutoAdvance()
 
         let breakPhase = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
@@ -283,6 +292,7 @@ import Observation
 
     func restartCurrentPhase() {
         guard status == .running || status == .paused else { return }
+        recordControlAction()
         cancelPendingAutoAdvance()
         let phaseDuration = durationProvider.duration(for: phase)
         remainingSeconds = phaseDuration
@@ -324,6 +334,10 @@ import Observation
 
     private func advancePhaseOccurrence() {
         phaseOccurrenceID &+= 1
+    }
+
+    private func recordControlAction() {
+        controlFeedbackToken &+= 1
     }
 
     var currentRenderState: RenderState {

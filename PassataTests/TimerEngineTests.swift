@@ -114,7 +114,7 @@ final class TimerEngineTests: XCTestCase {
             XCTAssertEqual(engine.phase, step.0, "Transition \(index)")
             XCTAssertEqual(engine.sessionIndex, step.1, "Transition \(index)")
             XCTAssertEqual(engine.remainingSeconds, step.2, "Transition \(index)")
-            XCTAssertEqual(engine.status, index == 0 ? .idle : .running)
+            XCTAssertEqual(engine.status, .running)
         }
     }
 
@@ -144,7 +144,7 @@ final class TimerEngineTests: XCTestCase {
         let waiting = makeEngine(clock: FakeDateProvider(now: now))
         waiting.onSkip()
         XCTAssertEqual(waiting.phase, .shortBreak)
-        XCTAssertEqual(waiting.status, .idle)
+        XCTAssertEqual(waiting.status, .running)
 
         let completed = makeEngine(
             clock: FakeDateProvider(now: now),
@@ -158,7 +158,22 @@ final class TimerEngineTests: XCTestCase {
         )
         completed.onSkip()
         XCTAssertEqual(completed.phase, .shortBreak)
-        XCTAssertEqual(completed.status, .idle)
+        XCTAssertEqual(completed.status, .running)
+
+        let longBreak = makeEngine(
+            clock: FakeDateProvider(now: now),
+            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .longBreak,
+                status: .idle,
+                sessionIndex: 4,
+                endDate: nil,
+                pausedRemaining: nil
+            ))
+        )
+        longBreak.onSkip()
+        XCTAssertEqual(longBreak.phase, .focus)
+        XCTAssertEqual(longBreak.sessionIndex, 1)
+        XCTAssertEqual(longBreak.status, .running)
     }
 
     func testSkipUpcomingBreakMovesToTheNextFocusAndHonoursAutoStart() {

@@ -75,7 +75,11 @@ struct ControlsBarView: View {
         Button(action: engine.togglePrimary) {
             Image(systemName: primaryIcon)
                 .font(.system(size: 34, weight: .semibold))
-                .foregroundStyle(PassataPalette.colours(for: engine.phase, theme: theme).background)
+                .foregroundStyle(
+                    engine.status == .paused
+                        ? PassataPalette.colours(for: engine.phase, theme: theme).background
+                        : .white
+                )
                 .frame(width: 92, height: 92)
                 .contentShape(Circle())
                 .glassEffect(
@@ -116,7 +120,9 @@ struct ControlsBarView: View {
             Button("Restart Cycle", systemImage: "arrow.counterclockwise", action: requestRestartCycle)
         }
         #if os(iOS)
-        .accessibilityShowsLargeContentViewer()
+        .accessibilityShowsLargeContentViewer {
+            Label("Reset", systemImage: "arrow.counterclockwise")
+        }
         #endif
         .passataMacHoverFeedback()
     }
@@ -136,7 +142,9 @@ struct ControlsBarView: View {
         .disabled(engine.status == .complete)
         .opacity(engine.status == .complete ? 0.35 : 1)
         #if os(iOS)
-        .accessibilityShowsLargeContentViewer()
+        .accessibilityShowsLargeContentViewer {
+            Label("Skip", systemImage: "forward.fill")
+        }
         #endif
         .passataMacHoverFeedback()
     }

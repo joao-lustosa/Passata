@@ -54,6 +54,7 @@ struct TimerScreen: View {
                     transitionOrigin: anchor.map { geometry[$0] }
                 )
             }
+            .ignoresSafeArea()
         }
         .onAppear {
             if scenePhase == .active {

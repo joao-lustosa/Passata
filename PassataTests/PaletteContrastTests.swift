@@ -80,3 +80,17 @@ private func composited(_ foreground: Color, alpha: Double, over background: Col
         opacity: 1
     )
 }
+
+@Test
+@MainActor
+func whitePrimaryControlIconMeetsContrastOnClearGlass() {
+    for scheme in [ColorScheme.light, .dark] {
+        for theme in ColourTheme.allCases {
+            for phase in [Phase.focus, .shortBreak, .longBreak] {
+                let phaseColour = PassataPalette.colours(for: phase, theme: theme).background
+                let clearGlass = composited(.white, alpha: 0.16, over: phaseColour, scheme: scheme)
+                #expect(contrast(.white, on: clearGlass, scheme: scheme) >= 3)
+            }
+        }
+    }
+}

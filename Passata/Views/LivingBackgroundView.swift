@@ -45,37 +45,39 @@ struct LivingBackgroundView: View {
                     minimumInterval: resolvedMotion.minimumFrameInterval,
                     paused: resolvedMotion == .paused || resolvedMotion == .staticGlows
                 )) { timeline in
-                    Canvas { context, canvasSize in
-                        context.fill(
-                            Path(CGRect(origin: .zero, size: canvasSize)),
-                            with: .color(isPhaseTransitioning ? previousColours.background : colours.background)
-                        )
-                        if isPhaseTransitioning {
-                            if reduceMotion {
-                                let fullScreen = Path(CGRect(origin: .zero, size: canvasSize))
-                                context.fill(fullScreen, with: .color(colours.background.opacity(phaseTransitionProgress)))
-                            } else {
-                                let radius = max(canvasSize.width, canvasSize.height) * phaseTransitionProgress
-                                let origin = transitionOrigin ?? CGPoint(x: canvasSize.width / 2, y: canvasSize.height * 0.88)
-                                let floodRect = CGRect(
-                                    x: origin.x - radius,
-                                    y: origin.y - radius,
-                                    width: radius * 2,
-                                    height: radius * 2
-                                )
-                                context.fill(Path(ellipseIn: floodRect), with: .color(colours.background))
+                    AnimatableCanvas(progress: isPhaseTransitioning ? phaseTransitionProgress : 1) { progress in
+                        Canvas { context, canvasSize in
+                            context.fill(
+                                Path(CGRect(origin: .zero, size: canvasSize)),
+                                with: .color(isPhaseTransitioning ? previousColours.background : colours.background)
+                            )
+                            if isPhaseTransitioning {
+                                if reduceMotion {
+                                    let fullScreen = Path(CGRect(origin: .zero, size: canvasSize))
+                                    context.fill(fullScreen, with: .color(colours.background.opacity(progress)))
+                                } else {
+                                    let radius = max(canvasSize.width, canvasSize.height) * progress
+                                    let origin = transitionOrigin ?? CGPoint(x: canvasSize.width / 2, y: canvasSize.height * 0.88)
+                                    let floodRect = CGRect(
+                                        x: origin.x - radius,
+                                        y: origin.y - radius,
+                                        width: radius * 2,
+                                        height: radius * 2
+                                    )
+                                    context.fill(Path(ellipseIn: floodRect), with: .color(colours.background))
+                                }
                             }
+                            drawGlows(
+                                in: &context,
+                                size: canvasSize,
+                                previousGlow: previousColours.glow,
+                                nextGlow: colours.glow,
+                                glowBlend: isPhaseTransitioning ? progress : 1,
+                                isTransitioning: isPhaseTransitioning,
+                                drift: drift,
+                                motionScale: resolvedMotion.travelScale
+                            )
                         }
-                        drawGlows(
-                            in: &context,
-                            size: canvasSize,
-                            previousGlow: previousColours.glow,
-                            nextGlow: colours.glow,
-                            glowBlend: isPhaseTransitioning ? phaseTransitionProgress : 1,
-                            isTransitioning: isPhaseTransitioning,
-                            drift: drift,
-                            motionScale: resolvedMotion.travelScale
-                        )
                     }
                     .onChange(of: timeline.date) { oldDate, newDate in
                         guard resolvedMotion == .full || resolvedMotion == .gentle else { return }
@@ -167,5 +169,25 @@ struct LivingBackgroundView: View {
             Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)),
             with: .radialGradient(gradient, center: center, startRadius: 0, endRadius: radius)
         )
+    }
+}
+
+
+private struct AnimatableCanvas<Content: View>: View, Animatable {
+    var progress: Double
+    let content: (Double) -> Content
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    init(progress: Double, @ViewBuilder content: @escaping (Double) -> Content) {
+        self.progress = progress
+        self.content = content
+    }
+
+    var body: some View {
+        content(progress)
     }
 }

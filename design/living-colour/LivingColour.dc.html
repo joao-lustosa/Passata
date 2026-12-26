@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Passata: living colour</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+.glass{position:relative;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.38);background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.05) 45%,rgba(255,255,255,.11));-webkit-backdrop-filter:blur(14px) saturate(1.8);backdrop-filter:blur(14px) saturate(1.8);box-shadow:inset 0 1px 1px rgba(255,255,255,.65),inset 0 -8px 16px rgba(255,255,255,.08),0 10px 28px rgba(0,0,0,.2);color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .35s cubic-bezier(.3,2.2,.4,1),filter .2s}
+.glass:active{transform:scale(1.14);filter:brightness(1.18)}
+.glass:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.slot{position:absolute;transition:transform .6s cubic-bezier(.3,1.5,.45,1),opacity .3s,visibility .6s}
+@media (prefers-reduced-motion: reduce){.glass,.slot{transition:none}}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; color: #fff; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Rounded', system-ui, sans-serif">
+<svg width="390" height="844" viewBox="0 0 390 844" style="position: absolute; left: 0; top: 0" role="img" aria-label="{{ summary }}">
+  <rect width="390" height="844" fill="{{ previous }}"></rect>
+  <circle cx="195" cy="744" r="{{ flood }}" fill="{{ colour }}"></circle>
+  <defs><radialGradient id="glow"><stop offset="0" stop-color="{{ glowColour }}"></stop><stop offset="0.45" stop-color="{{ glowColour }}" stop-opacity="0.7"></stop><stop offset="1" stop-color="{{ glowColour }}" stop-opacity="0"></stop></radialGradient><radialGradient id="shade"><stop offset="0" stop-color="#000"></stop><stop offset="0.45" stop-color="#000" stop-opacity="0.7"></stop><stop offset="1" stop-color="#000" stop-opacity="0"></stop></radialGradient></defs>
+  <circle cx="{{ a.x }}" cy="{{ a.y }}" r="230" fill="url(#glow)" opacity="0.85"></circle>
+  <circle cx="{{ b.x }}" cy="{{ b.y }}" r="280" fill="url(#shade)" opacity="0.3"></circle>
+  <circle cx="{{ c.x }}" cy="{{ c.y }}" r="170" fill="url(#glow)" opacity="0.9"></circle>
+  <circle cx="195" cy="386" r="{{ halo.r }}" fill="none" stroke="#fff" stroke-width="3" opacity="{{ halo.opacity }}"></circle>
+  <circle cx="195" cy="386" r="160" fill="none" stroke="#fff" stroke-opacity="0.22" stroke-width="{{ ringWidth }}"></circle>
+  <circle cx="195" cy="386" r="160" fill="none" stroke="#fff" stroke-width="{{ ringWidth }}" stroke-linecap="round" stroke-dasharray="1005.3" stroke-dashoffset="{{ offset }}" transform="rotate(-90 195 386)"></circle>
+  <circle cx="{{ head.x }}" cy="{{ head.y }}" r="{{ head.glow }}" fill="#fff" opacity="0.25"></circle>
+  <circle cx="{{ head.x }}" cy="{{ head.y }}" r="10" fill="#fff"></circle>
+  <g fill="#fff" text-anchor="middle">
+    <text x="195" y="142" font-size="34" font-weight="700">{{ phaseName }}</text>
+    <text x="195" y="174" font-size="18" font-weight="600">Session {{ session }} of 4</text>
+    <text x="195" y="466" font-size="18" font-weight="600">{{ hint }}</text>
+  </g>
+</svg>
+<sc-if value="{{ showClock }}" hint-placeholder-val="{{ true }}">
+<div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 340px; display: flex; justify-content: center; font-size: 82px; line-height: 92px; height: 92px; font-weight: 700; font-variant-numeric: tabular-nums">
+  <sc-for list="{{ digits }}" as="digit" hint-placeholder-count="5">
+    <div style="{{ digit.box }}"><div style="{{ digit.strip }}"><sc-for list="{{ digit.marks }}" as="mark" hint-placeholder-count="1"><div style="height: 92px; text-align: center">{{ mark.value }}</div></sc-for></div></div>
+  </sc-for>
+</div>
+</sc-if>
+<sc-if value="{{ celebrating }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position: absolute; left: 0; right: 0; top: 316px; display: flex; flex-direction: column; align-items: center; gap: 12px">
+  <svg width="84" height="84" viewBox="0 0 84 84" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 45l17 17 32-37" stroke-dasharray="74" stroke-dashoffset="{{ checkOffset }}"></path></svg>
+  <div style="font-size: 26px; font-weight: 700">{{ doneTitle }}</div>
+</div>
+</sc-if>
+<a class="glass" href="Settings.dc.html" aria-label="Settings" style="position: absolute; left: 20px; top: 40px; width: 44px; height: 44px; border-radius: 22px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"></path><circle cx="16" cy="7" r="2.6"></circle><circle cx="8" cy="17" r="2.6"></circle></svg></a>
+<button class="glass" onClick="{{ toggleSpeed }}" style="position: absolute; top: 40px; right: 20px; height: 44px; padding: 0 16px; border-radius: 22px; font: 600 14px -apple-system, system-ui, sans-serif">{{ speedLabel }}</button>
+<button class="glass" onClick="{{ jump }}" style="position: absolute; top: 600px; left: 122px; width: 146px; height: 44px; border-radius: 22px; font: 600 14px -apple-system, system-ui, sans-serif">Jump to finish</button>
+<div style="position: absolute; left: 0; right: 0; bottom: 56px; height: 92px">
+  <div class="slot" style="{{ leftSlot }}"><button class="glass" aria-label="Reset" onClick="{{ reset }}" style="width: 64px; height: 64px; border-radius: 50%"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8"></path><path d="M4 4v5h5"></path></svg></button></div>
+  <div class="slot" style="{{ rightSlot }}"><button class="glass" aria-label="Skip to the next phase" onClick="{{ skip }}" style="width: 64px; height: 64px; border-radius: 50%"><svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 5l10 7-10 7zM17 5h3v14h-3z"></path></svg></button></div>
+  <div style="position: absolute; left: 149px; top: 0"><button class="glass" aria-label="{{ playLabel }}" onClick="{{ toggle }}" style="width: 92px; height: 92px; border-radius: 50%"><svg width="36" height="36" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="{{ playIcon }}"></path></svg></button></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"darkMode":{"editor":"boolean","default":false},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  state = { isBreak: false, previousBreak: false, session: 1, elapsed: 0, running: false, fast: true, shown: 1, flood: 900, energy: 0.25, drift: 0, pulse: 0, celebration: 0, finishedBreak: false };
+  componentDidMount() {
+    this.calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.last = performance.now();
+    const tick = (now) => {
+      const delta = Math.min(0.05, Math.max(0, (now - this.last) / 1000));
+      this.last = now;
+      this.advance(delta);
+      this.frame = requestAnimationFrame(tick);
+    };
+    this.frame = requestAnimationFrame(tick);
+  }
+  componentWillUnmount() { cancelAnimationFrame(this.frame); }
+  duration(isBreak) { return isBreak ? 300 : 1500; }
+  nextPhase() {
+    const { isBreak, session } = this.state;
+    return { isBreak: !isBreak, previousBreak: isBreak, session: isBreak ? session % 4 + 1 : session, elapsed: 0, flood: 0, pulse: 1 };
+  }
+  ease(from, to, delta, rate) { return from + (to - from) * Math.min(1, delta * rate); }
+  advance(delta) {
+    const state = this.state;
+    const still = this.calm.matches;
+    let change = {};
+    if (state.celebration > 0) {
+      const celebration = state.celebration + delta;
+      change = celebration > 2.6 ? { ...this.nextPhase(), celebration: 0 } : { celebration };
+    } else if (state.running) {
+      const elapsed = state.elapsed + delta * (state.fast ? 60 : 1);
+      change = elapsed >= this.duration(state.isBreak)
+        ? { elapsed: this.duration(state.isBreak), celebration: 0.001, finishedBreak: state.isBreak }
+        : { elapsed };
+    }
+    const next = { ...state, ...change };
+    const target = next.celebration > 0 ? 1 : 1 - next.elapsed / this.duration(next.isBreak);
+    const energy = this.ease(state.energy, next.running ? 1 : 0.25, delta, 1.8);
+    this.setState({
+      ...change,
+      energy,
+      drift: still ? 0 : state.drift + delta * energy,
+      shown: still ? target : this.ease(state.shown, target, delta, 5),
+      flood: still ? 900 : this.ease(next.flood, 900, delta, 3),
+      pulse: still ? 0 : this.ease(next.pulse, 0, delta, 2.4)
+    });
+  }
+  renderVals() {
+    const { isBreak, previousBreak, session, elapsed, running, fast, shown, flood, energy, drift, pulse, celebration, finishedBreak } = this.state;
+    const dark = this.props.darkMode ?? false;
+    const still = this.calm && this.calm.matches;
+    const colourOf = (rest) => rest ? (dark ? '#005841' : '#006E52') : (dark ? '#AC1433' : '#C53346');
+    const remaining = Math.max(0, Math.ceil(this.duration(isBreak) - elapsed));
+    const clock = String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0');
+    const digits = clock.split('').map((character) => {
+      const isNumber = character !== ':';
+      return {
+        box: 'overflow: hidden; height: 92px; width: ' + (isNumber ? '54px' : '28px'),
+        strip: 'transform: translateY(' + (isNumber ? -92 * Number(character) : 0) + 'px)' + (still ? '' : '; transition: transform .35s cubic-bezier(.3,1.45,.5,1)'),
+        marks: (isNumber ? '0123456789' : ':').split('').map((value) => ({ value }))
+      };
+    });
+    const celebrating = celebration > 0;
+    const spread = still ? 0 : (celebration % 1.3) / 1.3;
+    const angle = shown * Math.PI * 2 - Math.PI / 2;
+    const split = running || elapsed > 0;
+    const slot = (offset) => split
+      ? 'left: ' + (163 + offset) + 'px; top: 14px; transform: translateX(0) scale(1); opacity: 1; visibility: visible'
+      : 'left: ' + (163 + offset) + 'px; top: 14px; transform: translateX(' + (-offset) + 'px) scale(.4); opacity: 0; visibility: hidden';
+    const phaseName = isBreak ? 'Short break' : 'Focus';
+    return {
+      phaseName, session, digits, flood, celebrating,
+      showClock: !celebrating,
+      summary: phaseName + ', ' + clock + ' remaining, session ' + session + ' of 4',
+      doneTitle: finishedBreak ? 'Break over' : 'Focus complete',
+      checkOffset: still ? 0 : Math.max(0, 74 - celebration * 130),
+      hint: celebrating ? (finishedBreak ? 'Back to it' : 'Time for a break') : running ? (isBreak ? 'Breathe' : 'Stay with it') : elapsed > 0 ? 'Paused' : 'Ready when you are',
+      colour: colourOf(isBreak),
+      previous: colourOf(previousBreak),
+      glowColour: isBreak ? '#278366' : '#D14050',
+      offset: Math.max(0, 1005.3 * (1 - shown)),
+      ringWidth: 12 + pulse * 12 + (celebrating ? 5 : 0),
+      halo: celebrating ? { r: 164 + spread * 120, opacity: (1 - spread) * 0.8 } : { r: 164, opacity: 0 },
+      head: { x: 195 + Math.cos(angle) * 160, y: 386 + Math.sin(angle) * 160, glow: 13 + energy * (4 + Math.sin(drift * 4) * 4) },
+      a: { x: 100 + Math.sin(drift * 0.8) * 110, y: 230 + Math.cos(drift * 0.6) * 100 },
+      b: { x: 300 + Math.cos(drift * 0.5) * 90, y: 640 + Math.sin(drift * 0.7) * 110 },
+      c: { x: 195 + Math.sin(drift * 1.1) * 130, y: 750 + Math.cos(drift * 0.9) * 40 },
+      leftSlot: slot(-108),
+      rightSlot: slot(108),
+      speedLabel: fast ? 'Preview speed' : 'Real speed',
+      playLabel: running ? 'Pause' : 'Start',
+      playIcon: running ? 'M7 5h4v14H7zM13 5h4v14h-4z' : 'M8 5l11 7-11 7z',
+      toggle: () => { if (!celebrating) this.setState({ running: !running, pulse: still ? 0 : 0.5 }); },
+      toggleSpeed: () => this.setState({ fast: !fast }),
+      jump: () => this.setState({ elapsed: this.duration(isBreak) - 3 * (fast ? 60 : 1), running: true, celebration: 0 }),
+      reset: () => this.setState({ elapsed: 0, running: false, celebration: 0, pulse: still ? 0 : 0.8 }),
+      skip: () => this.setState({ ...this.nextPhase(), celebration: 0 })
+    };
+  }
+}
+</script>
+</body>
+</html>

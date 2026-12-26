@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>body{margin:0}a{color:inherit;text-decoration:none}a:hover{color:inherit}button{font:inherit;cursor:pointer;transition:transform .3s cubic-bezier(.3,2,.4,1)}button:active{transform:scale(1.08)}@media (prefers-reduced-motion: reduce){button{transition:none}}</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;position:relative;overflow:hidden;background:{{ ground }};color:#fff;font-family:-apple-system, BlinkMacSystemFont, 'SF Pro Rounded', system-ui, sans-serif;transition:background .6s">
+<svg width="390" height="844" viewBox="0 0 390 844" style="position:absolute;left:0;top:0" aria-hidden="true"><defs><radialGradient id="lift"><stop offset="0" stop-color="#fff"></stop><stop offset="0.45" stop-color="#fff" stop-opacity="0.7"></stop><stop offset="1" stop-color="#fff" stop-opacity="0"></stop></radialGradient><radialGradient id="depth"><stop offset="0" stop-color="#000"></stop><stop offset="0.45" stop-color="#000" stop-opacity="0.7"></stop><stop offset="1" stop-color="#000" stop-opacity="0"></stop></radialGradient></defs><circle cx="330" cy="120" r="220" fill="url(#lift)" opacity=".08"></circle><circle cx="60" cy="760" r="280" fill="url(#depth)" opacity=".3"></circle></svg>
+<div style="position:relative;height:844px;box-sizing:border-box;padding:40px 20px 24px;overflow-y:auto;display:flex;flex-direction:column;gap:14px">
+  <div style="display:flex;align-items:center;justify-content:space-between">
+    <h1 style="margin:0;font-size:32px">{{ title }}</h1>
+    <sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}"><a href="LivingColour.dc.html" aria-label="Close settings" style="box-sizing:border-box;border:1px solid rgba(255,255,255,.38);background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.05) 45%,rgba(255,255,255,.11));box-shadow:inset 0 1px 1px rgba(255,255,255,.6),0 10px 26px rgba(0,0,0,.2);color:#fff;width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700">&#10005;</a></sc-if>
+    <sc-if value="{{ isGroup }}" hint-placeholder-val="{{ false }}"><button onClick="{{ back }}" style="box-sizing:border-box;border:1px solid rgba(255,255,255,.38);background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.05) 45%,rgba(255,255,255,.11));box-shadow:inset 0 1px 1px rgba(255,255,255,.6),0 10px 26px rgba(0,0,0,.2);color:#fff;height:44px;padding:0 18px;border-radius:22px;font-size:16px;font-weight:600">Back</button></sc-if>
+  </div>
+  <div style="border-radius:24px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.2);box-shadow:inset 0 1px 1px rgba(255,255,255,.35);padding:16px 18px">
+    <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700"><span>Your cycle</span><span>{{ total }}</span></div>
+    <div role="img" aria-label="{{ cycleSummary }}" style="display:flex;gap:3px;margin-top:12px;height:16px">
+      <sc-for list="{{ segments }}" as="segment" hint-placeholder-count="8"><span style="{{ segment.style }}"></span></sc-for>
+    </div>
+  </div>
+  <sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <sc-for list="{{ groups }}" as="group" hint-placeholder-count="4">
+        <button onClick="{{ group.open }}" style="border-radius:24px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.2);box-shadow:inset 0 1px 1px rgba(255,255,255,.35);color:#fff;text-align:left;padding:16px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px">
+          <span><span style="display:block;font-size:19px;font-weight:700">{{ group.name }}</span><span style="display:block;font-size:14px;margin-top:3px">{{ group.summary }}</span></span><span aria-hidden="true" style="font-size:24px">&#8250;</span>
+        </button>
+      </sc-for>
+      <button onClick="{{ restore }}" style="box-sizing:border-box;border:1px solid rgba(255,255,255,.38);background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.05) 45%,rgba(255,255,255,.11));box-shadow:inset 0 1px 1px rgba(255,255,255,.6),0 10px 26px rgba(0,0,0,.2);color:#fff;height:52px;border-radius:26px;font-size:17px;font-weight:600;margin-top:6px">Reset to defaults</button>
+    </div>
+  </sc-if>
+  <sc-if value="{{ isGroup }}" hint-placeholder-val="{{ false }}">
+    <div style="border-radius:24px;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.2);box-shadow:inset 0 1px 1px rgba(255,255,255,.35);padding:2px 18px">
+      <sc-for list="{{ rows }}" as="row" hint-placeholder-count="4">
+        <div style="min-height:60px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.18);font-size:17px">
+          <span style="font-weight:600">{{ row.label }}</span>
+          <sc-if value="{{ row.isStepper }}" hint-placeholder-val="{{ false }}"><span style="display:flex;align-items:center;gap:4px">
+            <button aria-label="{{ row.lessLabel }}" onClick="{{ row.less }}" style="box-sizing:border-box;border:1px solid rgba(255,255,255,.38);background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.05) 45%,rgba(255,255,255,.11));box-shadow:inset 0 1px 1px rgba(255,255,255,.6),0 10px 26px rgba(0,0,0,.2);color:#fff;width:44px;height:44px;padding:0;border-radius:50%;font-size:22px">&#8722;</button>
+            <strong style="min-width:58px;text-align:center;font-variant-numeric:tabular-nums">{{ row.value }}</strong>
+            <button aria-label="{{ row.moreLabel }}" onClick="{{ row.more }}" style="box-sizing:border-box;border:1px solid rgba(255,255,255,.38);background:linear-gradient(160deg,rgba(255,255,255,.2),rgba(255,255,255,.05) 45%,rgba(255,255,255,.11));box-shadow:inset 0 1px 1px rgba(255,255,255,.6),0 10px 26px rgba(0,0,0,.2);color:#fff;width:44px;height:44px;padding:0;border-radius:50%;font-size:22px">+</button></span></sc-if>
+          <sc-if value="{{ row.isSwitch }}" hint-placeholder-val="{{ false }}"><button role="switch" aria-checked="{{ row.on }}" aria-label="{{ row.label }}" onClick="{{ row.flip }}" style="width:60px;height:44px;padding:0;border:none;background:transparent;position:relative"><span style="{{ row.track }}"></span><span style="{{ row.knob }}"></span></button></sc-if>
+          <sc-if value="{{ row.isChoice }}" hint-placeholder-val="{{ false }}"><span style="display:flex;width:100%;gap:6px">
+            <sc-for list="{{ row.options }}" as="option" hint-placeholder-count="3"><button aria-pressed="{{ option.selected }}" onClick="{{ option.pick }}" style="{{ option.style }}">{{ option.name }}</button></sc-for></span></sc-if>
+        </div>
+      </sc-for>
+    </div>
+    <p style="margin:0 6px;font-size:14px">{{ footnote }}</p>
+  </sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  defaults() { return { focus: 25, short: 5, long: 15, sessions: 4, longBreak: true, autoBreaks: true, autoFocus: true, theme: 'Tomato', appearance: 'System', motion: 'Full', sound: true, chime: 'Chime', haptics: true, silent: true, awake: false, liveActivity: true, confirmSkip: false }; }
+  state = { view: 'home', ...this.defaults() };
+  palettes() { return { Tomato: ['#C53346', '#006E52', '#0F4C81'], Dusk: ['#5F4B8B', '#12574A', '#0F4C81'], Ocean: ['#0F4C81', '#12574A', '#5F4B8B'] }; }
+  stepper(label, key, minimum, maximum, unit) {
+    const value = this.state[key];
+    return { label, isStepper: true, value: value + unit, lessLabel: 'Decrease ' + label, moreLabel: 'Increase ' + label,
+      less: () => this.setState({ [key]: Math.max(minimum, value - 1) }), more: () => this.setState({ [key]: Math.min(maximum, value + 1) }) };
+  }
+  toggle(label, key) {
+    const on = this.state[key];
+    return { label, isSwitch: true, on, flip: () => this.setState({ [key]: !on }),
+      track: 'position:absolute;left:2px;top:6px;width:56px;height:32px;border-radius:16px;transition:background .25s;background:' + (on ? '#fff' : 'rgba(255,255,255,.28)'),
+      knob: 'position:absolute;top:9px;width:26px;height:26px;border-radius:50%;transition:left .3s cubic-bezier(.3,1.6,.4,1);left:' + (on ? '29px;background:' + this.ground() : '5px;background:#fff') };
+  }
+  choice(label, key, names) {
+    return { label, isChoice: true, options: names.map((name) => {
+      const selected = this.state[key] === name;
+      return { name, selected, pick: () => this.setState({ [key]: name }),
+        style: 'flex:1;height:44px;border-radius:22px;font-size:15px;font-weight:600;border:1px solid rgba(255,255,255,.4);' + (selected ? 'background:#fff;color:' + this.ground() : 'background:transparent;color:#fff') };
+    }) };
+  }
+  ground() { return this.palettes()[this.state.theme][0]; }
+  renderVals() {
+    const state = this.state;
+    const colours = this.palettes()[state.theme];
+    const segments = [];
+    const segment = (minutes, colour) => segments.push({ style: 'border-radius:5px;flex:' + minutes + ' 1 0;background:' + colour });
+    let total = 0;
+    for (let index = 1; index <= state.sessions; index++) {
+      segment(state.focus, '#fff'); total += state.focus;
+      const isLong = index === state.sessions && state.longBreak;
+      const rest = isLong ? state.long : state.short;
+      segment(rest, isLong ? 'rgba(255,255,255,.75)' : 'rgba(255,255,255,.4)'); total += rest;
+    }
+    const groups = {
+      Session: { summary: state.focus + ' min focus, ' + state.short + ' min break, ' + state.sessions + ' sessions', footnote: 'Changing the running phase asks whether to restart it or apply the change next time.',
+        rows: () => [this.stepper('Focus', 'focus', 1, 180, ' min'), this.stepper('Short break', 'short', 1, 60, ' min'), this.stepper('Sessions', 'sessions', 1, 12, ''), this.toggle('Long break', 'longBreak')]
+          .concat(state.longBreak ? [this.stepper('Long break time', 'long', 1, 60, ' min')] : [], [this.toggle('Start breaks automatically', 'autoBreaks'), this.toggle('Start focus automatically', 'autoFocus')]) },
+      Look: { summary: state.theme + ' colours, ' + state.motion.toLowerCase() + ' motion', footnote: 'Reduce Motion and Reduce Transparency in iOS always take priority.',
+        rows: () => [this.choice('Colour theme', 'theme', ['Tomato', 'Dusk', 'Ocean']), this.choice('Appearance', 'appearance', ['System', 'Light', 'Dark']), this.choice('Background motion', 'motion', ['Full', 'Gentle', 'Off'])] },
+      Sound: { summary: (state.sound ? state.chime + ' sound' : 'Sound off') + ', haptics ' + (state.haptics ? 'on' : 'off'), footnote: 'Notifications always follow your iPhone\'s silent setting.',
+        rows: () => [this.toggle('Sound', 'sound')].concat(state.sound ? [this.choice('Finish sound', 'chime', ['Chime', 'Bell', 'Wood'])] : [], [this.toggle('Haptics', 'haptics'), this.toggle('Respect Silent Mode', 'silent')]) },
+      'While you focus': { summary: (state.awake ? 'Screen stays on' : 'Screen can sleep') + (state.liveActivity ? ', Live Activity on' : ''), footnote: 'Keeping the screen on uses more battery.',
+        rows: () => [this.toggle('Keep screen awake', 'awake'), this.toggle('Show Live Activity', 'liveActivity'), this.toggle('Confirm before skipping', 'confirmSkip')] }
+    };
+    const current = groups[state.view];
+    return {
+      ground: colours[0],
+      isHome: !current, isGroup: !!current,
+      title: current ? state.view : 'Settings',
+      footnote: current ? current.footnote : '',
+      rows: current ? current.rows() : [],
+      segments,
+      total: (total >= 60 ? Math.floor(total / 60) + ' h ' : '') + (total % 60) + ' min',
+      cycleSummary: state.sessions + ' focus sessions of ' + state.focus + ' minutes with breaks',
+      groups: Object.keys(groups).map((name) => ({ name, summary: groups[name].summary, open: () => this.setState({ view: name }) })),
+      back: () => this.setState({ view: 'home' }),
+      restore: () => this.setState(this.defaults())
+    };
+  }
+}
+</script>
+</body>
+</html>

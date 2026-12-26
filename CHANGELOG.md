@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A completion chime with a setting to respect iPhone Silent Mode.
 - Restart Cycle from the Reset control, catch-up for phases missed while backgrounded, and chained completion notifications.
 - Adaptive layouts for accessibility text sizes and compact Live Activity presentations.
+- A living phase-colour background, a redesigned completion screen, timer-control haptics, and a refreshed Mac menu bar panel.
 
 ### Changed
 

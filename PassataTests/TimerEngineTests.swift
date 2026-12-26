@@ -53,7 +53,7 @@ final class TimerEngineTests: XCTestCase {
 
         engine.start()
         XCTAssertEqual(engine.controlFeedbackToken, 7)
-        clock.now = clock.now.addingTimeInterval(121)
+        clock.now = clock.now.addingTimeInterval(TimeInterval(engine.currentPhaseDuration + 1))
         engine.checkForCompletion()
         XCTAssertEqual(engine.controlFeedbackToken, 7)
         await delay.waitForCallCount(1)

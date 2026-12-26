@@ -4,6 +4,7 @@ struct ControlsBarView: View {
     let engine: TimerEngine
 
     @State private var isShowingRestartCycleConfirmation = false
+    @Namespace private var controlGlassNamespace
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -20,26 +21,29 @@ struct ControlsBarView: View {
     }
 
     var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(spacing: 16) {
-                    primaryButton
-                    HStack(spacing: 24) {
+        GlassEffectContainer(spacing: 12) {
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(spacing: 16) {
+                        primaryButton
+                        HStack(spacing: 24) {
+                            resetButton
+                            skipButton
+                        }
+                    }
+                } else {
+                    HStack(spacing: 12) {
                         resetButton
+                        Spacer(minLength: 0)
+                        primaryButton
+                        Spacer(minLength: 0)
                         skipButton
                     }
+                    .frame(maxWidth: 328)
                 }
-            } else {
-                HStack(spacing: 12) {
-                    resetButton
-                    Spacer(minLength: 0)
-                    primaryButton.frame(width: 168)
-                    Spacer(minLength: 0)
-                    skipButton
-                }
-                .frame(maxWidth: 328)
             }
         }
+        .environment(\.colorScheme, .dark)
         .buttonStyle(.plain)
         .alert("Restart cycle?", isPresented: $isShowingRestartCycleConfirmation) {
             Button("Restart Cycle", role: .destructive) { engine.restartCycle() }
@@ -51,19 +55,17 @@ struct ControlsBarView: View {
 
     private var primaryButton: some View {
         Button(action: engine.togglePrimary) {
-            Label(primaryLabel, systemImage: primaryIcon)
-                .font(.headline)
-                .foregroundStyle(PassataPalette.onAccent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, minHeight: 64)
-                .background(PassataPalette.accent(for: engine.phase), in: Capsule())
-                .contentShape(Capsule())
+            Image(systemName: primaryIcon)
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(PassataPalette.accent(for: engine.phase))
+                .frame(width: 92, height: 92)
+                .background(.white, in: Circle())
         }
+        .buttonStyle(.plain)
         .disabled(engine.status == .complete)
         .opacity(engine.status == .complete ? 0.35 : 1)
         .passataMacHoverFeedback()
+        .accessibilityLabel(primaryLabel)
     }
 
     private var resetButton: some View {
@@ -71,6 +73,7 @@ struct ControlsBarView: View {
             resetAction.perform(on: engine)
         }
         .modifier(RoundControlStyle())
+        .glassEffectID("reset", in: controlGlassNamespace)
         .disabled(resetAction == .disabled)
         .opacity(resetAction == .disabled ? 0.35 : 1)
         .accessibilityHint(ResetControlRule.accessibilityHint(for: resetAction))
@@ -83,6 +86,7 @@ struct ControlsBarView: View {
     private var skipButton: some View {
         Button("Skip", systemImage: "forward.fill", action: engine.onSkip)
             .modifier(RoundControlStyle())
+            .glassEffectID("skip", in: controlGlassNamespace)
             .disabled(engine.status == .complete)
             .opacity(engine.status == .complete ? 0.35 : 1)
     }
@@ -103,7 +107,7 @@ private struct RoundControlStyle: ViewModifier {
             .font(.system(size: 20, weight: .medium))
             .foregroundStyle(PassataPalette.ink)
             .frame(width: 56, height: 56)
-            .roundControlBackground()
+            .glassEffect(.regular.interactive(), in: Circle())
             #if os(iOS)
             .accessibilityShowsLargeContentViewer()
             #endif

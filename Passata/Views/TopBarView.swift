@@ -13,11 +13,12 @@ struct TopBarView: View {
             Button(action: onSettingsTapped) {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(PassataPalette.ink)
+                    .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .roundControlBackground()
+                    .glassEffect(.regular.interactive(), in: Circle())
             }
             .buttonStyle(.plain)
+            .environment(\.colorScheme, .dark)
             .passataMacHoverFeedback()
             .accessibilityLabel("Settings")
         }
@@ -39,16 +40,6 @@ struct PassataMacHoverFeedback: ViewModifier {
 }
 
 extension View {
-    func roundControlBackground() -> some View {
-        let shadow = Color(red: 60 / 255, green: 30 / 255, blue: 10 / 255).opacity(0.08)
-        return background {
-            Circle()
-                .fill(PassataPalette.surface)
-                .shadow(color: shadow, radius: 10, y: 2)
-        }
-        .contentShape(Circle())
-    }
-
     func passataMacHoverFeedback() -> some View {
         modifier(PassataMacHoverFeedback())
     }

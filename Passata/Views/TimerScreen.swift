@@ -91,20 +91,42 @@ struct TimerScreen: View {
 
     private func timerLayout(landscape: Bool) -> some View {
         let layout = landscape ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 20))
+        let maximumRingDiameter: CGFloat = {
+            #if os(macOS)
+            352
+            #else
+            332
+            #endif
+        }()
+
         return layout {
             if !landscape {
                 Spacer(minLength: 0)
             }
-            ProgressRingView(engine: engine, showsCaption: !dynamicTypeSize.isAccessibilitySize)
-                .frame(minWidth: 160, maxWidth: 312, minHeight: 160, idealHeight: 160, maxHeight: 312)
+            VStack(spacing: 12) {
+                TimerPhaseHeaderView(
+                    phase: engine.phase,
+                    sessionIndex: engine.sessionIndex,
+                    sessionsPerCycle: engine.sessionsPerCycle
+                )
+                ProgressRingView(
+                    engine: engine,
+                    theme: .tomato,
+                    showsHintInsideRing: !dynamicTypeSize.isAccessibilitySize
+                )
+                .frame(minWidth: 160, maxWidth: maximumRingDiameter, minHeight: 160, maxHeight: maximumRingDiameter)
+                if dynamicTypeSize.isAccessibilitySize {
+                    TimerHintView(phase: engine.phase, status: engine.status)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.center)
+                }
+            }
             if !landscape {
                 Spacer(minLength: 0)
             }
             VStack(spacing: landscape ? 16 : 32) {
-                if dynamicTypeSize.isAccessibilitySize {
-                    PhaseCaptionView(engine: engine)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 SessionDotsView(
                     phase: engine.phase,
                     sessionIndex: engine.sessionIndex,

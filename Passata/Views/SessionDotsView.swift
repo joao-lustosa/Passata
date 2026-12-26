@@ -14,20 +14,16 @@ struct SessionDotsView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 6) {
-                ForEach(1...displayedSessionsPerCycle, id: \.self) { session in
-                    let current = phase == .focus && session == sessionIndex
-                    Capsule()
-                        .fill(session <= filledCount || current ? PassataPalette.accent(for: phase) : PassataPalette.track)
-                        .frame(width: current ? 24 : 8, height: 8)
-                }
+        HStack(spacing: 6) {
+            ForEach(1...displayedSessionsPerCycle, id: \.self) { session in
+                let current = phase == .focus && session == sessionIndex
+                Capsule()
+                    .fill(session <= filledCount || current ? .white : .white.opacity(0.35))
+                    .frame(width: current ? 24 : 8, height: 8)
             }
-            Text(phase.sessionCaption(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))
-                .font(.footnote)
-                .foregroundStyle(PassataPalette.ink2)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Session \(sessionIndex) of \(displayedSessionsPerCycle)")
+        .accessibilityLabel(Text("Session progress"))
+        .accessibilityValue(Text("Session \(sessionIndex) of \(displayedSessionsPerCycle)"))
     }
 }

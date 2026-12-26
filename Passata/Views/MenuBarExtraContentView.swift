@@ -13,7 +13,7 @@ struct MenuBarExtraContentView: View {
     }
 
     private var primaryLabel: String {
-        ResetControlRule.primaryLabel(for: engine.status)
+        engine.status == .complete ? "Complete" : ResetControlRule.primaryLabel(for: engine.status)
     }
 
     private var resetAction: ResetControlAction {
@@ -41,72 +41,82 @@ struct MenuBarExtraContentView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(phaseLabel)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(accent)
-                Spacer()
-                Text(engine.phase.sessionCaption(
-                    sessionIndex: engine.sessionIndex, sessionsPerCycle: engine.sessionsPerCycle
-                ))
-                .foregroundStyle(PassataPalette.ink2)
-            }
-            .accessibilityElement(children: .combine)
+        ZStack {
+            LivingBackgroundView(
+                phase: engine.phase,
+                theme: .tomato,
+                motion: .off,
+                timerIsRunning: engine.status == .running
+            )
 
-            HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(phaseLabel)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(accent)
+                    Spacer()
+                    if engine.status == .paused {
+                        Text("Paused")
+                    } else if engine.status == .complete {
+                        Text("Complete")
+                    } else {
+                        Text(engine.phase.sessionCaption(
+                            sessionIndex: engine.sessionIndex,
+                            sessionsPerCycle: engine.sessionsPerCycle
+                        ))
+                        .foregroundStyle(PassataPalette.ink2)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+
                 Text(timeLabel)
                     .font(.system(size: 48, weight: .light).monospacedDigit())
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                Spacer(minLength: 4)
-                if engine.status == .paused {
-                    Text("Paused")
-                } else if engine.status == .complete {
-                    Text("Complete")
-                }
-            }
 
-            Capsule()
-                .fill(PassataPalette.track)
-                .frame(height: 6)
-                .overlay(alignment: .leading) {
-                    GeometryReader { geometry in
-                        Capsule().fill(accent).frame(width: geometry.size.width * progress)
+                Capsule()
+                    .fill(PassataPalette.track)
+                    .frame(height: 6)
+                    .overlay(alignment: .leading) {
+                        GeometryReader { geometry in
+                            Capsule().fill(accent).frame(width: geometry.size.width * progress)
+                        }
                     }
-                }
-                .accessibilityHidden(true)
+                    .accessibilityHidden(true)
 
-            HStack(spacing: 8) {
-                if engine.status != .complete {
+                HStack(spacing: 8) {
                     Button(primaryLabel, action: engine.togglePrimary)
+                        .disabled(engine.status == .complete)
                         .buttonStyle(MenuTimerButtonStyle(fill: accent, ink: PassataPalette.onAccent))
+                    Button("Skip", action: engine.onSkip)
+                        .disabled(engine.status == .complete)
+                    Button("Reset", action: performReset)
+                        .disabled(resetAction == .disabled)
+                        .accessibilityLabel("Reset")
+                        .accessibilityHint(ResetControlRule.accessibilityHint(for: resetAction))
+                        .accessibilityAction(named: Text("Restart Cycle"), requestRestartCycle)
+                        .contextMenu {
+                            Button("Restart Cycle", systemImage: "arrow.counterclockwise", action: requestRestartCycle)
+                        }
                 }
-                Button("Skip", action: engine.onSkip)
-                Button("Reset", action: performReset)
-                    .disabled(resetAction == .disabled)
-                    .accessibilityLabel("Reset")
-                    .accessibilityHint(ResetControlRule.accessibilityHint(for: resetAction))
-                    .accessibilityAction(named: Text("Restart Cycle"), requestRestartCycle)
-                    .contextMenu {
-                        Button("Restart Cycle", systemImage: "arrow.counterclockwise", action: requestRestartCycle)
-                    }
-            }
                 .buttonStyle(MenuTimerButtonStyle(fill: PassataPalette.surface, ink: PassataPalette.ink))
 
-            Rectangle().fill(PassataPalette.track).frame(height: 1)
-            HStack {
-                Button("Open Passata") { openWindow(id: "main") }
-                Spacer()
-                Button("Quit Passata") { NSApplication.shared.terminate(nil) }
+                Spacer(minLength: 0)
+                Rectangle().fill(PassataPalette.track).frame(height: 1)
+                HStack {
+                    Button("Open Passata") { openWindow(id: "main") }
+                    Spacer()
+                    Button("Quit Passata") { NSApplication.shared.terminate(nil) }
+                }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
+            .font(.system(size: 13))
+            .foregroundStyle(PassataPalette.ink)
+            .padding(18)
+            .frame(width: 320, height: 440)
         }
-        .font(.system(size: 13))
-        .foregroundStyle(PassataPalette.ink)
-        .padding(18)
-        .frame(width: 280)
         .background(PassataPalette.background)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .alert("Restart cycle?", isPresented: $isShowingRestartCycleConfirmation) {
             Button("Restart Cycle", role: .destructive) { engine.restartCycle() }
             Button("Cancel", role: .cancel) {}

@@ -6,24 +6,24 @@ import WidgetKit
 struct PassataWidgetExtension: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PassataActivityAttributes.self) { context in
-            LockScreenView(state: context.state)
+            LockScreenView(state: context.state, isStale: context.isStale)
                 .environment(\.colorScheme, .dark)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    DynamicIslandExpandedView(state: context.state)
+                    DynamicIslandExpandedView(state: context.state, isStale: context.isStale)
                         .environment(\.colorScheme, .dark)
                 }
             } compactLeading: {
-                DynamicIslandCompactLeadingView(state: context.state)
+                DynamicIslandCompactLeadingView(state: context.state, isStale: context.isStale)
                     .environment(\.colorScheme, .dark)
             } compactTrailing: {
-                DynamicIslandCompactTrailingView(state: context.state)
+                DynamicIslandCompactTrailingView(state: context.state, isStale: context.isStale)
                     .environment(\.colorScheme, .dark)
             } minimal: {
                 ActivityProgressView(
-                    render: context.state.render,
-                    accent: PassataPalette.accent(for: context.state.phase)
+                    render: context.state.displayed(isStale: context.isStale).render,
+                    accent: PassataPalette.accent(for: context.state.displayed(isStale: context.isStale).phase)
                 )
                 .frame(width: 19, height: 19)
             }

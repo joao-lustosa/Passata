@@ -2,11 +2,13 @@ import SwiftUI
 
 struct DynamicIslandCompactLeadingView: View {
     let state: PassataActivityAttributes.ContentState
+    var isStale = false
 
-    private var accent: Color { PassataPalette.accent(for: state.phase) }
+    private var displayedState: PassataActivityAttributes.ContentState { state.displayed(isStale: isStale) }
+    private var accent: Color { PassataPalette.accent(for: displayedState.phase) }
 
     var body: some View {
-        ActivityProgressView(render: state.render, accent: accent)
+        ActivityProgressView(render: displayedState.render, accent: accent)
             .frame(width: 19, height: 19)
             .padding(.leading, 4)
             .padding(.trailing, 2)
@@ -69,12 +71,15 @@ struct DeterminateCircularProgressView: View {
 
 struct DynamicIslandCompactTrailingView: View {
     let state: PassataActivityAttributes.ContentState
+    var isStale = false
+
+    private var displayedState: PassataActivityAttributes.ContentState { state.displayed(isStale: isStale) }
 
     var body: some View {
         timeText
             .font(.system(size: 15, weight: .semibold))
             .monospacedDigit()
-            .foregroundStyle(PassataPalette.accent(for: state.phase))
+            .foregroundStyle(PassataPalette.accent(for: displayedState.phase))
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .multilineTextAlignment(.trailing)
@@ -83,7 +88,7 @@ struct DynamicIslandCompactTrailingView: View {
 
     @ViewBuilder
     private var timeText: some View {
-        if case let .running(phaseStart, phaseEnd) = state.render {
+        if case let .running(phaseStart, phaseEnd) = displayedState.render {
             // The host updates this discrete format; it also stops at zero after expiry.
             Text(.currentDate, format: .timer(
                 countingDownIn: phaseStart..<phaseEnd,
@@ -91,7 +96,7 @@ struct DynamicIslandCompactTrailingView: View {
                 maxFieldCount: 2
             ).locale(Locale(identifier: "en_US_POSIX")))
         } else {
-            LiveActivityTimeText(render: state.render)
+            LiveActivityTimeText(render: displayedState.render)
         }
     }
 }

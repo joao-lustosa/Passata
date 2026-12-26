@@ -2,17 +2,16 @@ import SwiftUI
 
 struct LockScreenView: View {
     let state: PassataActivityAttributes.ContentState
+    var isStale = false
 
     private let ink = Color.white
     private let ink2 = Color.white.opacity(0.62)
     private let track = Color.white.opacity(0.22)
     private let material = Color.white.opacity(0.16)
 
-    private var phaseLabel: String {
-        state.phase.displayName
-    }
-
-    private var accent: Color { PassataPalette.accent(for: state.phase) }
+    private var displayedState: PassataActivityAttributes.ContentState { state.displayed(isStale: isStale) }
+    private var phaseLabel: String { displayedState.phase.displayName }
+    private var accent: Color { PassataPalette.accent(for: displayedState.phase) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -37,7 +36,7 @@ struct LockScreenView: View {
 
             HStack(alignment: .center, spacing: 10) {
                 timeView
-                if case .paused = state.render {
+                if case .paused = displayedState.render {
                     Text("Paused")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
@@ -46,20 +45,21 @@ struct LockScreenView: View {
                         .background(material, in: Capsule())
                 }
             }
-            LiveActivityLinearProgressBar(render: state.render, accent: accent, track: track)
+            LiveActivityLinearProgressBar(render: displayedState.render, accent: accent, track: track)
             LiveActivitySessionDotsView(
-                phase: state.phase,
-                sessionIndex: state.sessionIndex,
-                sessionsPerCycle: state.sessionsPerCycle,
+                phase: displayedState.phase,
+                sessionIndex: displayedState.sessionIndex,
+                sessionsPerCycle: displayedState.sessionsPerCycle,
                 accent: accent
             )
+            SpikeLiveActivityControlsView(render: displayedState.render)
         }
         .padding(.vertical, 15)
         .padding(.horizontal, 18)
     }
 
     private var timeView: some View {
-        LiveActivityTimeText(render: state.render)
+        LiveActivityTimeText(render: displayedState.render)
             .font(.system(size: 46, weight: .light))
             .monospacedDigit()
             .tracking(-1.5)

@@ -1,4 +1,4 @@
-enum Phase: String, Codable, CaseIterable {
+nonisolated enum Phase: String, Codable, CaseIterable, Hashable, Sendable {
     case focus
     case shortBreak
     case longBreak
@@ -13,7 +13,7 @@ extension Phase {
         }
     }
 
-    func next(sessionIndex: Int, sessionsPerCycle: Int) -> (phase: Phase, sessionIndex: Int) {
+    nonisolated func next(sessionIndex: Int, sessionsPerCycle: Int) -> (phase: Phase, sessionIndex: Int) {
         switch self {
         case .focus:
             return sessionIndex >= sessionsPerCycle ? (.longBreak, sessionIndex) : (.shortBreak, sessionIndex)

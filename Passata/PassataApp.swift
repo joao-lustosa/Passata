@@ -17,6 +17,9 @@ struct PassataApp: App {
     @State private var engine: TimerEngine
 
     init() {
+        #if DEBUG && canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+        ScheduledLiveActivitySpikeLog.record("app launch: Passata issue #28 probe")
+        #endif
         let store = TimerSettingsStore(persister: UserDefaultsSettingsStore())
         let feedback = SystemCompletionFeedback()
         #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)

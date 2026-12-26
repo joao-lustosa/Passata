@@ -112,6 +112,7 @@
 		27ADB0123050F9E100497436 /* PassataPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27ADB0163050F9E100497436 /* PassataPalette.swift */; };
 		27ADB01B3050F9E100497436 /* RenderState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27ADB01C3050F9E100497436 /* RenderState.swift */; };
 		27ADB0133050F9E100497436 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 27ADB0173050F9E100497436 /* Assets.xcassets */; };
+		D2812802A5C0F00000000002 /* ScheduledLiveActivitySpikeCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2812801A5C0F00000000001 /* ScheduledLiveActivitySpikeCommands.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXGroup section */
@@ -352,6 +353,7 @@
 				27ADB0113050F9E100497436 /* PassataActivityAttributes.swift in Sources */,
 				27ADB0123050F9E100497436 /* PassataPalette.swift in Sources */,
 				27ADB01B3050F9E100497436 /* RenderState.swift in Sources */,
+				D2812802A5C0F00000000002 /* ScheduledLiveActivitySpikeCommands.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -364,6 +366,7 @@
 		27ADB0163050F9E100497436 /* PassataPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Passata/Theme/PassataPalette.swift; sourceTree = "<group>"; };
 		27ADB0173050F9E100497436 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Passata/Theme/Assets.xcassets; sourceTree = "<group>"; };
 		27ADB01C3050F9E100497436 /* RenderState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Passata/Timer/RenderState.swift; sourceTree = "<group>"; };
+		D2812801A5C0F00000000001 /* ScheduledLiveActivitySpikeCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Passata/LiveActivity/ScheduledLiveActivitySpikeCommands.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section (shared extension files) */
 
 /* Begin PBXTargetDependency section */
@@ -519,9 +522,9 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]" = "AppDelegate.swift MenuBarExtraContentView.swift";
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]" = "AppDelegate.swift MenuBarExtraContentView.swift";
-				"EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]" = "PassataActivityAttributes.swift LiveActivityPublishing.swift LiveActivityController.swift";
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]" = "PassataActivityAttributes.swift LiveActivityPublishing.swift LiveActivityController.swift ScheduledLiveActivitySpikeCommands.swift";
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=xrsimulator*]" = "AppDelegate.swift MenuBarExtraContentView.swift";
-				"EXCLUDED_SOURCE_FILE_NAMES[sdk=xros*]" = "AppDelegate.swift MenuBarExtraContentView.swift PassataActivityAttributes.swift LiveActivityPublishing.swift LiveActivityController.swift";
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=xros*]" = "AppDelegate.swift MenuBarExtraContentView.swift PassataActivityAttributes.swift LiveActivityPublishing.swift LiveActivityController.swift ScheduledLiveActivitySpikeCommands.swift";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;
@@ -571,9 +574,9 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphoneos*]" = "AppDelegate.swift MenuBarExtraContentView.swift";
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=iphonesimulator*]" = "AppDelegate.swift MenuBarExtraContentView.swift";
-				"EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]" = "PassataActivityAttributes.swift LiveActivityPublishing.swift LiveActivityController.swift";
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=macosx*]" = "PassataActivityAttributes.swift LiveActivityPublishing.swift LiveActivityController.swift ScheduledLiveActivitySpikeCommands.swift";
 				"EXCLUDED_SOURCE_FILE_NAMES[sdk=xrsimulator*]" = "AppDelegate.swift MenuBarExtraContentView.swift";
-				"EXCLUDED_SOURCE_FILE_NAMES[sdk=xros*]" = "AppDelegate.swift MenuBarExtraContentView.swift PassataActivityAttributes.swift LiveActivityPublishing.swift LiveActivityController.swift";
+				"EXCLUDED_SOURCE_FILE_NAMES[sdk=xros*]" = "AppDelegate.swift MenuBarExtraContentView.swift PassataActivityAttributes.swift LiveActivityPublishing.swift LiveActivityController.swift ScheduledLiveActivitySpikeCommands.swift";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSSupportsLiveActivities = YES;

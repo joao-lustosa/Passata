@@ -11,6 +11,18 @@ nonisolated enum ResolvedBackgroundMotion: Equatable, Sendable {
     case gentle
     case paused
     case staticGlows
+
+    var minimumFrameInterval: TimeInterval {
+        self == .gentle ? 1.0 / 15.0 : 1.0 / 30.0
+    }
+
+    var driftSpeedScale: Double {
+        self == .gentle ? 0.5 : 1
+    }
+
+    var travelScale: Double {
+        self == .gentle ? 0.5 : 1
+    }
 }
 
 nonisolated enum BackgroundMotionResolver {

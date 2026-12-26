@@ -6,6 +6,7 @@ struct LivingBackgroundView: View {
     let theme: ColourTheme
     let motion: BackgroundMotion
     let timerIsRunning: Bool
+    let transitionOrigin: CGPoint?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -16,11 +17,12 @@ struct LivingBackgroundView: View {
     @State private var energy = 0.25
     @State private var lowPowerModeEnabled: Bool
 
-    init(phase: Phase, theme: ColourTheme, motion: BackgroundMotion, timerIsRunning: Bool) {
+    init(phase: Phase, theme: ColourTheme, motion: BackgroundMotion, timerIsRunning: Bool, transitionOrigin: CGPoint? = nil) {
         self.phase = phase
         self.theme = theme
         self.motion = motion
         self.timerIsRunning = timerIsRunning
+        self.transitionOrigin = transitionOrigin
         _lowPowerModeEnabled = State(initialValue: ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
 
@@ -34,48 +36,53 @@ struct LivingBackgroundView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            let size = geometry.size
+        GeometryReader { _ in
             let colours = PassataPalette.colours(for: phase, theme: theme)
             let oldPhase = previousPhase ?? phase
             let previousColours = PassataPalette.colours(for: oldPhase, theme: theme)
             ZStack {
                 TimelineView(.animation(
-                    minimumInterval: resolvedMotion == .gentle ? 1.0 / 15.0 : 1.0 / 30.0,
+                    minimumInterval: resolvedMotion.minimumFrameInterval,
                     paused: resolvedMotion == .paused || resolvedMotion == .staticGlows
                 )) { timeline in
                     Canvas { context, canvasSize in
                         context.fill(
                             Path(CGRect(origin: .zero, size: canvasSize)),
-                            with: .color(previousColours.background)
+                            with: .color(isPhaseTransitioning ? previousColours.background : colours.background)
                         )
+                        if isPhaseTransitioning {
+                            if reduceMotion {
+                                let fullScreen = Path(CGRect(origin: .zero, size: canvasSize))
+                                context.fill(fullScreen, with: .color(colours.background.opacity(phaseTransitionProgress)))
+                            } else {
+                                let radius = max(canvasSize.width, canvasSize.height) * phaseTransitionProgress
+                                let origin = transitionOrigin ?? CGPoint(x: canvasSize.width / 2, y: canvasSize.height * 0.88)
+                                let floodRect = CGRect(
+                                    x: origin.x - radius,
+                                    y: origin.y - radius,
+                                    width: radius * 2,
+                                    height: radius * 2
+                                )
+                                context.fill(Path(ellipseIn: floodRect), with: .color(colours.background))
+                            }
+                        }
                         drawGlows(
                             in: &context,
                             size: canvasSize,
-                            glow: colours.glow,
+                            previousGlow: previousColours.glow,
+                            nextGlow: colours.glow,
+                            glowBlend: isPhaseTransitioning ? phaseTransitionProgress : 1,
+                            isTransitioning: isPhaseTransitioning,
                             drift: drift,
-                            motionScale: resolvedMotion == .gentle ? 0.5 : 1
+                            motionScale: resolvedMotion.travelScale
                         )
                     }
                     .onChange(of: timeline.date) { oldDate, newDate in
                         guard resolvedMotion == .full || resolvedMotion == .gentle else { return }
-                        let delta = min(0.05, max(0, newDate.timeIntervalSince(oldDate)))
+                        let delta = min(resolvedMotion.minimumFrameInterval, max(0, newDate.timeIntervalSince(oldDate)))
                         let targetEnergy = timerIsRunning ? 1.0 : 0.25
                         energy += (targetEnergy - energy) * min(1, delta * 1.8)
-                        drift += delta * energy
-                    }
-                }
-
-                if isPhaseTransitioning {
-                    if reduceMotion {
-                        colours.background
-                            .opacity(phaseTransitionProgress)
-                    } else {
-                        Circle()
-                            .fill(colours.background)
-                            .frame(width: max(size.width, size.height) * 2)
-                            .scaleEffect(phaseTransitionProgress)
-                            .position(x: size.width / 2, y: size.height * 0.88)
+                        drift += delta * energy * resolvedMotion.driftSpeedScale
                     }
                 }
             }
@@ -93,7 +100,7 @@ struct LivingBackgroundView: View {
             }
         }
         .onReceive(
-            NotificationCenter.default.publisher(for: Notification.Name("NSProcessInfoPowerStateDidChangeNotification"))
+            NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
                 .receive(on: RunLoop.main)
         ) { _ in
             lowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
@@ -105,7 +112,10 @@ struct LivingBackgroundView: View {
     private func drawGlows(
         in context: inout GraphicsContext,
         size: CGSize,
-        glow: Color,
+        previousGlow: Color,
+        nextGlow: Color,
+        glowBlend: Double,
+        isTransitioning: Bool,
         drift: Double,
         motionScale: Double
     ) {
@@ -126,9 +136,19 @@ struct LivingBackgroundView: View {
             y: size.height * 0.91 + cos(drift * 0.9) * 40 * scale * amplitude
         )
 
-        fillRadialGlow(in: &context, center: first, radius: 230 * scale, colour: glow, opacity: 0.85)
+        if isTransitioning {
+            fillRadialGlow(in: &context, center: first, radius: 230 * scale, colour: previousGlow, opacity: 0.85 * (1 - glowBlend))
+            fillRadialGlow(in: &context, center: first, radius: 230 * scale, colour: nextGlow, opacity: 0.85 * glowBlend)
+        } else {
+            fillRadialGlow(in: &context, center: first, radius: 230 * scale, colour: nextGlow, opacity: 0.85)
+        }
         fillRadialGlow(in: &context, center: shade, radius: 280 * scale, colour: .black, opacity: 0.3)
-        fillRadialGlow(in: &context, center: third, radius: 170 * scale, colour: glow, opacity: 0.9)
+        if isTransitioning {
+            fillRadialGlow(in: &context, center: third, radius: 170 * scale, colour: previousGlow, opacity: 0.9 * (1 - glowBlend))
+            fillRadialGlow(in: &context, center: third, radius: 170 * scale, colour: nextGlow, opacity: 0.9 * glowBlend)
+        } else {
+            fillRadialGlow(in: &context, center: third, radius: 170 * scale, colour: nextGlow, opacity: 0.9)
+        }
     }
 
     private func fillRadialGlow(

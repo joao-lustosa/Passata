@@ -9,40 +9,46 @@ struct TimerScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            ZStack {
-                PassataPalette.background
-                    .ignoresSafeArea()
+        ZStack {
+            LivingBackgroundView(
+                phase: engine.phase,
+                theme: .tomato,
+                motion: .full,
+                timerIsRunning: engine.status == .running
+            )
 
-                GeometryReader { geometry in
-                    let landscape = geometry.size.height < 480 && geometry.size.width > geometry.size.height
-                    ViewThatFits(in: .vertical) {
-                        timerContent(landscape: landscape)
-                        ScrollView {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                ZStack {
+                    GeometryReader { geometry in
+                        let landscape = geometry.size.height < 480 && geometry.size.width > geometry.size.height
+                        ViewThatFits(in: .vertical) {
                             timerContent(landscape: landscape)
+                            ScrollView {
+                                timerContent(landscape: landscape)
+                            }
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .accessibilityHidden(engine.status == .complete)
+                    .accessibilityHidden(engine.status == .complete)
 
-                if engine.status == .complete {
-                    CompletionOverlayView(
-                        phase: engine.phase,
-                        sessionIndex: engine.sessionIndex,
-                        sessionsPerCycle: engine.sessionsPerCycle,
-                        autoStartNext: engine.autoStartNext,
-                        onStartNext: engine.onStartNext
-                    )
+                    if engine.status == .complete {
+                        CompletionOverlayView(
+                            phase: engine.phase,
+                            sessionIndex: engine.sessionIndex,
+                            sessionsPerCycle: engine.sessionsPerCycle,
+                            autoStartNext: engine.autoStartNext,
+                            onStartNext: engine.onStartNext
+                        )
                         .transition(.opacity)
                         .zIndex(1)
+                    }
                 }
-            }
-            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.status == .complete)
-            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
-            .onChange(of: context.date) { _, _ in
-                engine.recomputeRemaining()
-                engine.checkForCompletion()
+                .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.status == .complete)
+                .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
+                .onChange(of: context.date) { _, _ in
+                    engine.recomputeRemaining()
+                    engine.checkForCompletion()
+                }
             }
         }
         .onAppear {

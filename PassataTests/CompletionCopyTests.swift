@@ -9,11 +9,23 @@ import Testing
 ])
 @MainActor
 func completionCopyMatchesPhaseProgress(
-    phase: Phase, sessionIndex: Int, title: String, autoStartSubtitle: String,
+    phase: Phase, sessionIndex: Int, title: String, autoAdvanceSubtitle: String,
     manualStartSubtitle: String, actionTitle: String
 ) {
     #expect(CompletionCopy.title(for: phase) == title)
-    #expect(CompletionCopy.subtitle(for: phase, sessionIndex: sessionIndex, sessionsPerCycle: 4, autoStartNext: true) == autoStartSubtitle)
-    #expect(CompletionCopy.subtitle(for: phase, sessionIndex: sessionIndex, sessionsPerCycle: 4, autoStartNext: false) == manualStartSubtitle)
+    #expect(CompletionCopy.subtitle(for: phase, sessionIndex: sessionIndex, sessionsPerCycle: 4, isAutoAdvancePending: true) == autoAdvanceSubtitle)
+    #expect(CompletionCopy.subtitle(for: phase, sessionIndex: sessionIndex, sessionsPerCycle: 4, isAutoAdvancePending: false) == manualStartSubtitle)
     #expect(CompletionCopy.actionTitle(for: phase, sessionIndex: sessionIndex, sessionsPerCycle: 4) == actionTitle)
+}
+
+@Test(arguments: [
+    (Phase.focus, false, true),
+    (.focus, true, false),
+    (.shortBreak, false, false),
+    (.longBreak, false, false)
+])
+func skipBreakIsOfferedOnlyAfterFocusWhenNoAdvanceIsPending(
+    phase: Phase, isAutoAdvancePending: Bool, expected: Bool
+) {
+    #expect(CompletionCopy.offersSkipBreak(for: phase, isAutoAdvancePending: isAutoAdvancePending) == expected)
 }

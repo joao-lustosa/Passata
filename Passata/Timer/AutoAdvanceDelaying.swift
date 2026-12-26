@@ -4,6 +4,6 @@ protocol AutoAdvanceDelaying: Sendable {
 
 nonisolated struct SystemAutoAdvanceDelay: AutoAdvanceDelaying {
     func wait() async throws {
-        try await Task.sleep(for: .seconds(1.4))
+        try await Task.sleep(for: .seconds(2.6))
     }
 }

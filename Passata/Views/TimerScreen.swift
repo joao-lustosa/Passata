@@ -29,8 +29,9 @@ struct TimerScreen: View {
                             phase: engine.phase,
                             sessionIndex: engine.sessionIndex,
                             sessionsPerCycle: engine.sessionsPerCycle,
-                            autoStartNext: engine.autoStartNext,
-                            onStartNext: engine.onStartNext
+                            isAutoAdvancePending: engine.isAutoAdvancePending,
+                            onStartNext: engine.onStartNext,
+                            onSkipBreak: engine.skipUpcomingBreak
                         )
                         .transition(.opacity)
                         .zIndex(1)

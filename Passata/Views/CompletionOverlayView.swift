@@ -5,8 +5,11 @@ struct CompletionOverlayView: View {
     let phase: Phase
     let sessionIndex: Int
     let sessionsPerCycle: Int
-    let autoStartNext: Bool
+    let isAutoAdvancePending: Bool
     let onStartNext: () -> Void
+    let onSkipBreak: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var background: Color { PassataPalette.accentDeep(for: phase) }
 
@@ -15,8 +18,12 @@ struct CompletionOverlayView: View {
     }
 
     private var subtitle: String {
-        CompletionCopy.subtitle(for: phase, sessionIndex: sessionIndex,
-                                sessionsPerCycle: sessionsPerCycle, autoStartNext: autoStartNext)
+        CompletionCopy.subtitle(
+            for: phase,
+            sessionIndex: sessionIndex,
+            sessionsPerCycle: sessionsPerCycle,
+            isAutoAdvancePending: isAutoAdvancePending
+        )
     }
 
     private var ctaLabel: String {
@@ -31,12 +38,9 @@ struct CompletionOverlayView: View {
                         .font(.subheadline.weight(.semibold))
                     Spacer(minLength: 0)
                     VStack(spacing: 16) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 48, weight: .bold))
-                            .foregroundStyle(background)
+                        CompletionCheckmark(isAnimating: isAutoAdvancePending, colour: background)
                             .frame(width: 104, height: 104)
-                            .background(.white, in: Circle())
-                            .accessibilityHidden(true)
+                            .accessibilityLabel("Phase complete")
                         Text(title)
                             .font(.largeTitle.bold())
                             .accessibilityAddTraits(.isHeader)
@@ -44,17 +48,31 @@ struct CompletionOverlayView: View {
                             .font(.body)
                     }
                     Spacer(minLength: 0)
-                    Button(action: onStartNext) {
-                        Text(ctaLabel)
-                            .font(.title3.bold())
-                            .foregroundStyle(background)
-                            .padding(12)
-                            .frame(maxWidth: .infinity, minHeight: 64)
-                            .background(.white, in: Capsule())
-                            .contentShape(Capsule())
+                    if !isAutoAdvancePending {
+                        VStack(spacing: 12) {
+                            Button(action: onStartNext) {
+                                Text(ctaLabel)
+                                    .font(.title3.bold())
+                                    .foregroundStyle(background)
+                                    .padding(12)
+                                    .frame(maxWidth: .infinity, minHeight: 64)
+                                    .background(.white, in: Capsule())
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .passataMacHoverFeedback()
+
+                            if CompletionCopy.offersSkipBreak(for: phase, isAutoAdvancePending: false) {
+                                Button("Skip break", action: onSkipBreak)
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.white)
+                                    .padding(.horizontal, 18)
+                                    .padding(.vertical, 10)
+                                    .background(.white.opacity(0.16), in: Capsule())
+                                    .passataMacHoverFeedback()
+                            }
+                        }
                     }
-                    .buttonStyle(.plain)
-                    .passataMacHoverFeedback()
                 }
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
@@ -71,6 +89,38 @@ struct CompletionOverlayView: View {
     }
 }
 
+private struct CompletionCheckmark: View {
+    let isAnimating: Bool
+    let colour: Color
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulseStarted = false
+
+    var body: some View {
+        ZStack {
+            if isAnimating && !reduceMotion {
+                Circle()
+                    .stroke(.white.opacity(pulseStarted ? 0 : 0.7), lineWidth: 3)
+                    .scaleEffect(pulseStarted ? 1.65 : 0.78)
+                    .animation(.easeOut(duration: 0.9).repeatCount(2, autoreverses: false), value: pulseStarted)
+            }
+            Circle()
+                .fill(.white)
+                .overlay {
+                    Circle().stroke(colour, lineWidth: isAnimating ? 10 : 2)
+                }
+            Image(systemName: "checkmark")
+                .font(.system(size: 48, weight: .bold))
+                .foregroundStyle(colour)
+                .symbolEffect(.drawOn, options: .nonRepeating, isActive: isAnimating && !reduceMotion)
+        }
+        .onAppear { pulseStarted = isAnimating && !reduceMotion }
+        .onChange(of: isAnimating) { _, newValue in
+            pulseStarted = newValue && !reduceMotion
+        }
+    }
+}
+
 enum CompletionCopy {
     static func title(for phase: Phase) -> String {
         switch phase {
@@ -80,10 +130,10 @@ enum CompletionCopy {
         }
     }
 
-    static func subtitle(for phase: Phase, sessionIndex: Int, sessionsPerCycle: Int, autoStartNext: Bool) -> String {
+    static func subtitle(for phase: Phase, sessionIndex: Int, sessionsPerCycle: Int, isAutoAdvancePending: Bool) -> String {
         if phase == .longBreak { return "Start when you're ready." }
         let next = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase
-        if autoStartNext {
+        if isAutoAdvancePending {
             return switch next {
             case .focus: "Starting the next session…"
             case .shortBreak: "Starting your short break…"
@@ -105,8 +155,19 @@ enum CompletionCopy {
         case .longBreak: "Start Long Break"
         }
     }
+
+    static func offersSkipBreak(for phase: Phase, isAutoAdvancePending: Bool) -> Bool {
+        phase == .focus && !isAutoAdvancePending
+    }
 }
 
 #Preview("Focus complete") {
-    CompletionOverlayView(phase: .focus, sessionIndex: 2, sessionsPerCycle: 4, autoStartNext: false, onStartNext: {})
+    CompletionOverlayView(
+        phase: .focus,
+        sessionIndex: 2,
+        sessionsPerCycle: 4,
+        isAutoAdvancePending: false,
+        onStartNext: {},
+        onSkipBreak: {}
+    )
 }

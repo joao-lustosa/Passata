@@ -204,6 +204,7 @@
 				27ADBA883050F9E100497436 /* Sources */,
 				27ADBA893050F9E100497436 /* Frameworks */,
 				27ADBA8A3050F9E100497436 /* Resources */,
+				AB1376CF34E84A79A75D8F2C /* Verify Localized Source Strings */,
 			);
 			buildRules = (
 			);
@@ -340,6 +341,28 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		AB1376CF34E84A79A75D8F2C /* Verify Localized Source Strings */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Verify Localized Source Strings";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "python3 \"$SRCROOT/Scripts/check-localization-coverage.py\" --project-root \"$SRCROOT\" --output \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/LocalizationSourceKeys.json\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		27ADBA7B3050F9E000497436 /* Sources */ = {

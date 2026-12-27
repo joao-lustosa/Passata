@@ -6,39 +6,26 @@ private let supportedLanguages = ["pt-BR", "es", "fr", "de", "it", "ja", "zh-Han
 
 @Test
 func appAndWidgetBundlesContainTheirLocalizedStrings() throws {
+    let testBundle = Bundle(for: LocalizationCatalogTestBundleMarker.self)
+    let sourceKeysURL = try #require(testBundle.url(forResource: "LocalizationSourceKeys", withExtension: "json"))
+    let sourceKeys = try JSONDecoder().decode(LocalizationSourceKeys.self, from: Data(contentsOf: sourceKeysURL))
     let appBundle = try #require(Bundle(identifier: "app.passata.Passata"))
     #if os(iOS)
     let plugInsURL = try #require(appBundle.builtInPlugInsURL)
     let widgetBundle = try #require(Bundle(url: plugInsURL.appendingPathComponent("PassataWidgetExtension.appex")))
     #endif
 
-    let appKeys = [
-        "Focus", "Short Break", "Long Break", "Settings", "Restart Cycle",
-        "Reset to Defaults", "Apply Next Session", "Pause", "Resume",
-        "Skip to the next phase", "Background motion", "Respect Silent Mode",
-        "Keep screen awake", "Focus session complete", "Break complete",
-        "Reset is unavailable at the start of Focus 1.", "Restarts the current phase and stops the timer.",
-        "Returns to Focus 1 and stops the timer."
-    ]
-    let widgetKeys = [
-        "Focus", "Short Break", "Long Break", "Pause", "Resume", "Skip to the next phase",
-        "Pauses the current phase.", "Resumes the current phase.", "Moves to the next phase.",
-        "Focus session complete", "Break complete", "Session"
-    ]
-
     for language in supportedLanguages {
         let appStrings = try localizedStrings(in: appBundle, language: language)
-        #expect(appStrings.count == 108, "The app catalog is incomplete for \(language).")
         #expect(appStrings.values.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
-        for key in appKeys {
+        for key in sourceKeys.appKeys {
             #expect(appStrings[key] != nil, "Missing app translation for '\(key)' in \(language).")
         }
         #expect(appStrings["Passata"] == "Passata", "The product name must stay unchanged in \(language).")
         #if os(iOS)
         let widgetStrings = try localizedStrings(in: widgetBundle, language: language)
-        #expect(widgetStrings.count == 22, "The widget catalog is incomplete for \(language).")
         #expect(widgetStrings.values.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
-        for key in widgetKeys {
+        for key in sourceKeys.widgetKeys {
             #expect(widgetStrings[key] != nil, "Missing widget translation for '\(key)' in \(language).")
         }
         #endif
@@ -62,3 +49,10 @@ private func localizedStrings(in bundle: Bundle, language: String) throws -> [St
     let propertyList = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
     return try #require(propertyList as? [String: String])
 }
+
+private struct LocalizationSourceKeys: Decodable {
+    let appKeys: [String]
+    let widgetKeys: [String]
+}
+
+private final class LocalizationCatalogTestBundleMarker: NSObject {}

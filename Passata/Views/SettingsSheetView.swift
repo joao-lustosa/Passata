@@ -441,6 +441,7 @@ private struct LookSettingsView: View {
                     .pickerStyle(.segmented)
                 }
                 .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 12)
                 SettingsRowDivider()
                 VStack(alignment: .leading, spacing: 8) {
@@ -456,6 +457,7 @@ private struct LookSettingsView: View {
                     .pickerStyle(.segmented)
                 }
                 .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 12)
             }
             Text("Reduce Motion and Reduce Transparency always take priority.")
@@ -571,7 +573,6 @@ private struct SettingsDetailPage<Content: View>: View {
         #elseif os(macOS)
         .toolbarBackground(PassataPalette.colours(for: .focus, theme: theme).background, for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
-        .frame(width: 560, height: 677)
         #endif
         .tint(.white)
     }

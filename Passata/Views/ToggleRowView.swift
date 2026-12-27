@@ -13,6 +13,7 @@ struct ToggleRowView: View {
                 .font(.system(size: labelFontSize, weight: .medium))
                 .foregroundStyle(.white)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
             Spacer(minLength: 12)
             Toggle(isOn: $isOn) {
                 EmptyView()

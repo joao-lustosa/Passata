@@ -3,14 +3,14 @@ import Testing
 @testable import Passata
 
 @Test(arguments: [
-    (RenderState.idle(phaseDurationSeconds: 120), 0.0),
-    (.complete, 1.0),
+    (RenderState.idle(phaseDurationSeconds: 120), 1.0),
+    (.complete, 0.0),
     (.running(phaseStart: Date(timeIntervalSinceReferenceDate: 100),
               phaseEnd: Date(timeIntervalSinceReferenceDate: 220)), 0.0),
-    (.paused(remainingSeconds: 120, phaseDurationSeconds: 120), 0.0),
-    (.paused(remainingSeconds: 90, phaseDurationSeconds: 120), 0.25),
-    (.paused(remainingSeconds: 30, phaseDurationSeconds: 120), 0.75),
-    (.paused(remainingSeconds: 0, phaseDurationSeconds: 120), 1.0),
+    (.paused(remainingSeconds: 120, phaseDurationSeconds: 120), 1.0),
+    (.paused(remainingSeconds: 90, phaseDurationSeconds: 120), 0.75),
+    (.paused(remainingSeconds: 30, phaseDurationSeconds: 120), 0.25),
+    (.paused(remainingSeconds: 0, phaseDurationSeconds: 120), 0.0),
     (.paused(remainingSeconds: 30, phaseDurationSeconds: 0), 0.0),
     (.paused(remainingSeconds: 30, phaseDurationSeconds: -1), 0.0)
 ])

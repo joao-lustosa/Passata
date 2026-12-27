@@ -7,7 +7,9 @@ struct PassataWidgetExtension: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PassataActivityAttributes.self) { context in
             LockScreenView(state: context.state)
-                .activityBackgroundTint(PassataPalette.activityBackground)
+                .activityBackgroundTint(
+                    PassataPalette.colours(for: context.state.phase, theme: context.state.theme ?? .tomato).background
+                )
                 .environment(\.colorScheme, .dark)
         } dynamicIsland: { context in
             DynamicIsland {
@@ -19,7 +21,7 @@ struct PassataWidgetExtension: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     DynamicIslandExpandedView(state: context.state)
-                        .sessionCaption
+                        .statusLabel
                         .padding(.trailing, 8)
                         .environment(\.colorScheme, .dark)
                 }

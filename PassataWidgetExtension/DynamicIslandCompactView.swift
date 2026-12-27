@@ -3,7 +3,7 @@ import SwiftUI
 struct DynamicIslandCompactLeadingView: View {
     let state: PassataActivityAttributes.ContentState
 
-    private var accent: Color { PassataPalette.accent(for: state.phase, theme: state.theme ?? .tomato) }
+    private var accent: Color { PassataPalette.colours(for: state.phase, theme: state.theme ?? .tomato).onBlack }
 
     var body: some View {
         ActivityProgressView(render: state.render, accent: accent)
@@ -21,7 +21,7 @@ struct ActivityProgressView: View {
     var body: some View {
         switch render {
         case let .running(phaseStart, phaseEnd):
-            ProgressView(timerInterval: phaseStart...phaseEnd, countsDown: false) {
+            ProgressView(timerInterval: phaseStart...phaseEnd, countsDown: true) {
                 EmptyView()
             } currentValueLabel: {
                 EmptyView()
@@ -75,7 +75,7 @@ struct DynamicIslandCompactTrailingView: View {
         timeText
             .font(.system(size: 15, weight: .semibold))
             .monospacedDigit()
-            .foregroundStyle(PassataPalette.accent(for: state.phase, theme: state.theme ?? .tomato))
+            .foregroundStyle(PassataPalette.colours(for: state.phase, theme: state.theme ?? .tomato).onBlack)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .multilineTextAlignment(.trailing)

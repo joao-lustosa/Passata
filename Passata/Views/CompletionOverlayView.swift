@@ -106,7 +106,8 @@ struct CompletionOverlayView: View {
                 .frame(maxWidth: contentWidth)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 24)
-                .frame(width: geometry.size.width, minHeight: geometry.size.height)
+                .frame(width: geometry.size.width)
+                .frame(minHeight: geometry.size.height)
                 .environment(\.colorScheme, .dark)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)

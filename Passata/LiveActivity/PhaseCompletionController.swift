@@ -51,10 +51,10 @@ actor PhaseCompletionController {
 
     private func handle(_ event: PhaseCompletionEvent) async {
         switch event.stateChange.kind {
-        case .started, .resumed, .startedNext, .reanchored:
+        case .started, .resumed, .startedNext:
             guard case .running = event.stateChange.render else { return }
             await notifier.scheduleChain(event.upcomingBoundaries)
-        case .reconciled:
+        case .reanchored, .reconciled:
             guard case .running = event.stateChange.render else {
                 await notifier.cancelPending()
                 return

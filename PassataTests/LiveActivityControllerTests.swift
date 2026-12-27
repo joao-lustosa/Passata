@@ -541,11 +541,56 @@ final class PhaseCompletionControllerTests: XCTestCase {
         })
 
         controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .paused)
+        controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .reanchored)
         controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .reset)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .skipped)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .complete, kind: .completed, continuesAutomatically: false)
-        await waitUntil { notifier.snapshot().cancelCount == 4 }
-        XCTAssertEqual(notifier.snapshot().cancelCount, 4)
+        await waitUntil { notifier.snapshot().cancelCount == 5 }
+        XCTAssertEqual(notifier.snapshot().cancelCount, 5)
+    }
+
+    func testCardPauseCancelsBookedNotificationsAndResumeBooksThemAgain() async {
+        let notifier = RecordingPhaseCompletionNotifier()
+        let controller = PhaseCompletionController(notifier: notifier)
+        let clock = PhaseCompletionTestClock()
+        let engine = TimerEngine(
+            durationProvider: PhaseCompletionTestDurations(),
+            dateProvider: clock,
+            persister: RecordingPhaseCompletionStateStore()
+        )
+        engine.onStateChange = { [weak engine] phase, sessionIndex, render, kind in
+            guard let engine else { return }
+            controller.submit(
+                phase: phase,
+                sessionIndex: sessionIndex,
+                sessionsPerCycle: engine.sessionsPerCycle,
+                render: render,
+                kind: kind,
+                continuesAutomatically: engine.cycleRules.continuesAutomatically(
+                    after: phase,
+                    sessionIndex: sessionIndex
+                ),
+                upcomingBoundaries: engine.status == .running ? engine.upcomingBoundaries : []
+            )
+        }
+
+        engine.start()
+        await waitUntil { notifier.snapshot().scheduleCount > 0 }
+        let originallyBookedCount = notifier.snapshot().scheduleCount
+
+        engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
+        await waitUntil { notifier.snapshot().cancelCount == 1 }
+
+        XCTAssertEqual(engine.status, .paused)
+        XCTAssertEqual(notifier.snapshot().scheduleCount, originallyBookedCount)
+        XCTAssertEqual(notifier.snapshot().actions.last, .cancel)
+
+        engine.performCardCommand(.resume, expectedPhase: .focus, expectedSession: 1)
+        await waitUntil { notifier.snapshot().scheduleCount > originallyBookedCount }
+
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(notifier.snapshot().cancelCount, 1)
+        XCTAssertEqual(notifier.snapshot().scheduledDeadlines.last, engine.upcomingBoundaries.last?.phaseEnd)
     }
 
 }

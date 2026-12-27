@@ -59,6 +59,7 @@ struct CompletionOverlayView: View {
                         VStack(spacing: 16) {
                             CompletionCheckmark(isAnimating: false)
                                 .frame(width: 208, height: 208)
+                                .padding(.top, 62)
                                 .padding(.bottom, 72)
                                 .accessibilityHidden(true)
                             Text(title)

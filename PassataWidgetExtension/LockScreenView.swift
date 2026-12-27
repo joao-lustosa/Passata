@@ -7,11 +7,11 @@ struct LockScreenView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(state.phase.displayName)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(.white)
                 Spacer(minLength: 6)
                 LiveActivityContextLabel(state: state)
-                .font(.system(size: 13))
+                .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(.white.opacity(0.8))
             }
             .lineLimit(1)
@@ -19,13 +19,14 @@ struct LockScreenView: View {
 
             HStack(alignment: .center) {
                 LiveActivityTimeText(render: state.render)
-                    .font(.system(size: 46, weight: .light))
+                    .font(.system(size: 46, weight: .bold))
                     .monospacedDigit()
                     .tracking(-1.5)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Spacer(minLength: 0)
-                Color.clear.frame(width: 104, height: 48)
+                LiveActivityControlsView(state: state, surface: .lockScreen)
+                    .frame(width: 104, height: 48)
             }
             .frame(height: 48)
             .foregroundStyle(.white)

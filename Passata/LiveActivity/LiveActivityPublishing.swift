@@ -14,45 +14,42 @@ extension LiveActivityPublishing {
     }
 }
 
-// Activity's async update/end are treated as @concurrent on import and Activity itself isn't
-// Sendable -- an SDK annotation gap, not something we control. Overlapping calls from
-// LiveActivityController's two task origins are possible and already accepted as benign
-// (see PassataApp's launch reconciliation); this asserts ActivityKit's own API tolerates
-// concurrent invocation by design, not that we've serialized access to it. This is an
-// inference about the framework's contract. Revisit if ActivityKit ships the annotation.
+// ActivityKit's async update/end APIs import as @concurrent although Activity lacks Sendable.
+// This bridges that SDK annotation gap. Passata sends publisher operations through one
+// LiveActivityController event consumer, so each activity is accessed serially here. Revisit
+// this conformance if ActivityKit ships Sendable itself.
 extension Activity: @retroactive @unchecked Sendable {}
 
 nonisolated final class SystemLiveActivityPublisher: LiveActivityPublishing {
-    private let lock = NSLock()
-    private var currentActivity: Activity<PassataActivityAttributes>?
-
     nonisolated init() {}
 
     func hasActiveActivity() async -> Bool {
-        guard let found = Activity<PassataActivityAttributes>.activities.first else { return false }
-        lock.withLock { currentActivity = found }
-        return true
+        currentActivity != nil
     }
 
     func request(_ content: PassataActivityAttributes.ContentState, staleDate: Date?) throws {
-        let activity = try Activity<PassataActivityAttributes>.request(
+        _ = try Activity<PassataActivityAttributes>.request(
             attributes: PassataActivityAttributes(),
             content: ActivityContent(state: content, staleDate: staleDate)
         )
-        lock.withLock { currentActivity = activity }
     }
 
     func update(_ content: PassataActivityAttributes.ContentState, staleDate: Date?) async {
-        let activity = lock.withLock { currentActivity }
-        await activity?.update(ActivityContent(state: content, staleDate: staleDate))
+        guard let activity = currentActivity else { return }
+        await activity.update(ActivityContent(state: content, staleDate: staleDate))
     }
 
     func end(_ content: PassataActivityAttributes.ContentState?, dismissalPolicy: ActivityUIDismissalPolicy) async {
-        let activity = lock.withLock { currentActivity }
-        await activity?.end(
+        guard let activity = currentActivity else { return }
+        await activity.end(
             content.map { ActivityContent(state: $0, staleDate: nil) },
             dismissalPolicy: dismissalPolicy
         )
-        lock.withLock { currentActivity = nil }
+    }
+
+    private var currentActivity: Activity<PassataActivityAttributes>? {
+        Activity<PassataActivityAttributes>.activities.first { activity in
+            activity.activityState == .active || activity.activityState == .stale
+        }
     }
 }

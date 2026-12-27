@@ -195,15 +195,72 @@ final class LiveActivityControllerTests: XCTestCase {
 
         controller.submit(phase: .focus, sessionIndex: 2, render: running, kind: .started)
         controller.submit(phase: .focus, sessionIndex: 2, render: paused, kind: .paused)
-        await waitUntil { publisher.snapshot().updateCount == 1 }
+        await waitUntil { publisher.snapshot().updateAttemptCount == 1 }
 
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
+        XCTAssertEqual(publisher.snapshot().updateCount, 0)
         let active = await publisher.hasActiveActivity()
         XCTAssertFalse(active)
         XCTAssertEqual(publisher.snapshot().publications, [
-            .init(action: "request", content: .init(phase: .focus, sessionIndex: 2, sessionsPerCycle: 4, render: running), staleDate: deadline),
-            .init(action: "update", content: .init(phase: .focus, sessionIndex: 2, sessionsPerCycle: 4, render: paused), staleDate: nil)
+            .init(action: "request", content: .init(phase: .focus, sessionIndex: 2, sessionsPerCycle: 4, render: running), staleDate: deadline)
         ])
+    }
+
+    func testQueuedLaunchReconciliationCannotOverwriteLaterPause() async throws {
+        let publisher = RecordingLiveActivityPublisher()
+        publisher.suspendNextHasActiveLookup()
+        let controller = LiveActivityController(publisher: publisher)
+        let deadline = Date(timeIntervalSinceReferenceDate: 220)
+        let running = RenderState.running(
+            phaseStart: Date(timeIntervalSinceReferenceDate: 100),
+            phaseEnd: deadline
+        )
+        let paused = RenderState.paused(remainingSeconds: 75, phaseDurationSeconds: 120)
+
+        controller.submitLaunchReconciliation(
+            phase: .focus,
+            sessionIndex: 2,
+            sessionsPerCycle: 4,
+            status: .running,
+            render: running
+        )
+        await waitUntil { publisher.snapshot().activeLookupCount == 1 }
+        controller.submit(phase: .focus, sessionIndex: 2, render: paused, kind: .paused)
+        publisher.resumeSuspendedHasActiveLookup()
+        await waitUntil { publisher.snapshot().updateCount == 1 }
+
+        let publications = publisher.snapshot().publications
+        XCTAssertEqual(publications.count, 2)
+        XCTAssertEqual(publications[0].action, "request")
+        XCTAssertEqual(publications[0].content?.render, running)
+        XCTAssertEqual(publications[1].action, "update")
+        XCTAssertEqual(publications[1].content?.render, paused)
+    }
+
+    func testFlushWaitsUntilPreviouslySubmittedActivityUpdateFinishes() async {
+        let publisher = RecordingLiveActivityPublisher(active: true)
+        publisher.suspendNextUpdate()
+        let controller = LiveActivityController(publisher: publisher)
+        controller.submit(
+            phase: .focus,
+            sessionIndex: 2,
+            render: .paused(remainingSeconds: 75, phaseDurationSeconds: 120),
+            kind: .paused
+        )
+        await waitUntil { publisher.snapshot().updateSuspended }
+
+        var flushCompleted = false
+        let flushTask = Task {
+            await controller.flush()
+            flushCompleted = true
+        }
+        await Task.yield()
+        XCTAssertFalse(flushCompleted)
+
+        publisher.resumeSuspendedUpdate()
+        await flushTask.value
+        XCTAssertTrue(flushCompleted)
+        XCTAssertEqual(publisher.snapshot().updateCount, 1)
     }
 
     func testReconcileRequestFailureAllowsLaterSubmittedRequest() async {
@@ -219,7 +276,7 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertFalse(activeAfterFailure)
 
         controller.submit(phase: .longBreak, sessionIndex: 4, render: running, kind: .started)
-        await waitUntil { publisher.snapshot().requestCount == 2 }
+        await controller.flush()
         let activeAfterRecovery = await publisher.hasActiveActivity()
         XCTAssertTrue(activeAfterRecovery)
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
@@ -361,6 +418,39 @@ private extension LiveActivityController {
 
 @MainActor
 final class PhaseCompletionControllerTests: XCTestCase {
+    func testFlushWaitsUntilPreviouslySubmittedNotificationScheduleFinishes() async {
+        let notifier = RecordingPhaseCompletionNotifier()
+        notifier.suspendNextSchedule()
+        let controller = PhaseCompletionController(notifier: notifier)
+        let deadline = Date(timeIntervalSinceReferenceDate: 220)
+        controller.submit(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(
+                phaseStart: Date(timeIntervalSinceReferenceDate: 100),
+                phaseEnd: deadline
+            ),
+            kind: .started,
+            continuesAutomatically: true,
+            upcomingBoundaries: [PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: deadline)]
+        )
+        await waitUntil { notifier.snapshot().scheduleSuspended }
+
+        var flushCompleted = false
+        let flushTask = Task {
+            await controller.flush()
+            flushCompleted = true
+        }
+        await Task.yield()
+        XCTAssertFalse(flushCompleted)
+
+        notifier.resumeSuspendedSchedule()
+        await flushTask.value
+        XCTAssertTrue(flushCompleted)
+        XCTAssertEqual(notifier.snapshot().scheduledDeadlines, [deadline])
+    }
+
     func testRestartCycleCancelsPendingCompletionNotifications() async {
         let notifier = RecordingPhaseCompletionNotifier()
         let controller = PhaseCompletionController(notifier: notifier)
@@ -451,11 +541,56 @@ final class PhaseCompletionControllerTests: XCTestCase {
         })
 
         controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .paused)
+        controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .reanchored)
         controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .reset)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .skipped)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .complete, kind: .completed, continuesAutomatically: false)
-        await waitUntil { notifier.snapshot().cancelCount == 4 }
-        XCTAssertEqual(notifier.snapshot().cancelCount, 4)
+        await waitUntil { notifier.snapshot().cancelCount == 5 }
+        XCTAssertEqual(notifier.snapshot().cancelCount, 5)
+    }
+
+    func testCardPauseCancelsBookedNotificationsAndResumeBooksThemAgain() async {
+        let notifier = RecordingPhaseCompletionNotifier()
+        let controller = PhaseCompletionController(notifier: notifier)
+        let clock = PhaseCompletionTestClock()
+        let engine = TimerEngine(
+            durationProvider: PhaseCompletionTestDurations(),
+            dateProvider: clock,
+            persister: RecordingPhaseCompletionStateStore()
+        )
+        engine.onStateChange = { [weak engine] phase, sessionIndex, render, kind in
+            guard let engine else { return }
+            controller.submit(
+                phase: phase,
+                sessionIndex: sessionIndex,
+                sessionsPerCycle: engine.sessionsPerCycle,
+                render: render,
+                kind: kind,
+                continuesAutomatically: engine.cycleRules.continuesAutomatically(
+                    after: phase,
+                    sessionIndex: sessionIndex
+                ),
+                upcomingBoundaries: engine.status == .running ? engine.upcomingBoundaries : []
+            )
+        }
+
+        engine.start()
+        await waitUntil { notifier.snapshot().scheduleCount > 0 }
+        let originallyBookedCount = notifier.snapshot().scheduleCount
+
+        engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
+        await waitUntil { notifier.snapshot().cancelCount == 1 }
+
+        XCTAssertEqual(engine.status, .paused)
+        XCTAssertEqual(notifier.snapshot().scheduleCount, originallyBookedCount)
+        XCTAssertEqual(notifier.snapshot().actions.last, .cancel)
+
+        engine.performCardCommand(.resume, expectedPhase: .focus, expectedSession: 1)
+        await waitUntil { notifier.snapshot().scheduleCount > originallyBookedCount }
+
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(notifier.snapshot().cancelCount, 1)
+        XCTAssertEqual(notifier.snapshot().scheduledDeadlines.last, engine.upcomingBoundaries.last?.phaseEnd)
     }
 
 }
@@ -535,21 +670,31 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     struct Snapshot {
         let requestCount: Int
         let requestFailureCount: Int
+        let updateAttemptCount: Int
         let updateCount: Int
+        let updateSuspended: Bool
         let endCount: Int
+        let activeLookupCount: Int
         let actions: [String]
         let publications: [Publication]
     }
 
     private let lock = NSLock()
     private var requestCount = 0
+    private var updateAttemptCount = 0
     private var updateCount = 0
+    private var updateSuspended = false
     private var endCount = 0
     private var active: Bool
     private var actions: [String] = []
     private var publications: [Publication] = []
     private var failNextRequest: Bool
     private var requestFailureCount = 0
+    private var activeLookupCount = 0
+    private var shouldSuspendNextActiveLookup = false
+    private var suspendedActiveLookup: CheckedContinuation<Void, Never>?
+    private var shouldSuspendNextUpdate = false
+    private var suspendedUpdate: CheckedContinuation<Void, Never>?
     private enum RequestError: Error { case unavailable }
 
     init(active: Bool = false, failNextRequest: Bool = false) {
@@ -561,14 +706,66 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
         lock.withLock { active = value }
     }
 
+    func suspendNextHasActiveLookup() {
+        lock.withLock { shouldSuspendNextActiveLookup = true }
+    }
+
+    func resumeSuspendedHasActiveLookup() {
+        let continuation = lock.withLock {
+            defer { suspendedActiveLookup = nil }
+            return suspendedActiveLookup
+        }
+        continuation?.resume()
+    }
+
+    func suspendNextUpdate() {
+        lock.withLock { shouldSuspendNextUpdate = true }
+    }
+
+    func resumeSuspendedUpdate() {
+        let continuation = lock.withLock {
+            defer {
+                suspendedUpdate = nil
+                updateSuspended = false
+            }
+            return suspendedUpdate
+        }
+        continuation?.resume()
+    }
+
     func snapshot() -> Snapshot {
         lock.withLock {
-            Snapshot(requestCount: requestCount, requestFailureCount: requestFailureCount, updateCount: updateCount, endCount: endCount, actions: actions, publications: publications)
+            Snapshot(
+                requestCount: requestCount,
+                requestFailureCount: requestFailureCount,
+                updateAttemptCount: updateAttemptCount,
+                updateCount: updateCount,
+                updateSuspended: updateSuspended,
+                endCount: endCount,
+                activeLookupCount: activeLookupCount,
+                actions: actions,
+                publications: publications
+            )
         }
     }
 
     func hasActiveActivity() async -> Bool {
-        lock.withLock { active }
+        let shouldSuspend = lock.withLock {
+            let shouldSuspend = shouldSuspendNextActiveLookup
+            shouldSuspendNextActiveLookup = false
+            return shouldSuspend
+        }
+        if shouldSuspend {
+            await withCheckedContinuation { continuation in
+                lock.withLock {
+                    activeLookupCount += 1
+                    suspendedActiveLookup = continuation
+                }
+            }
+        } else {
+            lock.withLock { activeLookupCount += 1 }
+        }
+        return lock.withLock { active }
     }
 
     func request(_ content: PassataActivityAttributes.ContentState, staleDate: Date?) throws {
@@ -586,7 +783,23 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     }
 
     func update(_ content: PassataActivityAttributes.ContentState, staleDate: Date?) async {
+        let shouldSuspend = lock.withLock {
+            updateAttemptCount += 1
+            guard active else { return false }
+            let shouldSuspend = shouldSuspendNextUpdate
+            shouldSuspendNextUpdate = false
+            return shouldSuspend
+        }
+        if shouldSuspend {
+            await withCheckedContinuation { continuation in
+                lock.withLock {
+                    updateSuspended = true
+                    suspendedUpdate = continuation
+                }
+            }
+        }
         lock.withLock {
+            guard active else { return }
             updateCount += 1
             actions.append("update")
             publications.append(.init(action: "update", content: content, staleDate: staleDate))
@@ -615,6 +828,7 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
     struct Snapshot {
         let scheduleCount: Int
         let cancelCount: Int
+        let scheduleSuspended: Bool
         let scheduledPhases: [Phase]
         let scheduledDeadlines: [Date]
         let actions: [Action]
@@ -626,14 +840,52 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
     private var scheduledPhases: [Phase] = []
     private var scheduledDeadlines: [Date] = []
     private var actions: [Action] = []
+    private var shouldSuspendNextSchedule = false
+    private var scheduleSuspended = false
+    private var suspendedSchedule: CheckedContinuation<Void, Never>?
+
+    func suspendNextSchedule() {
+        lock.withLock { shouldSuspendNextSchedule = true }
+    }
+
+    func resumeSuspendedSchedule() {
+        let continuation = lock.withLock {
+            defer {
+                suspendedSchedule = nil
+                scheduleSuspended = false
+            }
+            return suspendedSchedule
+        }
+        continuation?.resume()
+    }
 
     func snapshot() -> Snapshot {
         lock.withLock {
-            Snapshot(scheduleCount: scheduleCount, cancelCount: cancelCount, scheduledPhases: scheduledPhases, scheduledDeadlines: scheduledDeadlines, actions: actions)
+            Snapshot(
+                scheduleCount: scheduleCount,
+                cancelCount: cancelCount,
+                scheduleSuspended: scheduleSuspended,
+                scheduledPhases: scheduledPhases,
+                scheduledDeadlines: scheduledDeadlines,
+                actions: actions
+            )
         }
     }
 
     func scheduleChain(_ boundaries: [PhaseBoundary]) async {
+        let shouldSuspend = lock.withLock {
+            let shouldSuspend = shouldSuspendNextSchedule
+            shouldSuspendNextSchedule = false
+            return shouldSuspend
+        }
+        if shouldSuspend {
+            await withCheckedContinuation { continuation in
+                lock.withLock {
+                    scheduleSuspended = true
+                    suspendedSchedule = continuation
+                }
+            }
+        }
         lock.withLock {
             for boundary in boundaries {
                 scheduleCount += 1

@@ -12,7 +12,7 @@ A native Pomodoro timer for iOS and macOS, built entirely with SwiftUI — no ex
 
 Actively developed. The core timer, settings, and completion feedback are implemented and tested on both platforms, along with:
 
-- iOS Live Activities for the Lock Screen and Dynamic Island (compact and expanded)
+- iOS Live Activities for the Lock Screen and Dynamic Island (compact and expanded), with Pause or Resume and Skip controls on the Lock Screen and expanded Island
 - A home screen widget extension
 - An adaptive app icon
 - Native macOS support, including background operation through a menu bar item so the timer keeps running after the main window is closed

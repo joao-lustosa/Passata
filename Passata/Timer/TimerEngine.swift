@@ -90,23 +90,35 @@ import Observation
     }
 
     func resume() {
-        guard case .paused(let phaseDuration, let remaining) = state else { return }
-        recordControlAction()
+        _ = applyResume(recordsControlFeedback: true, emitsStateChange: true)
+    }
+
+    @discardableResult
+    private func applyResume(recordsControlFeedback: Bool, emitsStateChange: Bool) -> Bool {
+        guard case .paused(let phaseDuration, let remaining) = state else { return false }
+        if recordsControlFeedback { recordControlAction() }
         state = .running(phaseDuration: phaseDuration,
                          endDate: dateProvider.now.addingTimeInterval(remaining))
         recomputeRemaining()
         persist()
-        emitStateChange(.resumed)
+        if emitsStateChange { emitStateChange(.resumed) }
+        return true
     }
 
     func pause() {
-        guard case .running(let phaseDuration, let endDate) = state else { return }
-        recordControlAction()
+        _ = applyPause(recordsControlFeedback: true, emitsStateChange: true)
+    }
+
+    @discardableResult
+    private func applyPause(recordsControlFeedback: Bool, emitsStateChange: Bool) -> Bool {
+        guard case .running(let phaseDuration, let endDate) = state else { return false }
+        if recordsControlFeedback { recordControlAction() }
         state = .paused(phaseDuration: phaseDuration,
                         remaining: max(0, endDate.timeIntervalSince(dateProvider.now)))
         recomputeRemaining()
         persist()
-        emitStateChange(.paused)
+        if emitsStateChange { emitStateChange(.paused) }
+        return true
     }
 
     func togglePrimary() {
@@ -143,12 +155,73 @@ import Observation
     }
 
     func onSkip() {
-        recordControlAction()
+        _ = applySkip(recordsControlFeedback: true, emitsStateChange: true)
+    }
+
+    @discardableResult
+    private func applySkip(recordsControlFeedback: Bool, emitsStateChange: Bool) -> Bool {
+        if recordsControlFeedback { recordControlAction() }
         let startsNextPhase = (status == .running || status == .paused)
             && cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex)
         cancelPendingAutoAdvance()
         transitionToNextPhase(autoStart: startsNextPhase)
-        emitStateChange(startsNextPhase ? .startedNext : .skipped)
+        if emitsStateChange { emitStateChange(startsNextPhase ? .startedNext : .skipped) }
+        return true
+    }
+
+    func performCardCommand(
+        _ command: TimerCardCommand,
+        expectedPhase: Phase,
+        expectedSession: Int
+    ) {
+        if case .running(_, let phaseEnd) = state, phaseEnd <= dateProvider.now {
+            let phaseBeforeCatchUp = phase
+            let sessionBeforeCatchUp = sessionIndex
+            let now = dateProvider.now
+            reconcileMissedPhases(from: phaseEnd, through: now, emitsStateChange: false)
+            if now.timeIntervalSince(phaseEnd) <= completionLatenessTolerance,
+               status == .running,
+               phase != phaseBeforeCatchUp || sessionIndex != sessionBeforeCatchUp {
+                let phaseDuration = currentPhaseDuration
+                state = .running(
+                    phaseDuration: phaseDuration,
+                    endDate: now.addingTimeInterval(TimeInterval(phaseDuration))
+                )
+                remainingSeconds = phaseDuration
+                persist()
+            }
+        }
+
+        guard phase == expectedPhase, sessionIndex == expectedSession else {
+            emitCardCommandReconciliation()
+            return
+        }
+
+        if case .complete = state,
+           cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) {
+            cancelPendingAutoAdvance()
+            transitionToNextPhase(autoStart: true)
+            emitStateChange(.reanchored)
+            return
+        }
+
+        switch command {
+        case .pause:
+            _ = applyPause(recordsControlFeedback: false, emitsStateChange: false)
+        case .resume:
+            _ = applyResume(recordsControlFeedback: false, emitsStateChange: false)
+        case .skip where status == .running || status == .paused:
+            _ = applySkip(recordsControlFeedback: false, emitsStateChange: false)
+        case .skip:
+            break
+        }
+
+        emitCardCommandReconciliation()
+    }
+
+    private func emitCardCommandReconciliation() {
+        let kind: TransitionKind = status == .running || status == .paused ? .reanchored : .reconciled
+        emitStateChange(kind)
     }
 
     func onStartNext() {
@@ -205,7 +278,11 @@ import Observation
         emitStateChange(.completed)
     }
 
-    private func reconcileMissedPhases(from firstBoundary: Date, through now: Date) {
+    private func reconcileMissedPhases(
+        from firstBoundary: Date,
+        through now: Date,
+        emitsStateChange: Bool = true
+    ) {
         advancePhaseOccurrence()
         var landedPhase = phase
         var landedSessionIndex = sessionIndex
@@ -239,7 +316,7 @@ import Observation
         onPhaseCompleted?()
         #endif
         persist()
-        emitStateChange(.reconciled)
+        if emitsStateChange { emitStateChange(.reconciled) }
     }
 
     var upcomingBoundaries: [PhaseBoundary] {

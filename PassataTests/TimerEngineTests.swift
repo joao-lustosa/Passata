@@ -1435,6 +1435,23 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(engine.upcomingBoundaries.count, 1)
     }
 
+    func testCatchUpLandsOnTheSameScheduleBoundaryUsedForNotifications() {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let clock = FakeDateProvider(now: start)
+        let engine = makeEngine(clock: clock)
+        engine.start()
+        let schedule = engine.upcomingBoundaries
+        XCTAssertEqual(schedule.map(\.phase), [.focus, .shortBreak, .focus, .shortBreak, .focus, .shortBreak, .focus, .longBreak])
+
+        clock.now = schedule[0].phaseEnd.addingTimeInterval(30)
+        engine.checkForCompletion()
+
+        XCTAssertEqual(engine.phase, schedule[1].phase)
+        XCTAssertEqual(engine.sessionIndex, schedule[1].sessionIndex)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(engine.upcomingBoundaries, Array(schedule.dropFirst()))
+    }
+
     private func makeEngine(
         clock: FakeDateProvider,
         store: RecordingTimerStateStore = RecordingTimerStateStore(),

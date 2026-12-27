@@ -278,30 +278,17 @@ import Observation
         emitsStateChange: Bool = true
     ) {
         advancePhaseOccurrence()
-        var landedPhase = phase
-        var landedSessionIndex = sessionIndex
-        var boundary = firstBoundary
-        var landedPhaseDuration = 0
+        let schedule = phaseSchedule(startingAt: phase, sessionIndex: sessionIndex, firstPhaseEnd: firstBoundary)
+        guard !schedule.boundaries.isEmpty else { return }
+        let completedBoundaries = schedule.boundaries.prefix { $0.phaseEnd <= now }.count
+        let landedPhase = schedule.boundaries[min(completedBoundaries, schedule.boundaries.count - 1)]
 
-        while true {
-            guard cycleRules.continuesAutomatically(after: landedPhase, sessionIndex: landedSessionIndex) else { break }
-            let next = landedPhase.next(sessionIndex: landedSessionIndex, rules: cycleRules)
-            let nextDuration = durationProvider.duration(for: next.phase)
-            let nextBoundary = boundary.addingTimeInterval(TimeInterval(nextDuration))
-            landedPhase = next.phase
-            landedSessionIndex = next.sessionIndex
-            boundary = nextBoundary
-            landedPhaseDuration = nextDuration
-            if nextBoundary > now {
-                break
-            }
-        }
-
-        phase = landedPhase
-        sessionIndex = landedSessionIndex
-        if boundary > now {
-            state = .running(phaseDuration: landedPhaseDuration, endDate: boundary)
-            remainingSeconds = max(0, Int(ceil(boundary.timeIntervalSince(now))))
+        phase = landedPhase.phase
+        sessionIndex = landedPhase.sessionIndex
+        if completedBoundaries < schedule.boundaries.count {
+            let phaseDuration = durationProvider.duration(for: landedPhase.phase)
+            state = .running(phaseDuration: phaseDuration, endDate: landedPhase.phaseEnd)
+            remainingSeconds = max(0, Int(ceil(landedPhase.phaseEnd.timeIntervalSince(now))))
         } else {
             state = .complete
             remainingSeconds = 0
@@ -315,22 +302,21 @@ import Observation
 
     var upcomingBoundaries: [PhaseBoundary] {
         guard case .running(_, let firstBoundary) = state else { return [] }
+        return phaseSchedule(startingAt: phase, sessionIndex: sessionIndex, firstPhaseEnd: firstBoundary).boundaries
+    }
 
-        var boundaries: [PhaseBoundary] = []
-        var nextPhase = phase
-        var nextSessionIndex = sessionIndex
-        var boundary = firstBoundary
-
-        while boundaries.count < 16 {
-            boundaries.append(PhaseBoundary(phase: nextPhase, sessionIndex: nextSessionIndex, phaseEnd: boundary))
-            guard cycleRules.continuesAutomatically(after: nextPhase, sessionIndex: nextSessionIndex) else { break }
-            let next = nextPhase.next(sessionIndex: nextSessionIndex, rules: cycleRules)
-            boundary = boundary.addingTimeInterval(TimeInterval(durationProvider.duration(for: next.phase)))
-            nextPhase = next.phase
-            nextSessionIndex = next.sessionIndex
-        }
-
-        return boundaries
+    private func phaseSchedule(startingAt phase: Phase, sessionIndex: Int, firstPhaseEnd: Date) -> PhaseSchedule {
+        PhaseSchedule(
+            startingPhase: phase,
+            sessionIndex: sessionIndex,
+            firstPhaseEnd: firstPhaseEnd,
+            rules: cycleRules,
+            durations: PhaseDurations(
+                focusSeconds: durationProvider.duration(for: .focus),
+                shortBreakSeconds: durationProvider.duration(for: .shortBreak),
+                longBreakSeconds: durationProvider.duration(for: .longBreak)
+            )
+        )
     }
 
     func syncIdleDuration(ifCurrentPhaseIs phase: Phase, seconds: Int) {

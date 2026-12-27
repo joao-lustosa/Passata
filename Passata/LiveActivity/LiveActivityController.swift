@@ -16,6 +16,8 @@ actor LiveActivityController {
                 case .launchReconciliation(let launch, let completion):
                     await self.reconcileOnLaunch(launch)
                     completion?.resume()
+                case .flush(let completion):
+                    completion.resume()
                 }
             }
         }
@@ -60,6 +62,12 @@ actor LiveActivityController {
             ),
             nil
         ))
+    }
+
+    func flush() async {
+        await withCheckedContinuation { continuation in
+            relay.submit(.flush(continuation))
+        }
     }
 
     private func handle(_ event: StateChangeEvent) async {
@@ -170,4 +178,5 @@ nonisolated private struct LiveActivityLaunchState: Sendable {
 nonisolated private enum LiveActivityControllerEvent: Sendable {
     case stateChange(StateChangeEvent)
     case launchReconciliation(LiveActivityLaunchState, CheckedContinuation<Void, Never>?)
+    case flush(CheckedContinuation<Void, Never>)
 }

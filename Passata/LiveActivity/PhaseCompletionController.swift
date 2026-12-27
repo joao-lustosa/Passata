@@ -2,7 +2,7 @@ import Foundation
 
 actor PhaseCompletionController {
     private let notifier: any PhaseCompletionNotifying
-    private let relay = StateChangeRelay<PhaseCompletionEvent>()
+    private let relay = StateChangeRelay<PhaseCompletionControllerEvent>()
 
     init(notifier: any PhaseCompletionNotifying = SystemPhaseCompletionNotifier()) {
         self.notifier = notifier
@@ -10,7 +10,12 @@ actor PhaseCompletionController {
         Task { [weak self] in
             for await event in relay.events {
                 guard let self else { return }
-                await self.handle(event)
+                switch event {
+                case .stateChange(let stateChange):
+                    await self.handle(stateChange)
+                case .flush(let completion):
+                    completion.resume()
+                }
             }
         }
     }
@@ -32,7 +37,16 @@ actor PhaseCompletionController {
             kind: kind,
             continuesAutomatically: continuesAutomatically
         )
-        relay.submit(PhaseCompletionEvent(stateChange: stateChange, upcomingBoundaries: upcomingBoundaries))
+        relay.submit(.stateChange(PhaseCompletionEvent(
+            stateChange: stateChange,
+            upcomingBoundaries: upcomingBoundaries
+        )))
+    }
+
+    func flush() async {
+        await withCheckedContinuation { continuation in
+            relay.submit(.flush(continuation))
+        }
     }
 
     private func handle(_ event: PhaseCompletionEvent) async {
@@ -57,4 +71,9 @@ actor PhaseCompletionController {
 nonisolated private struct PhaseCompletionEvent: Sendable {
     let stateChange: StateChangeEvent
     let upcomingBoundaries: [PhaseBoundary]
+}
+
+nonisolated private enum PhaseCompletionControllerEvent: Sendable {
+    case stateChange(PhaseCompletionEvent)
+    case flush(CheckedContinuation<Void, Never>)
 }

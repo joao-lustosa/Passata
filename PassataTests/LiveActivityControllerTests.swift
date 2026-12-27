@@ -237,6 +237,32 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertEqual(publications[1].content?.render, paused)
     }
 
+    func testFlushWaitsUntilPreviouslySubmittedActivityUpdateFinishes() async {
+        let publisher = RecordingLiveActivityPublisher(active: true)
+        publisher.suspendNextUpdate()
+        let controller = LiveActivityController(publisher: publisher)
+        controller.submit(
+            phase: .focus,
+            sessionIndex: 2,
+            render: .paused(remainingSeconds: 75, phaseDurationSeconds: 120),
+            kind: .paused
+        )
+        await waitUntil { publisher.snapshot().updateSuspended }
+
+        var flushCompleted = false
+        let flushTask = Task {
+            await controller.flush()
+            flushCompleted = true
+        }
+        await Task.yield()
+        XCTAssertFalse(flushCompleted)
+
+        publisher.resumeSuspendedUpdate()
+        await flushTask.value
+        XCTAssertTrue(flushCompleted)
+        XCTAssertEqual(publisher.snapshot().updateCount, 1)
+    }
+
     func testReconcileRequestFailureAllowsLaterSubmittedRequest() async {
         let publisher = RecordingLiveActivityPublisher(failNextRequest: true)
         let controller = LiveActivityController(publisher: publisher)
@@ -250,7 +276,7 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertFalse(activeAfterFailure)
 
         controller.submit(phase: .longBreak, sessionIndex: 4, render: running, kind: .started)
-        await waitUntil { publisher.snapshot().requestCount == 2 }
+        await controller.flush()
         let activeAfterRecovery = await publisher.hasActiveActivity()
         XCTAssertTrue(activeAfterRecovery)
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
@@ -392,6 +418,39 @@ private extension LiveActivityController {
 
 @MainActor
 final class PhaseCompletionControllerTests: XCTestCase {
+    func testFlushWaitsUntilPreviouslySubmittedNotificationScheduleFinishes() async {
+        let notifier = RecordingPhaseCompletionNotifier()
+        notifier.suspendNextSchedule()
+        let controller = PhaseCompletionController(notifier: notifier)
+        let deadline = Date(timeIntervalSinceReferenceDate: 220)
+        controller.submit(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(
+                phaseStart: Date(timeIntervalSinceReferenceDate: 100),
+                phaseEnd: deadline
+            ),
+            kind: .started,
+            continuesAutomatically: true,
+            upcomingBoundaries: [PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: deadline)]
+        )
+        await waitUntil { notifier.snapshot().scheduleSuspended }
+
+        var flushCompleted = false
+        let flushTask = Task {
+            await controller.flush()
+            flushCompleted = true
+        }
+        await Task.yield()
+        XCTAssertFalse(flushCompleted)
+
+        notifier.resumeSuspendedSchedule()
+        await flushTask.value
+        XCTAssertTrue(flushCompleted)
+        XCTAssertEqual(notifier.snapshot().scheduledDeadlines, [deadline])
+    }
+
     func testRestartCycleCancelsPendingCompletionNotifications() async {
         let notifier = RecordingPhaseCompletionNotifier()
         let controller = PhaseCompletionController(notifier: notifier)
@@ -568,6 +627,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
         let requestFailureCount: Int
         let updateAttemptCount: Int
         let updateCount: Int
+        let updateSuspended: Bool
         let endCount: Int
         let activeLookupCount: Int
         let actions: [String]
@@ -578,6 +638,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     private var requestCount = 0
     private var updateAttemptCount = 0
     private var updateCount = 0
+    private var updateSuspended = false
     private var endCount = 0
     private var active: Bool
     private var actions: [String] = []
@@ -587,6 +648,8 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     private var activeLookupCount = 0
     private var shouldSuspendNextActiveLookup = false
     private var suspendedActiveLookup: CheckedContinuation<Void, Never>?
+    private var shouldSuspendNextUpdate = false
+    private var suspendedUpdate: CheckedContinuation<Void, Never>?
     private enum RequestError: Error { case unavailable }
 
     init(active: Bool = false, failNextRequest: Bool = false) {
@@ -610,6 +673,21 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
         continuation?.resume()
     }
 
+    func suspendNextUpdate() {
+        lock.withLock { shouldSuspendNextUpdate = true }
+    }
+
+    func resumeSuspendedUpdate() {
+        let continuation = lock.withLock {
+            defer {
+                suspendedUpdate = nil
+                updateSuspended = false
+            }
+            return suspendedUpdate
+        }
+        continuation?.resume()
+    }
+
     func snapshot() -> Snapshot {
         lock.withLock {
             Snapshot(
@@ -617,6 +695,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
                 requestFailureCount: requestFailureCount,
                 updateAttemptCount: updateAttemptCount,
                 updateCount: updateCount,
+                updateSuspended: updateSuspended,
                 endCount: endCount,
                 activeLookupCount: activeLookupCount,
                 actions: actions,
@@ -659,8 +738,22 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     }
 
     func update(_ content: PassataActivityAttributes.ContentState, staleDate: Date?) async {
-        lock.withLock {
+        let shouldSuspend = lock.withLock {
             updateAttemptCount += 1
+            guard active else { return false }
+            let shouldSuspend = shouldSuspendNextUpdate
+            shouldSuspendNextUpdate = false
+            return shouldSuspend
+        }
+        if shouldSuspend {
+            await withCheckedContinuation { continuation in
+                lock.withLock {
+                    updateSuspended = true
+                    suspendedUpdate = continuation
+                }
+            }
+        }
+        lock.withLock {
             guard active else { return }
             updateCount += 1
             actions.append("update")
@@ -690,6 +783,7 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
     struct Snapshot {
         let scheduleCount: Int
         let cancelCount: Int
+        let scheduleSuspended: Bool
         let scheduledPhases: [Phase]
         let scheduledDeadlines: [Date]
         let actions: [Action]
@@ -701,14 +795,52 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
     private var scheduledPhases: [Phase] = []
     private var scheduledDeadlines: [Date] = []
     private var actions: [Action] = []
+    private var shouldSuspendNextSchedule = false
+    private var scheduleSuspended = false
+    private var suspendedSchedule: CheckedContinuation<Void, Never>?
+
+    func suspendNextSchedule() {
+        lock.withLock { shouldSuspendNextSchedule = true }
+    }
+
+    func resumeSuspendedSchedule() {
+        let continuation = lock.withLock {
+            defer {
+                suspendedSchedule = nil
+                scheduleSuspended = false
+            }
+            return suspendedSchedule
+        }
+        continuation?.resume()
+    }
 
     func snapshot() -> Snapshot {
         lock.withLock {
-            Snapshot(scheduleCount: scheduleCount, cancelCount: cancelCount, scheduledPhases: scheduledPhases, scheduledDeadlines: scheduledDeadlines, actions: actions)
+            Snapshot(
+                scheduleCount: scheduleCount,
+                cancelCount: cancelCount,
+                scheduleSuspended: scheduleSuspended,
+                scheduledPhases: scheduledPhases,
+                scheduledDeadlines: scheduledDeadlines,
+                actions: actions
+            )
         }
     }
 
     func scheduleChain(_ boundaries: [PhaseBoundary]) async {
+        let shouldSuspend = lock.withLock {
+            let shouldSuspend = shouldSuspendNextSchedule
+            shouldSuspendNextSchedule = false
+            return shouldSuspend
+        }
+        if shouldSuspend {
+            await withCheckedContinuation { continuation in
+                lock.withLock {
+                    scheduleSuspended = true
+                    suspendedSchedule = continuation
+                }
+            }
+        }
         lock.withLock {
             for boundary in boundaries {
                 scheduleCount += 1

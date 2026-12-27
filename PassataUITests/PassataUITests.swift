@@ -91,4 +91,22 @@ final class PassataUITests: XCTestCase {
         durationValue.tap()
         XCTAssertTrue(app.alerts["Set Focus"].waitForExistence(timeout: 5))
     }
+
+    @MainActor
+    func testLookSettingsShowThemeAndMotionLabels() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Settings"].tap()
+
+        let lookLink = app.buttons.containing(.staticText, identifier: "Look").firstMatch
+        XCTAssertTrue(lookLink.waitForExistence(timeout: 5))
+        lookLink.tap()
+
+        XCTAssertTrue(app.staticTexts["Colour theme"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Background motion"].exists)
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Look settings labels"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
 }

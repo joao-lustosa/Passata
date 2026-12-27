@@ -419,23 +419,35 @@ private struct LookSettingsView: View {
     var body: some View {
         SettingsDetailPage(title: "Look", theme: store.settings.colourTheme, settings: store.settings) {
             SettingsCard {
-                Picker("Colour theme", selection: colourThemeBinding) {
-                    ForEach(ColourTheme.allCases, id: \.self) { theme in
-                        localizedThemeName(theme).tag(theme)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Colour theme")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Picker("Colour theme", selection: colourThemeBinding) {
+                        ForEach(ColourTheme.allCases, id: \.self) { theme in
+                            localizedThemeName(theme).tag(theme)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
                 }
                 .padding(.horizontal, 16)
-                .frame(minHeight: 60)
-                .pickerStyle(.segmented)
+                .padding(.vertical, 12)
                 SettingsRowDivider()
-                Picker("Background motion", selection: backgroundMotionBinding) {
-                    ForEach(BackgroundMotion.allCases, id: \.self) { motion in
-                        localizedMotionName(motion).tag(motion)
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Background motion")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Picker("Background motion", selection: backgroundMotionBinding) {
+                        ForEach(BackgroundMotion.allCases, id: \.self) { motion in
+                            localizedMotionName(motion).tag(motion)
+                        }
                     }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
                 }
                 .padding(.horizontal, 16)
-                .frame(minHeight: 60)
-                .pickerStyle(.segmented)
+                .padding(.vertical, 12)
             }
             Text("Reduce Motion and Reduce Transparency always take priority.")
                 .font(.footnote)

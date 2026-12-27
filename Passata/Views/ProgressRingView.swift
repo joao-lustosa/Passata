@@ -4,6 +4,7 @@ struct ProgressRingView: View {
     let engine: TimerEngine
     let theme: ColourTheme
     let showsHintInsideRing: Bool
+    var sessionCaption: String? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -59,6 +60,13 @@ struct ProgressRingView: View {
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
+                }
+                if let sessionCaption {
+                    Text(sessionCaption)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
             .padding(.horizontal, 24)

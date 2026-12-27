@@ -54,14 +54,16 @@ struct MenuBarExtraContentView: View {
                 HStack {
                     Text(engine.phase.displayName)
                         .font(.headline.weight(.semibold))
-                    Spacer()
-                    Text(sessionDescription)
-                        .font(.subheadline.weight(.medium))
                 }
                 .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
 
-                ProgressRingView(engine: engine, theme: .tomato, showsHintInsideRing: false)
+                ProgressRingView(
+                    engine: engine,
+                    theme: .tomato,
+                    showsHintInsideRing: false,
+                    sessionCaption: sessionDescription
+                )
                     .frame(maxWidth: 220, maxHeight: 220)
 
                 GlassEffectContainer(spacing: 12) {
@@ -112,8 +114,8 @@ struct MenuBarExtraContentView: View {
             .padding(18)
             .frame(width: 320, height: 440)
             .foregroundStyle(.white)
+            .environment(\.colorScheme, .dark)
         }
-        .environment(\.colorScheme, .dark)
         .background(PassataPalette.background)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .alert("Restart cycle?", isPresented: $isShowingRestartCycleConfirmation) {

@@ -17,7 +17,9 @@ import Observation
     var sessionsPerCycle: Int { durationProvider.sessionsPerCycle }
     // Stored so the macOS no-window timer loop triggers observation updates.
     private(set) var remainingSeconds: Int
+    private(set) var controlFeedbackToken = 0
     var autoStartNext = true
+    private(set) var isAutoAdvancePending = false
     var onPhaseCompleted: (() -> Void)?
     enum TransitionKind { case started, resumed, paused, completed, skipped, startedNext, reset, reconciled, reanchored }
     var onStateChange: ((_ phase: Phase, _ sessionIndex: Int, _ render: RenderState, _ kind: TransitionKind) -> Void)?
@@ -80,6 +82,7 @@ import Observation
 
     func start() {
         guard state == .idle else { return }
+        recordControlAction()
         advancePhaseOccurrence()
         let phaseDuration = durationProvider.duration(for: phase)
         state = .running(phaseDuration: phaseDuration,
@@ -90,6 +93,7 @@ import Observation
 
     func resume() {
         guard case .paused(let phaseDuration, let remaining) = state else { return }
+        recordControlAction()
         state = .running(phaseDuration: phaseDuration,
                          endDate: dateProvider.now.addingTimeInterval(remaining))
         recomputeRemaining()
@@ -99,6 +103,7 @@ import Observation
 
     func pause() {
         guard case .running(let phaseDuration, let endDate) = state else { return }
+        recordControlAction()
         state = .paused(phaseDuration: phaseDuration,
                         remaining: max(0, endDate.timeIntervalSince(dateProvider.now)))
         recomputeRemaining()
@@ -117,7 +122,8 @@ import Observation
 
     func onReset() {
         guard state != .idle else { return }
-        autoAdvanceTask?.cancel()
+        recordControlAction()
+        cancelPendingAutoAdvance()
         advancePhaseOccurrence()
         let fullDuration = durationProvider.duration(for: phase)
         state = .idle
@@ -127,7 +133,8 @@ import Observation
     }
 
     func restartCycle() {
-        autoAdvanceTask?.cancel()
+        recordControlAction()
+        cancelPendingAutoAdvance()
         advancePhaseOccurrence()
         phase = .focus
         sessionIndex = 1
@@ -138,15 +145,33 @@ import Observation
     }
 
     func onSkip() {
-        autoAdvanceTask?.cancel()
-        transitionToNextPhase(autoStart: false)
-        emitStateChange(.skipped)
+        recordControlAction()
+        let startsNextPhase = (status == .running || status == .paused)
+            && shouldAutomaticallyAdvance(after: phase)
+        cancelPendingAutoAdvance()
+        transitionToNextPhase(autoStart: startsNextPhase)
+        emitStateChange(startsNextPhase ? .startedNext : .skipped)
     }
 
     func onStartNext() {
-        autoAdvanceTask?.cancel()
+        recordControlAction()
+        cancelPendingAutoAdvance()
         transitionToNextPhase(autoStart: true)
         emitStateChange(.startedNext)
+    }
+
+    func skipUpcomingBreak() {
+        guard status == .complete, phase == .focus else { return }
+        recordControlAction()
+        cancelPendingAutoAdvance()
+
+        let breakPhase = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
+        let nextFocus = breakPhase.phase.next(
+            sessionIndex: breakPhase.sessionIndex,
+            sessionsPerCycle: sessionsPerCycle
+        )
+        transitionToNextPhase(autoStart: autoStartNext, destination: nextFocus)
+        emitStateChange(autoStartNext ? .startedNext : .skipped)
     }
 
     func recomputeRemaining() {
@@ -253,7 +278,7 @@ import Observation
 
     func restartCurrentPhase() {
         guard status == .running || status == .paused else { return }
-        autoAdvanceTask?.cancel()
+        cancelPendingAutoAdvance()
         let phaseDuration = durationProvider.duration(for: phase)
         remainingSeconds = phaseDuration
         switch state {
@@ -274,9 +299,12 @@ import Observation
         emitStateChange(.reanchored)
     }
 
-    private func transitionToNextPhase(autoStart: Bool) {
+    private func transitionToNextPhase(
+        autoStart: Bool,
+        destination: (phase: Phase, sessionIndex: Int)? = nil
+    ) {
         advancePhaseOccurrence()
-        let next = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
+        let next = destination ?? phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
         phase = next.phase
         sessionIndex = next.sessionIndex
         let fullDuration = durationProvider.duration(for: phase)
@@ -294,6 +322,10 @@ import Observation
 
     private func advancePhaseOccurrence() {
         phaseOccurrenceID &+= 1
+    }
+
+    private func recordControlAction() {
+        controlFeedbackToken &+= 1
     }
 
     var currentRenderState: RenderState {
@@ -314,14 +346,32 @@ import Observation
     }
 
     private func scheduleAutoAdvanceIfNeeded() {
-        guard shouldAutomaticallyAdvance(after: phase) else { return }
-        autoAdvanceTask?.cancel()
+        guard shouldAutomaticallyAdvance(after: phase) else {
+            isAutoAdvancePending = false
+            return
+        }
+        cancelPendingAutoAdvance()
+        isAutoAdvancePending = true
         let delay = autoAdvanceDelay
         autoAdvanceTask = Task { [weak self, delay] in
-            try? await delay.wait()
+            do {
+                try await delay.wait()
+            } catch {
+                return
+            }
             guard !Task.isCancelled, let self, self.status == .complete else { return }
-            self.onStartNext()
+            self.autoAdvanceTask = nil
+            self.isAutoAdvancePending = false
+            guard self.shouldAutomaticallyAdvance(after: self.phase) else { return }
+            self.transitionToNextPhase(autoStart: true)
+            self.emitStateChange(.startedNext)
         }
+    }
+
+    private func cancelPendingAutoAdvance() {
+        autoAdvanceTask?.cancel()
+        autoAdvanceTask = nil
+        isAutoAdvancePending = false
     }
 
     private func shouldAutomaticallyAdvance(after phase: Phase) -> Bool {

@@ -1,5 +1,11 @@
 import SwiftUI
 
+struct PhaseColours {
+    let background: Color
+    let glow: Color
+    let onBlack: Color
+}
+
 enum PassataPalette {
     static let background = Color("PassataBackground")
     static let surface = Color("PassataSurface")
@@ -23,6 +29,44 @@ enum PassataPalette {
         case .focus: Color("PassataFocusDeep")
         case .shortBreak: Color("PassataShortBreakDeep")
         case .longBreak: Color("PassataLongBreakDeep")
+        }
+    }
+
+    static func colours(for phase: Phase, theme: ColourTheme) -> PhaseColours {
+        let family = colourFamily(for: phase, theme: theme)
+        return PhaseColours(
+            background: Color("\(family.assetName)Base"),
+            glow: Color("\(family.assetName)Glow"),
+            onBlack: Color("\(family.assetName)OnBlack")
+        )
+    }
+
+    private static func colourFamily(for phase: Phase, theme: ColourTheme) -> ColourFamily {
+        switch (theme, phase) {
+        case (.tomato, .focus): .tomatoPuree
+        case (.tomato, .shortBreak): .lushMeadow
+        case (.dusk, .shortBreak), (.ocean, .shortBreak): .forest
+        case (.tomato, .longBreak), (.dusk, .longBreak), (.ocean, .focus): .classicBlue
+        case (.dusk, .focus): .violet
+        case (.ocean, .longBreak): .violet
+        }
+    }
+}
+
+private enum ColourFamily {
+    case tomatoPuree
+    case lushMeadow
+    case classicBlue
+    case violet
+    case forest
+
+    var assetName: String {
+        switch self {
+        case .tomatoPuree: "TomatoPuree"
+        case .lushMeadow: "LushMeadow"
+        case .classicBlue: "ClassicBlue"
+        case .violet: "Violet"
+        case .forest: "Forest"
         }
     }
 }

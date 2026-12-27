@@ -8,42 +8,66 @@ struct TimerScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var nextPhaseDurationSeconds: Int {
+        let nextPhase = engine.phase.next(
+            sessionIndex: engine.sessionIndex,
+            sessionsPerCycle: engine.sessionsPerCycle
+        ).phase
+        return store.duration(for: nextPhase)
+    }
+
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            ZStack {
-                PassataPalette.background
-                    .ignoresSafeArea()
-
-                GeometryReader { geometry in
-                    let landscape = geometry.size.height < 480 && geometry.size.width > geometry.size.height
-                    ViewThatFits(in: .vertical) {
-                        timerContent(landscape: landscape)
-                        ScrollView {
+        ZStack {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                ZStack {
+                    GeometryReader { geometry in
+                        let landscape = geometry.size.height < 480 && geometry.size.width > geometry.size.height
+                        ViewThatFits(in: .vertical) {
                             timerContent(landscape: landscape)
+                            ScrollView {
+                                timerContent(landscape: landscape)
+                            }
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .accessibilityHidden(engine.status == .complete)
+                    .accessibilityHidden(engine.status == .complete)
+                    .opacity(engine.status == .complete ? 0 : 1)
+                    .allowsHitTesting(engine.status != .complete)
 
-                if engine.status == .complete {
-                    CompletionOverlayView(
-                        phase: engine.phase,
-                        sessionIndex: engine.sessionIndex,
-                        sessionsPerCycle: engine.sessionsPerCycle,
-                        autoStartNext: engine.autoStartNext,
-                        onStartNext: engine.onStartNext
-                    )
+                    if engine.status == .complete {
+                        CompletionOverlayView(
+                            phase: engine.phase,
+                            sessionIndex: engine.sessionIndex,
+                            sessionsPerCycle: engine.sessionsPerCycle,
+                            nextPhaseDurationSeconds: nextPhaseDurationSeconds,
+                            isAutoAdvancePending: engine.isAutoAdvancePending,
+                            onStartNext: engine.onStartNext,
+                            onSkipBreak: engine.skipUpcomingBreak,
+                            onDoneForNow: engine.onSkip
+                        )
                         .transition(.opacity)
                         .zIndex(1)
+                    }
+                }
+                .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.status == .complete)
+                .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
+                .onChange(of: context.date) { _, _ in
+                    engine.recomputeRemaining()
+                    engine.checkForCompletion()
                 }
             }
-            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.status == .complete)
-            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
-            .onChange(of: context.date) { _, _ in
-                engine.recomputeRemaining()
-                engine.checkForCompletion()
+        }
+        .backgroundPreferenceValue(PrimaryControlCenterPreferenceKey.self) { anchor in
+            GeometryReader { geometry in
+                LivingBackgroundView(
+                    phase: engine.phase,
+                    theme: .tomato,
+                    motion: .full,
+                    timerIsRunning: engine.status == .running,
+                    transitionOrigin: anchor.map { geometry[$0] }
+                )
             }
+            .ignoresSafeArea()
         }
         .onAppear {
             if scenePhase == .active {
@@ -55,6 +79,11 @@ struct TimerScreen: View {
                 engine.checkForCompletion()
             }
         }
+        #if os(iOS)
+        .sensoryFeedback(.impact(weight: .light), trigger: engine.controlFeedbackToken) { _, _ in
+            store.settings.hapticsOn
+        }
+        #endif
         .sheet(isPresented: $settingsOpen) {
             SettingsSheetView(store: store) {
                 settingsOpen = false
@@ -85,26 +114,48 @@ struct TimerScreen: View {
 
     private func timerLayout(landscape: Bool) -> some View {
         let layout = landscape ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: 20))
+        let maximumRingDiameter: CGFloat = {
+            #if os(macOS)
+            352
+            #else
+            332
+            #endif
+        }()
+
         return layout {
             if !landscape {
                 Spacer(minLength: 0)
             }
-            ProgressRingView(engine: engine, showsCaption: !dynamicTypeSize.isAccessibilitySize)
-                .frame(minWidth: 160, maxWidth: 312, minHeight: 160, idealHeight: 160, maxHeight: 312)
+            VStack(spacing: 12) {
+                TimerPhaseHeaderView(
+                    phase: engine.phase,
+                    sessionIndex: engine.sessionIndex,
+                    sessionsPerCycle: engine.sessionsPerCycle
+                )
+                ProgressRingView(
+                    engine: engine,
+                    theme: .tomato,
+                    showsHintInsideRing: !dynamicTypeSize.isAccessibilitySize
+                )
+                .frame(minWidth: 160, maxWidth: maximumRingDiameter, minHeight: 160, idealHeight: 160, maxHeight: maximumRingDiameter)
+                if dynamicTypeSize.isAccessibilitySize {
+                    TimerHintView(phase: engine.phase, status: engine.status)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.center)
+                }
+            }
             if !landscape {
                 Spacer(minLength: 0)
             }
             VStack(spacing: landscape ? 16 : 32) {
-                if dynamicTypeSize.isAccessibilitySize {
-                    PhaseCaptionView(engine: engine)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 SessionDotsView(
                     phase: engine.phase,
                     sessionIndex: engine.sessionIndex,
                     sessionsPerCycle: engine.sessionsPerCycle
                 )
-                ControlsBarView(engine: engine)
+                ControlsBarView(engine: engine, theme: .tomato)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: 328)

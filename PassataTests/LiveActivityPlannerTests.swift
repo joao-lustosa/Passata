@@ -43,9 +43,13 @@ final class LiveActivityPlannerTests: XCTestCase {
 
                             XCTAssertEqual(plan.currentCard?.phase, phase)
                             XCTAssertEqual(plan.currentCard?.sessionIndex, session)
+                            let firstFutureBoundaryIndex = phase == .shortBreak ? 1 : 2
                             XCTAssertEqual(
                                 plan.futureCardsToBook.count,
-                                min(LiveActivityPlanner.maximumBookedCards, max(0, (schedule.boundaries.count - 1) / 2))
+                                min(
+                                    LiveActivityPlanner.maximumBookedCards,
+                                    max(0, (schedule.boundaries.count - firstFutureBoundaryIndex + 1) / 2)
+                                )
                             )
                             XCTAssertEqual(plan.currentCard?.followUp, expectedFollowUp(
                                 phase: phase,
@@ -173,6 +177,68 @@ final class LiveActivityPlannerTests: XCTestCase {
             plan.futureCardsToBook.map(\.sessionIndex),
             bookedBoundaries.map(\.sessionIndex)
         )
+    }
+
+    func testPlannerKeepsTheExistingPairingWhenTheCurrentPhaseIsAShortBreak() throws {
+        let focusStart = Date(timeIntervalSinceReferenceDate: 1_000)
+        let breakStart = focusStart.addingTimeInterval(120)
+        let now = breakStart.addingTimeInterval(10)
+        let rules = CycleRules(sessionsPerCycle: 4)
+        let durations = PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
+        let originalSchedule = PhaseSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: breakStart,
+            rules: rules,
+            durations: durations
+        )
+        let originalPlan = LiveActivityPlanner.plan(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(phaseStart: focusStart, phaseEnd: breakStart),
+            cycleRules: rules,
+            upcomingBoundaries: originalSchedule.boundaries,
+            activities: [],
+            now: focusStart
+        )
+        let visibleFocusCard = try XCTUnwrap(originalPlan.currentCard)
+        let previouslyBookedCards = originalPlan.futureCardsToBook.enumerated().map { index, card in
+            LiveActivityActivitySnapshot(id: "booked-\(index)", lifecycle: .pending, card: card)
+        }
+        let activities = [
+            LiveActivityActivitySnapshot(id: "visible-focus", lifecycle: .stale, card: visibleFocusCard)
+        ] + previouslyBookedCards
+        let breakSchedule = PhaseSchedule(
+            startingPhase: .shortBreak,
+            sessionIndex: 1,
+            firstPhaseEnd: breakStart.addingTimeInterval(60),
+            rules: rules,
+            durations: durations
+        )
+
+        let plan = LiveActivityPlanner.plan(
+            phase: .shortBreak,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(phaseStart: breakStart, phaseEnd: breakStart.addingTimeInterval(60)),
+            cycleRules: rules,
+            upcomingBoundaries: breakSchedule.boundaries,
+            activities: activities,
+            now: now
+        )
+
+        XCTAssertEqual(plan.visibleActivityID, "visible-focus")
+        XCTAssertEqual(plan.bookedCardsToCancel, [])
+        XCTAssertEqual(plan.activeCardsToEnd, [])
+        XCTAssertEqual(plan.futureCardsToBook, [])
+        XCTAssertEqual(plan.currentCard?.phase, .shortBreak)
+        XCTAssertEqual(plan.currentCard?.followUp, .phase(
+            phase: .focus,
+            sessionIndex: 2,
+            phaseStart: breakStart.addingTimeInterval(60),
+            phaseEnd: breakStart.addingTimeInterval(180)
+        ))
     }
 
     private func runningCard(

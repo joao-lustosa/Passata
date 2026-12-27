@@ -69,6 +69,7 @@ nonisolated enum LiveActivityPlanner {
             now: now
         )
         let futureCards = futureCards(
+            currentPhase: phase,
             sessionsPerCycle: sessionsPerCycle,
             cycleRules: cycleRules,
             upcomingBoundaries: upcomingBoundaries
@@ -161,12 +162,14 @@ nonisolated enum LiveActivityPlanner {
     }
 
     private static func futureCards(
+        currentPhase: Phase,
         sessionsPerCycle: Int,
         cycleRules: CycleRules,
         upcomingBoundaries: [PhaseBoundary]
     ) -> [LiveActivityCardPlan] {
-        guard upcomingBoundaries.count > 1 else { return [] }
-        return stride(from: 2, to: upcomingBoundaries.count, by: 2).map { index in
+        let firstCardBoundaryIndex = currentPhase == .shortBreak ? 1 : 2
+        guard upcomingBoundaries.count > firstCardBoundaryIndex else { return [] }
+        return stride(from: firstCardBoundaryIndex, to: upcomingBoundaries.count, by: 2).map { index in
             let boundary = upcomingBoundaries[index]
             let phaseStart = upcomingBoundaries[index - 1].phaseEnd
             let render = RenderState.running(phaseStart: phaseStart, phaseEnd: boundary.phaseEnd)

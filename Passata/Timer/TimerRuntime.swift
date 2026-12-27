@@ -31,11 +31,10 @@ final class TimerRuntime {
             sessionIndex: engine.sessionIndex
         )
         if engine.status != .complete || !continuesAutomatically {
-            await liveActivityController.reconcileOnLaunch(
+            await liveActivityController.reconcileForBackgroundRefresh(
                 phase: engine.phase,
                 sessionIndex: engine.sessionIndex,
                 sessionsPerCycle: engine.sessionsPerCycle,
-                status: engine.status,
                 render: engine.currentRenderState,
                 cycleRules: engine.cycleRules,
                 upcomingBoundaries: engine.upcomingBoundaries

@@ -27,6 +27,7 @@ actor LiveActivityController {
     private let bookingRetryWaiter: any LiveActivityBookingRetryWaiting
     private let logger = Logger(subsystem: "app.passata.Passata", category: "live-activity")
     private let relay = StateChangeRelay<LiveActivityControllerEvent>()
+    private var launchVisibleCardRequestWasRefused = false
 
     init(
         publisher: any LiveActivityPublishing = SystemLiveActivityPublisher(),
@@ -98,8 +99,9 @@ actor LiveActivityController {
                 render: render,
                 cycleRules: rules,
                 upcomingBoundaries: upcomingBoundaries,
-                mayCreateVisibleCard: false,
-                mayBookMissingCards: false
+                mayCreateVisibleCard: true,
+                mayBookMissingCards: false,
+                isInitialLaunch: true
             ),
             nil
         ))
@@ -127,11 +129,36 @@ actor LiveActivityController {
             render: render,
             cycleRules: cycleRules ?? CycleRules(sessionsPerCycle: sessionsPerCycle),
             upcomingBoundaries: upcomingBoundaries,
-            mayCreateVisibleCard: false,
-            mayBookMissingCards: false
+            mayCreateVisibleCard: true,
+            mayBookMissingCards: false,
+            isInitialLaunch: true
         )
         await withCheckedContinuation { continuation in
             relay.submit(.launchReconciliation(launch, continuation))
+        }
+    }
+
+    func reconcileForBackgroundRefresh(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        cycleRules: CycleRules,
+        upcomingBoundaries: [PhaseBoundary]
+    ) async {
+        let refresh = LiveActivityLaunchState(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            sessionsPerCycle: sessionsPerCycle,
+            render: render,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries,
+            mayCreateVisibleCard: false,
+            mayBookMissingCards: false,
+            isInitialLaunch: false
+        )
+        await withCheckedContinuation { continuation in
+            relay.submit(.launchReconciliation(refresh, continuation))
         }
     }
 
@@ -145,7 +172,8 @@ actor LiveActivityController {
             cycleRules: event.cycleRules,
             upcomingBoundaries: event.upcomingBoundaries,
             mayCreateVisibleCard: event.mayCreateVisibleCard,
-            mayBookMissingCards: event.mayBookMissingCards
+            mayBookMissingCards: event.mayBookMissingCards,
+            isInitialLaunch: false
         )
     }
 
@@ -158,7 +186,8 @@ actor LiveActivityController {
             cycleRules: launch.cycleRules,
             upcomingBoundaries: launch.upcomingBoundaries,
             mayCreateVisibleCard: launch.mayCreateVisibleCard,
-            mayBookMissingCards: launch.mayBookMissingCards
+            mayBookMissingCards: launch.mayBookMissingCards,
+            isInitialLaunch: launch.isInitialLaunch
         )
     }
 
@@ -178,8 +207,9 @@ actor LiveActivityController {
             render: render,
             cycleRules: cycleRules,
             upcomingBoundaries: upcomingBoundaries,
-            mayCreateVisibleCard: true,
-            mayBookMissingCards: true
+            mayCreateVisibleCard: launchVisibleCardRequestWasRefused,
+            mayBookMissingCards: true,
+            isInitialLaunch: false
         )
         await withCheckedContinuation { continuation in
             relay.submit(.launchReconciliation(activeState, continuation))
@@ -194,7 +224,8 @@ actor LiveActivityController {
         cycleRules: CycleRules,
         upcomingBoundaries: [PhaseBoundary],
         mayCreateVisibleCard: Bool,
-        mayBookMissingCards: Bool
+        mayBookMissingCards: Bool,
+        isInitialLaunch: Bool
     ) async {
         let activities = await publisher.activities()
         var currentActivities = activities
@@ -209,6 +240,19 @@ actor LiveActivityController {
             activities: activities
         )
         log(plan: plan, phase: phase, sessionIndex: sessionIndex)
+
+        var updatedVisibleActivityID: String?
+        if plan.pendingCurrentActivityID == nil,
+           let currentCard = plan.currentCard,
+           let visibleActivityID = plan.visibleActivityID {
+            if await publisher.update(activityID: visibleActivityID, card: currentCard) {
+                updatedVisibleActivityID = visibleActivityID
+                launchVisibleCardRequestWasRefused = false
+                log(action: "updated visible", card: currentCard)
+            } else if isInitialLaunch {
+                launchVisibleCardRequestWasRefused = true
+            }
+        }
 
         if !plan.bookedCardsToCancel.isEmpty {
             await cancelBookedCards(plan.bookedCardsToCancel, from: activities)
@@ -238,21 +282,33 @@ actor LiveActivityController {
         }
 
         guard let currentCard = plan.currentCard else {
+            if isInitialLaunch { launchVisibleCardRequestWasRefused = false }
             await endActivities(plan.activeCardsToEnd, from: currentActivities)
             return
         }
 
         let visibleCardIsReady: Bool
-        if let visibleActivityID = plan.visibleActivityID {
+        if updatedVisibleActivityID == plan.visibleActivityID, updatedVisibleActivityID != nil {
+            visibleCardIsReady = true
+        } else if let visibleActivityID = plan.visibleActivityID {
             visibleCardIsReady = await publisher.update(activityID: visibleActivityID, card: currentCard)
             if visibleCardIsReady {
+                launchVisibleCardRequestWasRefused = false
                 log(action: "updated visible", card: currentCard)
+            } else if isInitialLaunch {
+                launchVisibleCardRequestWasRefused = true
             }
         } else {
             if mayCreateVisibleCard {
                 visibleCardIsReady = await request(currentCard, retryAfterRefusal: false)
+                if visibleCardIsReady {
+                    launchVisibleCardRequestWasRefused = false
+                } else if isInitialLaunch {
+                    launchVisibleCardRequestWasRefused = true
+                }
             } else {
                 visibleCardIsReady = false
+                if isInitialLaunch { launchVisibleCardRequestWasRefused = false }
             }
         }
 
@@ -414,6 +470,7 @@ nonisolated private struct LiveActivityLaunchState: Sendable {
     let upcomingBoundaries: [PhaseBoundary]
     let mayCreateVisibleCard: Bool
     let mayBookMissingCards: Bool
+    let isInitialLaunch: Bool
 }
 
 nonisolated private enum LiveActivityControllerEvent: Sendable {

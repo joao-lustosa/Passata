@@ -195,15 +195,46 @@ final class LiveActivityControllerTests: XCTestCase {
 
         controller.submit(phase: .focus, sessionIndex: 2, render: running, kind: .started)
         controller.submit(phase: .focus, sessionIndex: 2, render: paused, kind: .paused)
-        await waitUntil { publisher.snapshot().updateCount == 1 }
+        await waitUntil { publisher.snapshot().updateAttemptCount == 1 }
 
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
+        XCTAssertEqual(publisher.snapshot().updateCount, 0)
         let active = await publisher.hasActiveActivity()
         XCTAssertFalse(active)
         XCTAssertEqual(publisher.snapshot().publications, [
-            .init(action: "request", content: .init(phase: .focus, sessionIndex: 2, sessionsPerCycle: 4, render: running), staleDate: deadline),
-            .init(action: "update", content: .init(phase: .focus, sessionIndex: 2, sessionsPerCycle: 4, render: paused), staleDate: nil)
+            .init(action: "request", content: .init(phase: .focus, sessionIndex: 2, sessionsPerCycle: 4, render: running), staleDate: deadline)
         ])
+    }
+
+    func testQueuedLaunchReconciliationCannotOverwriteLaterPause() async throws {
+        let publisher = RecordingLiveActivityPublisher()
+        publisher.suspendNextHasActiveLookup()
+        let controller = LiveActivityController(publisher: publisher)
+        let deadline = Date(timeIntervalSinceReferenceDate: 220)
+        let running = RenderState.running(
+            phaseStart: Date(timeIntervalSinceReferenceDate: 100),
+            phaseEnd: deadline
+        )
+        let paused = RenderState.paused(remainingSeconds: 75, phaseDurationSeconds: 120)
+
+        controller.submitLaunchReconciliation(
+            phase: .focus,
+            sessionIndex: 2,
+            sessionsPerCycle: 4,
+            status: .running,
+            render: running
+        )
+        await waitUntil { publisher.snapshot().activeLookupCount == 1 }
+        controller.submit(phase: .focus, sessionIndex: 2, render: paused, kind: .paused)
+        publisher.resumeSuspendedHasActiveLookup()
+        await waitUntil { publisher.snapshot().updateCount == 1 }
+
+        let publications = publisher.snapshot().publications
+        XCTAssertEqual(publications.count, 2)
+        XCTAssertEqual(publications[0].action, "request")
+        XCTAssertEqual(publications[0].content?.render, running)
+        XCTAssertEqual(publications[1].action, "update")
+        XCTAssertEqual(publications[1].content?.render, paused)
     }
 
     func testReconcileRequestFailureAllowsLaterSubmittedRequest() async {
@@ -535,14 +566,17 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     struct Snapshot {
         let requestCount: Int
         let requestFailureCount: Int
+        let updateAttemptCount: Int
         let updateCount: Int
         let endCount: Int
+        let activeLookupCount: Int
         let actions: [String]
         let publications: [Publication]
     }
 
     private let lock = NSLock()
     private var requestCount = 0
+    private var updateAttemptCount = 0
     private var updateCount = 0
     private var endCount = 0
     private var active: Bool
@@ -550,6 +584,9 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     private var publications: [Publication] = []
     private var failNextRequest: Bool
     private var requestFailureCount = 0
+    private var activeLookupCount = 0
+    private var shouldSuspendNextActiveLookup = false
+    private var suspendedActiveLookup: CheckedContinuation<Void, Never>?
     private enum RequestError: Error { case unavailable }
 
     init(active: Bool = false, failNextRequest: Bool = false) {
@@ -561,14 +598,50 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
         lock.withLock { active = value }
     }
 
+    func suspendNextHasActiveLookup() {
+        lock.withLock { shouldSuspendNextActiveLookup = true }
+    }
+
+    func resumeSuspendedHasActiveLookup() {
+        let continuation = lock.withLock {
+            defer { suspendedActiveLookup = nil }
+            return suspendedActiveLookup
+        }
+        continuation?.resume()
+    }
+
     func snapshot() -> Snapshot {
         lock.withLock {
-            Snapshot(requestCount: requestCount, requestFailureCount: requestFailureCount, updateCount: updateCount, endCount: endCount, actions: actions, publications: publications)
+            Snapshot(
+                requestCount: requestCount,
+                requestFailureCount: requestFailureCount,
+                updateAttemptCount: updateAttemptCount,
+                updateCount: updateCount,
+                endCount: endCount,
+                activeLookupCount: activeLookupCount,
+                actions: actions,
+                publications: publications
+            )
         }
     }
 
     func hasActiveActivity() async -> Bool {
-        lock.withLock { active }
+        let shouldSuspend = lock.withLock {
+            let shouldSuspend = shouldSuspendNextActiveLookup
+            shouldSuspendNextActiveLookup = false
+            return shouldSuspend
+        }
+        if shouldSuspend {
+            await withCheckedContinuation { continuation in
+                lock.withLock {
+                    activeLookupCount += 1
+                    suspendedActiveLookup = continuation
+                }
+            }
+        } else {
+            lock.withLock { activeLookupCount += 1 }
+        }
+        return lock.withLock { active }
     }
 
     func request(_ content: PassataActivityAttributes.ContentState, staleDate: Date?) throws {
@@ -587,6 +660,8 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
 
     func update(_ content: PassataActivityAttributes.ContentState, staleDate: Date?) async {
         lock.withLock {
+            updateAttemptCount += 1
+            guard active else { return }
             updateCount += 1
             actions.append("update")
             publications.append(.init(action: "update", content: content, staleDate: staleDate))

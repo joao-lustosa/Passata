@@ -2,7 +2,7 @@ import Foundation
 
 actor LiveActivityController {
     private let publisher: any LiveActivityPublishing
-    private let relay = StateChangeRelay<StateChangeEvent>()
+    private let relay = StateChangeRelay<LiveActivityControllerEvent>()
 
     init(publisher: any LiveActivityPublishing = SystemLiveActivityPublisher()) {
         self.publisher = publisher
@@ -10,7 +10,13 @@ actor LiveActivityController {
         Task { [weak self] in
             for await event in relay.events {
                 guard let self else { return }
-                await self.handle(event)
+                switch event {
+                case .stateChange(let stateChange):
+                    await self.handle(stateChange)
+                case .launchReconciliation(let launch, let completion):
+                    await self.reconcileOnLaunch(launch)
+                    completion?.resume()
+                }
             }
         }
     }
@@ -24,7 +30,7 @@ actor LiveActivityController {
         continuesAutomatically: Bool,
         theme: ColourTheme? = nil
     ) {
-        relay.submit(StateChangeEvent(
+        relay.submit(.stateChange(StateChangeEvent(
             phase: phase,
             sessionIndex: sessionIndex,
             sessionsPerCycle: sessionsPerCycle,
@@ -32,6 +38,27 @@ actor LiveActivityController {
             kind: kind,
             continuesAutomatically: continuesAutomatically,
             theme: theme
+        )))
+    }
+
+    nonisolated func submitLaunchReconciliation(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        status: RunStatus,
+        render: RenderState,
+        theme: ColourTheme? = nil
+    ) {
+        relay.submit(.launchReconciliation(
+            LiveActivityLaunchState(
+                phase: phase,
+                sessionIndex: sessionIndex,
+                sessionsPerCycle: sessionsPerCycle,
+                status: status,
+                render: render,
+                theme: theme
+            ),
+            nil
         ))
     }
 
@@ -71,20 +98,34 @@ actor LiveActivityController {
         render: RenderState,
         theme: ColourTheme? = nil
     ) async {
-        let exists = await publisher.hasActiveActivity()
-        let content = PassataActivityAttributes.ContentState(
+        let launch = LiveActivityLaunchState(
             phase: phase,
             sessionIndex: sessionIndex,
             sessionsPerCycle: sessionsPerCycle,
+            status: status,
             render: render,
             theme: theme
         )
+        await withCheckedContinuation { continuation in
+            relay.submit(.launchReconciliation(launch, continuation))
+        }
+    }
+
+    private func reconcileOnLaunch(_ launch: LiveActivityLaunchState) async {
+        let exists = await publisher.hasActiveActivity()
+        let content = PassataActivityAttributes.ContentState(
+            phase: launch.phase,
+            sessionIndex: launch.sessionIndex,
+            sessionsPerCycle: launch.sessionsPerCycle,
+            render: launch.render,
+            theme: launch.theme
+        )
         let staleDate: Date? = {
-            if case .running(_, let phaseEnd) = render { return phaseEnd }
+            if case .running(_, let phaseEnd) = launch.render { return phaseEnd }
             return nil
         }()
 
-        await reconcileActiveActivity(content, staleDate: staleDate, status: status, exists: exists)
+        await reconcileActiveActivity(content, staleDate: staleDate, status: launch.status, exists: exists)
     }
 
     private func reconcileActiveActivity(
@@ -115,4 +156,18 @@ actor LiveActivityController {
             }
         }
     }
+}
+
+nonisolated private struct LiveActivityLaunchState: Sendable {
+    let phase: Phase
+    let sessionIndex: Int
+    let sessionsPerCycle: Int
+    let status: RunStatus
+    let render: RenderState
+    let theme: ColourTheme?
+}
+
+nonisolated private enum LiveActivityControllerEvent: Sendable {
+    case stateChange(StateChangeEvent)
+    case launchReconciliation(LiveActivityLaunchState, CheckedContinuation<Void, Never>?)
 }

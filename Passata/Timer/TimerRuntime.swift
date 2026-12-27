@@ -124,16 +124,14 @@ final class TimerRuntime {
             break
         }
 
-        Task {
-            await liveActivityController.reconcileOnLaunch(
-                phase: engine.phase,
-                sessionIndex: engine.sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                status: engine.status,
-                render: engine.currentRenderState,
-                theme: store.settings.colourTheme
-            )
-        }
+        liveActivityController.submitLaunchReconciliation(
+            phase: engine.phase,
+            sessionIndex: engine.sessionIndex,
+            sessionsPerCycle: engine.sessionsPerCycle,
+            status: engine.status,
+            render: engine.currentRenderState,
+            theme: store.settings.colourTheme
+        )
         #endif
     }
 }

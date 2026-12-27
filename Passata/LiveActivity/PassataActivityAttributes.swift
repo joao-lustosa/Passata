@@ -6,5 +6,6 @@ nonisolated struct PassataActivityAttributes: ActivityAttributes {
         var sessionIndex: Int
         var sessionsPerCycle: Int
         var render: RenderState
+        var theme: ColourTheme? = nil
     }
 }

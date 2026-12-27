@@ -99,6 +99,7 @@ func timerSettingsEncodingRoundTrips() throws {
     expected.autoStartBreaks = false
     expected.autoStartFocus = true
     expected.longBreakEnabled = false
+    expected.colourTheme = .ocean
     expected.soundOn = false
     expected.hapticsOn = false
 
@@ -123,6 +124,7 @@ func everyMissingTimerSettingsFieldDefaultsIndependently() throws {
         ("autoStartBreaks", { $0.autoStartBreaks = defaults.autoStartBreaks }),
         ("autoStartFocus", { $0.autoStartFocus = defaults.autoStartFocus }),
         ("longBreakEnabled", { $0.longBreakEnabled = defaults.longBreakEnabled }),
+        ("colourTheme", { $0.colourTheme = defaults.colourTheme }),
         ("soundOn", { $0.soundOn = defaults.soundOn }),
         ("hapticsOn", { $0.hapticsOn = defaults.hapticsOn }),
         ("respectSilentMode", { $0.respectSilentMode = defaults.respectSilentMode }),
@@ -153,6 +155,17 @@ func everyMissingTimerSettingsFieldDefaultsIndependently() throws {
         }
         #expect(actual == expected)
     }
+}
+
+@Test
+@MainActor
+func unknownColourThemeUsesTheDefault() throws {
+    let settings = try JSONDecoder().decode(
+        TimerSettings.self,
+        from: Data(#"{"colourTheme":"unknown-theme"}"#.utf8)
+    )
+
+    #expect(settings.colourTheme == TimerSettings().colourTheme)
 }
 
 @Test(arguments: [

@@ -102,6 +102,17 @@ struct SettingsSheetView: View {
                     ToggleRowView(label: "Auto-Start Focus", isOn: autoStartFocusBinding)
                 }
 
+                sectionHeader("Look")
+                groupContainer {
+                    Picker("Colour theme", selection: colourThemeBinding) {
+                        ForEach(ColourTheme.allCases, id: \.self) { theme in
+                            Text(theme.displayName).tag(theme)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 52)
+                }
+
                 sectionHeader("Notifications")
                 groupContainer {
                     ToggleRowView(label: "Sound", isOn: soundBinding)
@@ -194,6 +205,10 @@ struct SettingsSheetView: View {
 
     private var longBreakEnabledBinding: Binding<Bool> {
         Binding(get: { store.settings.longBreakEnabled }, set: { _ in store.toggleLongBreakEnabled() })
+    }
+
+    private var colourThemeBinding: Binding<ColourTheme> {
+        Binding(get: { store.settings.colourTheme }, set: store.setColourTheme)
     }
 
     #if os(iOS)

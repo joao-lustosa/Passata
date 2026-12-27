@@ -4,6 +4,7 @@ struct TimerSettings: Codable, Equatable {
     var autoStartBreaks = true
     var autoStartFocus = true
     var longBreakEnabled = true
+    var colourTheme = ColourTheme.tomato
     var soundOn = true
     var hapticsOn = true
     var respectSilentMode = true
@@ -13,7 +14,8 @@ extension TimerSettings {
     nonisolated static let classicSessionsPerCycle = 4
 
     private enum CodingKeys: String, CodingKey {
-        case durations, sessionsPerCycle, autoStartBreaks, autoStartFocus, longBreakEnabled, soundOn, hapticsOn, respectSilentMode
+        case durations, sessionsPerCycle, autoStartBreaks, autoStartFocus, longBreakEnabled, colourTheme
+        case soundOn, hapticsOn, respectSilentMode
     }
 
     private enum LegacyKeys: String, CodingKey {
@@ -36,6 +38,8 @@ extension TimerSettings {
         autoStartFocus = try container.decodeIfPresent(Bool.self, forKey: .autoStartFocus) ?? legacyAutoStart
         longBreakEnabled = try container.decodeIfPresent(Bool.self, forKey: .longBreakEnabled)
             ?? defaults.longBreakEnabled
+        let storedTheme = try container.decodeIfPresent(String.self, forKey: .colourTheme)
+        colourTheme = storedTheme.flatMap(ColourTheme.init(rawValue:)) ?? defaults.colourTheme
         soundOn = try container.decodeIfPresent(Bool.self, forKey: .soundOn) ?? defaults.soundOn
         hapticsOn = try container.decodeIfPresent(Bool.self, forKey: .hapticsOn) ?? defaults.hapticsOn
         respectSilentMode = try container.decodeIfPresent(Bool.self, forKey: .respectSilentMode)

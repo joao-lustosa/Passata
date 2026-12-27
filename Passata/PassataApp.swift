@@ -50,7 +50,8 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                continuesAutomatically: continuesAutomatically
+                continuesAutomatically: continuesAutomatically,
+                theme: store.settings.colourTheme
             )
             let upcomingBoundaries = engine.status == .running ? engine.upcomingBoundaries : []
             phaseCompletionController.submit(
@@ -135,7 +136,8 @@ struct PassataApp: App {
                 sessionIndex: engine.sessionIndex,
                 sessionsPerCycle: engine.sessionsPerCycle,
                 status: engine.status,
-                render: engine.currentRenderState
+                render: engine.currentRenderState,
+                theme: store.settings.colourTheme
             )
         }
         #endif
@@ -162,9 +164,9 @@ struct PassataApp: App {
         .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra {
-            MenuBarExtraContentView(engine: engine)
+            MenuBarExtraContentView(engine: engine, theme: store.settings.colourTheme)
         } label: {
-            MenuBarExtraContentView(engine: engine).label
+            MenuBarExtraContentView(engine: engine, theme: store.settings.colourTheme).label
         }
         .menuBarExtraStyle(.window)
         #else

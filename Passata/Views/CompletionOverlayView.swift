@@ -5,6 +5,7 @@ struct CompletionOverlayView: View {
     let phase: Phase
     let sessionIndex: Int
     let cycleRules: CycleRules
+    var theme: ColourTheme = .tomato
     let nextPhaseDurationSeconds: Int
     let isAutoAdvancePending: Bool
     let onStartNext: () -> Void
@@ -75,7 +76,7 @@ struct CompletionOverlayView: View {
                                 Text(ctaLabel)
                                     .font(.title3.bold())
                                     .fixedSize(horizontal: false, vertical: true)
-                                    .foregroundStyle(PassataPalette.colours(for: phase, theme: .tomato).background)
+                                    .foregroundStyle(PassataPalette.colours(for: phase, theme: theme).background)
                                     .padding(12)
                                     .frame(maxWidth: .infinity, minHeight: 64)
                                     .background(.white, in: Capsule())

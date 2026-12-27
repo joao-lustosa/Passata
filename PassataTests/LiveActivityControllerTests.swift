@@ -8,6 +8,24 @@ import XCTest
 #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
 @MainActor
 final class LiveActivityControllerTests: XCTestCase {
+    func testActivityContentStateStoresThemeAndDecodesStatesWithoutIt() throws {
+        let state = PassataActivityAttributes.ContentState(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .idle(phaseDurationSeconds: 1_500),
+            theme: .ocean
+        )
+        let encoded = try JSONEncoder().encode(state)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertEqual(try JSONDecoder().decode(type(of: state), from: encoded).theme, .ocean)
+
+        var legacyObject = object
+        legacyObject.removeValue(forKey: "theme")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyObject)
+        XCTAssertNil(try JSONDecoder().decode(type(of: state), from: legacyData).theme)
+    }
+
     func testSkipEndsActivityAndStartRequestsANewOne() async {
         let publisher = RecordingLiveActivityPublisher()
         let controller = LiveActivityController(publisher: publisher)

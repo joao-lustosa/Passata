@@ -61,7 +61,7 @@ struct PassataWidgetExtension: Widget {
         ForEach(Array(states.enumerated()), id: \.offset) { _, state in
             ActivityProgressView(
                 render: state.render,
-                accent: PassataPalette.accent(for: state.phase)
+                accent: PassataPalette.accent(for: state.phase, theme: state.theme ?? .tomato)
             )
             .frame(width: 19, height: 19)
             .padding(8)

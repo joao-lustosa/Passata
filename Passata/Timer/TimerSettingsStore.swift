@@ -183,6 +183,12 @@ enum DurationChangeRule {
         persistCycleRuleChange()
     }
 
+    func setColourTheme(_ theme: ColourTheme) {
+        guard settings.colourTheme != theme else { return }
+        settings.colourTheme = theme
+        persister.save(settings)
+    }
+
     private func persistCycleRuleChange() {
         persister.save(settings)
         if engine?.status == .running { engine?.reanchorSchedule() }

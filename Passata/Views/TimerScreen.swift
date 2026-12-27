@@ -39,6 +39,7 @@ struct TimerScreen: View {
                             phase: engine.phase,
                             sessionIndex: engine.sessionIndex,
                             cycleRules: engine.cycleRules,
+                            theme: store.settings.colourTheme,
                             nextPhaseDurationSeconds: nextPhaseDurationSeconds,
                             isAutoAdvancePending: engine.isAutoAdvancePending,
                             onStartNext: engine.onStartNext,
@@ -61,7 +62,7 @@ struct TimerScreen: View {
             GeometryReader { geometry in
                 LivingBackgroundView(
                     phase: engine.phase,
-                    theme: .tomato,
+                    theme: store.settings.colourTheme,
                     motion: .full,
                     timerIsRunning: engine.status == .running,
                     transitionOrigin: anchor.map { geometry[$0] }
@@ -130,11 +131,12 @@ struct TimerScreen: View {
                 TimerPhaseHeaderView(
                     phase: engine.phase,
                     sessionIndex: engine.sessionIndex,
-                    sessionsPerCycle: engine.sessionsPerCycle
+                    sessionsPerCycle: engine.sessionsPerCycle,
+                    theme: store.settings.colourTheme
                 )
                 ProgressRingView(
                     engine: engine,
-                    theme: .tomato,
+                    theme: store.settings.colourTheme,
                     showsHintInsideRing: !dynamicTypeSize.isAccessibilitySize
                 )
                 .frame(minWidth: 160, maxWidth: maximumRingDiameter, minHeight: 160, idealHeight: 160, maxHeight: maximumRingDiameter)
@@ -155,7 +157,7 @@ struct TimerScreen: View {
                     sessionIndex: engine.sessionIndex,
                     sessionsPerCycle: engine.sessionsPerCycle
                 )
-                ControlsBarView(engine: engine, theme: .tomato)
+                ControlsBarView(engine: engine, theme: store.settings.colourTheme)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: 328)

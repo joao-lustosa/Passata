@@ -98,7 +98,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Movimento do fundo"
+            "value": "Animação do fundo"
           }
         },
         "es": {
@@ -558,7 +558,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Concluído por agora"
+            "value": "Parar por agora"
           }
         },
         "es": {
@@ -2076,7 +2076,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sair do Passata"
+            "value": "Encerrar Passata"
           }
         },
         "es": {
@@ -2214,7 +2214,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pronto quando você estiver"
+            "value": "Quando você quiser"
           }
         },
         "es": {
@@ -2398,7 +2398,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O redefinir fica indisponível no início do Foco 1."
+            "value": "Não é possível redefinir no início do Foco 1."
           }
         },
         "es": {
@@ -2674,7 +2674,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reinicia a fase atual e para o timer."
+            "value": "Reinicia a fase atual e interrompe o timer."
           }
         },
         "es": {
@@ -2858,7 +2858,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Volta ao Foco 1 e para o timer."
+            "value": "Volta para o Foco 1 e interrompe o timer."
           }
         },
         "es": {
@@ -2904,7 +2904,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "A tela pode apagar normalmente"
+            "value": "A tela apaga normalmente"
           }
         },
         "es": {
@@ -4468,7 +4468,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Você merece uma pausa de 1 minuto."
+            "value": "Você ganhou uma pausa de 1 minuto."
           }
         },
         "es": {
@@ -4514,7 +4514,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Você merece uma pausa de {count} minutos."
+            "value": "Você ganhou uma pausa de {count} minutos."
           }
         },
         "es": {
@@ -4560,7 +4560,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Você merece uma pausa de {duration}."
+            "value": "Você ganhou uma pausa de {duration}."
           }
         },
         "es": {
@@ -4744,7 +4744,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "{count} sessão concluída. Você merece."
+            "value": "{count} sessão concluída. Você mereceu."
           }
         },
         "es": {
@@ -4836,7 +4836,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "{count} sessões concluídas. Você merece."
+            "value": "{count} sessões concluídas. Você mereceu."
           }
         },
         "es": {

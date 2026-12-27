@@ -12,7 +12,7 @@ extension Int {
 
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = seconds >= 3600 ? [.hour, .minute] : [.minute]
-        formatter.unitsStyle = .abbreviated
+        formatter.unitsStyle = .short
         formatter.maximumUnitCount = 2
         return formatter.string(from: TimeInterval(seconds)) ?? seconds.asClockString
     }

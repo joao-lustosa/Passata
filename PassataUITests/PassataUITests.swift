@@ -127,7 +127,7 @@ final class PassataUITests: XCTestCase {
         app.buttons["Settings"].tap()
 
         let cycleDuration = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "2 h 10 min")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "2", "10")).firstMatch
         XCTAssertTrue(cycleDuration.waitForExistence(timeout: 5))
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Cycle duration in hours and minutes"

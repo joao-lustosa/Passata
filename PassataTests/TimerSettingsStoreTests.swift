@@ -44,7 +44,7 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 
     func testDurationSettingLabelsUseMinutesOrMinuteSecondForm() {
-        XCTAssertEqual(1_500.asDurationSettingLabel, "25m")
+        XCTAssertEqual(1_500.asDurationSettingLabel, "25 min")
         XCTAssertEqual(210.asDurationSettingLabel, "3:30")
         XCTAssertEqual(30.asDurationSettingLabel, "0:30")
         XCTAssertEqual(1_500.asDurationInputString, "25")

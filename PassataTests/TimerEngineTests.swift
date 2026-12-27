@@ -141,6 +141,14 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(disabled.phase, .shortBreak)
         XCTAssertEqual(disabled.status, .idle)
 
+        let pausedDisabled = makeEngine(clock: FakeDateProvider(now: now))
+        pausedDisabled.autoStartNext = false
+        pausedDisabled.start()
+        pausedDisabled.pause()
+        pausedDisabled.onSkip()
+        XCTAssertEqual(pausedDisabled.phase, .shortBreak)
+        XCTAssertEqual(pausedDisabled.status, .idle)
+
         let waiting = makeEngine(clock: FakeDateProvider(now: now))
         waiting.onSkip()
         XCTAssertEqual(waiting.phase, .shortBreak)

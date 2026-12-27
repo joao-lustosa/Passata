@@ -22,10 +22,6 @@ enum PassataPalette {
         }
     }
 
-    static func accent(for phase: Phase, theme: ColourTheme) -> Color {
-        theme == .tomato ? accent(for: phase) : colours(for: phase, theme: theme).onBlack
-    }
-
     static func accentDeep(for phase: Phase) -> Color {
         switch phase {
         case .focus: Color("PassataFocusDeep")
@@ -34,8 +30,8 @@ enum PassataPalette {
         }
     }
 
-    static func colours(for phase: Phase, theme: ColourTheme) -> PhaseColours {
-        let family = colourFamily(for: phase, theme: theme)
+    static func colours(for phase: Phase) -> PhaseColours {
+        let family = colourFamily(for: phase)
         return PhaseColours(
             background: Color("\(family.assetName)Base"),
             glow: Color("\(family.assetName)Glow"),
@@ -43,14 +39,15 @@ enum PassataPalette {
         )
     }
 
-    private static func colourFamily(for phase: Phase, theme: ColourTheme) -> ColourFamily {
-        switch (theme, phase) {
-        case (.tomato, .focus): .tomatoPuree
-        case (.tomato, .shortBreak): .lushMeadow
-        case (.dusk, .shortBreak), (.ocean, .shortBreak): .forest
-        case (.tomato, .longBreak), (.dusk, .longBreak), (.ocean, .focus): .classicBlue
-        case (.dusk, .focus): .violet
-        case (.ocean, .longBreak): .violet
+    static func backgroundAssetName(for phase: Phase) -> String {
+        "\(colourFamily(for: phase).assetName)Base"
+    }
+
+    private static func colourFamily(for phase: Phase) -> ColourFamily {
+        switch phase {
+        case .focus: .tomatoPuree
+        case .shortBreak: .lushMeadow
+        case .longBreak: .classicBlue
         }
     }
 }
@@ -59,16 +56,12 @@ private enum ColourFamily {
     case tomatoPuree
     case lushMeadow
     case classicBlue
-    case violet
-    case forest
 
     var assetName: String {
         switch self {
         case .tomatoPuree: "TomatoPuree"
         case .lushMeadow: "LushMeadow"
         case .classicBlue: "ClassicBlue"
-        case .violet: "Violet"
-        case .forest: "Forest"
         }
     }
 }

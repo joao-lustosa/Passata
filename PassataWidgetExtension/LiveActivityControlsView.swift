@@ -11,7 +11,7 @@ struct LiveActivityControlsView: View {
     let surface: Surface
 
     private var phaseColours: PhaseColours {
-        PassataPalette.colours(for: state.phase, theme: state.theme ?? .tomato)
+        PassataPalette.colours(for: state.phase)
     }
 
     @ViewBuilder

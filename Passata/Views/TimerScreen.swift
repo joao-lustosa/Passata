@@ -40,7 +40,6 @@ struct TimerScreen: View {
                             phase: engine.phase,
                             sessionIndex: engine.sessionIndex,
                             cycleRules: engine.cycleRules,
-                            theme: store.settings.colourTheme,
                             nextPhaseDurationSeconds: nextPhaseDurationSeconds,
                             isAutoAdvancePending: engine.isAutoAdvancePending,
                             onStartNext: engine.onStartNext,
@@ -63,7 +62,6 @@ struct TimerScreen: View {
             GeometryReader { geometry in
                 LivingBackgroundView(
                     phase: engine.phase,
-                    theme: store.settings.colourTheme,
                     motion: store.settings.backgroundMotion,
                     timerIsRunning: engine.status == .running,
                     transitionOrigin: anchor.map { geometry[$0] }
@@ -100,7 +98,7 @@ struct TimerScreen: View {
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(32)
             #endif
-            .presentationBackground(PassataPalette.colours(for: engine.phase, theme: store.settings.colourTheme).background)
+            .presentationBackground(PassataPalette.colours(for: engine.phase).background)
         }
     }
 
@@ -151,7 +149,6 @@ struct TimerScreen: View {
                 )
                 ProgressRingView(
                     engine: engine,
-                    theme: store.settings.colourTheme,
                     showsHintInsideRing: !dynamicTypeSize.isAccessibilitySize
                 )
                 .frame(minWidth: 160, maxWidth: maximumRingDiameter, minHeight: 160, idealHeight: 160, maxHeight: maximumRingDiameter)
@@ -172,7 +169,7 @@ struct TimerScreen: View {
                     sessionIndex: engine.sessionIndex,
                     sessionsPerCycle: engine.sessionsPerCycle
                 )
-                ControlsBarView(engine: engine, theme: store.settings.colourTheme)
+                ControlsBarView(engine: engine)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: 328)

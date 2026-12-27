@@ -63,6 +63,42 @@ func preEditableSettingsBlobLoadsThroughUserDefaultsStore() throws {
     #expect(store.settings.sessionsPerCycle == TimerSettings.classicSessionsPerCycle)
 }
 
+@Test(arguments: ["dusk", "ocean"])
+@MainActor
+func legacyColourThemeIsIgnoredWhileOtherSettingsArePreserved(_ legacyTheme: String) throws {
+    let suite = "PassataTests.LegacyColourTheme." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let key = "timer-settings"
+    let data = try JSONSerialization.data(withJSONObject: [
+        "durations": ["focusSeconds": 2_520, "shortBreakSeconds": 480, "longBreakSeconds": 1_200],
+        "sessionsPerCycle": 5,
+        "autoStartBreaks": false,
+        "autoStartFocus": true,
+        "longBreakEnabled": false,
+        "colourTheme": legacyTheme,
+        "backgroundMotion": "gentle",
+        "keepScreenAwake": true,
+        "soundOn": false,
+        "hapticsOn": false,
+        "respectSilentMode": false
+    ])
+    defaults.set(data, forKey: key)
+
+    let store = TimerSettingsStore(persister: UserDefaultsSettingsStore(defaults: defaults, key: key))
+
+    #expect(store.settings.durations == PhaseDurations(focusSeconds: 2_520, shortBreakSeconds: 480, longBreakSeconds: 1_200))
+    #expect(store.settings.sessionsPerCycle == 5)
+    #expect(!store.settings.autoStartBreaks)
+    #expect(store.settings.autoStartFocus)
+    #expect(!store.settings.longBreakEnabled)
+    #expect(store.settings.backgroundMotion == .gentle)
+    #expect(store.settings.keepScreenAwake)
+    #expect(!store.settings.soundOn)
+    #expect(!store.settings.hapticsOn)
+    #expect(!store.settings.respectSilentMode)
+}
+
 @Test
 @MainActor
 func legacyDurationsAreClampedAfterConversion() throws {
@@ -99,7 +135,6 @@ func timerSettingsEncodingRoundTrips() throws {
     expected.autoStartBreaks = false
     expected.autoStartFocus = true
     expected.longBreakEnabled = false
-    expected.colourTheme = .ocean
     expected.backgroundMotion = .gentle
     expected.keepScreenAwake = true
     expected.soundOn = false
@@ -126,7 +161,6 @@ func everyMissingTimerSettingsFieldDefaultsIndependently() throws {
         ("autoStartBreaks", { $0.autoStartBreaks = defaults.autoStartBreaks }),
         ("autoStartFocus", { $0.autoStartFocus = defaults.autoStartFocus }),
         ("longBreakEnabled", { $0.longBreakEnabled = defaults.longBreakEnabled }),
-        ("colourTheme", { $0.colourTheme = defaults.colourTheme }),
         ("backgroundMotion", { $0.backgroundMotion = defaults.backgroundMotion }),
         ("keepScreenAwake", { $0.keepScreenAwake = defaults.keepScreenAwake }),
         ("soundOn", { $0.soundOn = defaults.soundOn }),
@@ -159,17 +193,6 @@ func everyMissingTimerSettingsFieldDefaultsIndependently() throws {
         }
         #expect(actual == expected)
     }
-}
-
-@Test
-@MainActor
-func unknownColourThemeUsesTheDefault() throws {
-    let settings = try JSONDecoder().decode(
-        TimerSettings.self,
-        from: Data(#"{"colourTheme":"unknown-theme"}"#.utf8)
-    )
-
-    #expect(settings.colourTheme == TimerSettings().colourTheme)
 }
 
 @Test

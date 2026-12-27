@@ -3,7 +3,6 @@ import SwiftUI
 
 struct MenuBarExtraContentView: View {
     let engine: TimerEngine
-    var theme: ColourTheme = .tomato
     var motion: BackgroundMotion = .off
 
     @State private var isShowingRestartCycleConfirmation = false
@@ -47,7 +46,6 @@ struct MenuBarExtraContentView: View {
         ZStack {
             LivingBackgroundView(
                 phase: engine.phase,
-                theme: theme,
                 motion: motion,
                 timerIsRunning: engine.status == .running
             )
@@ -62,7 +60,6 @@ struct MenuBarExtraContentView: View {
 
                 ProgressRingView(
                     engine: engine,
-                    theme: theme,
                     showsHintInsideRing: false,
                     sessionCaption: sessionDescription
                 )

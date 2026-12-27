@@ -59,8 +59,7 @@ final class TimerRuntime {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                continuesAutomatically: continuesAutomatically,
-                theme: store.settings.colourTheme
+                continuesAutomatically: continuesAutomatically
             )
             let upcomingBoundaries = engine.status == .running ? engine.upcomingBoundaries : []
             phaseCompletionController.submit(
@@ -75,22 +74,6 @@ final class TimerRuntime {
             #if os(iOS)
             BackgroundRefreshScheduler.schedule(for: engine)
             #endif
-        }
-
-        store.onColourThemeChange = { [weak engine] theme in
-            guard let engine else { return }
-            liveActivityController.submit(
-                phase: engine.phase,
-                sessionIndex: engine.sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                render: engine.currentRenderState,
-                kind: .reanchored,
-                continuesAutomatically: engine.cycleRules.continuesAutomatically(
-                    after: engine.phase,
-                    sessionIndex: engine.sessionIndex
-                ),
-                theme: theme
-            )
         }
 
         switch engine.status {
@@ -142,8 +125,7 @@ final class TimerRuntime {
             sessionIndex: engine.sessionIndex,
             sessionsPerCycle: engine.sessionsPerCycle,
             status: engine.status,
-            render: engine.currentRenderState,
-            theme: store.settings.colourTheme
+            render: engine.currentRenderState
         )
         #endif
     }

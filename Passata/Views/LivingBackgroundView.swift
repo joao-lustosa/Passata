@@ -3,7 +3,6 @@ import SwiftUI
 
 struct LivingBackgroundView: View {
     let phase: Phase
-    let theme: ColourTheme
     let motion: BackgroundMotion
     let timerIsRunning: Bool
     let transitionOrigin: CGPoint?
@@ -17,9 +16,8 @@ struct LivingBackgroundView: View {
     @State private var energy = 0.25
     @State private var lowPowerModeEnabled: Bool
 
-    init(phase: Phase, theme: ColourTheme, motion: BackgroundMotion, timerIsRunning: Bool, transitionOrigin: CGPoint? = nil) {
+    init(phase: Phase, motion: BackgroundMotion, timerIsRunning: Bool, transitionOrigin: CGPoint? = nil) {
         self.phase = phase
-        self.theme = theme
         self.motion = motion
         self.timerIsRunning = timerIsRunning
         self.transitionOrigin = transitionOrigin
@@ -37,9 +35,9 @@ struct LivingBackgroundView: View {
 
     var body: some View {
         GeometryReader { _ in
-            let colours = PassataPalette.colours(for: phase, theme: theme)
+            let colours = PassataPalette.colours(for: phase)
             let oldPhase = previousPhase ?? phase
-            let previousColours = PassataPalette.colours(for: oldPhase, theme: theme)
+            let previousColours = PassataPalette.colours(for: oldPhase)
             ZStack {
                 TimelineView(.animation(
                     minimumInterval: resolvedMotion.minimumFrameInterval,

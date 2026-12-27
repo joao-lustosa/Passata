@@ -5,7 +5,6 @@ struct DurationStepperRowView: View {
     let valueLabel: String
     let entryValue: String
     let entryPrompt: LocalizedStringKey
-    var theme: ColourTheme = .tomato
     let canDecrease: Bool
     let canIncrease: Bool
     let onMinus: () -> Void
@@ -27,7 +26,7 @@ struct DurationStepperRowView: View {
             if let validationError {
                 Text(validationError)
                     .font(.footnote)
-                    .foregroundStyle(PassataPalette.accent(for: .focus, theme: theme))
+                    .foregroundStyle(PassataPalette.accent(for: .focus))
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
                     .accessibilityLabel(Text("Invalid \(Text(label)) value. \(validationError)"))

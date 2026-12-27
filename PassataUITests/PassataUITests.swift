@@ -102,7 +102,7 @@ final class PassataUITests: XCTestCase {
     }
 
     @MainActor
-    func testLookSettingsShowThemeAndMotionLabels() {
+    func testLookSettingsShowsMotionWithoutColourThemePicker() {
         let app = XCUIApplication()
         app.launch()
         app.buttons["Settings"].tap()
@@ -111,13 +111,14 @@ final class PassataUITests: XCTestCase {
         XCTAssertTrue(lookLink.waitForExistence(timeout: 5))
         lookLink.tap()
 
-        XCTAssertTrue(app.staticTexts["Colour theme"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Colour theme"].exists)
         XCTAssertTrue(app.staticTexts["Background motion"].exists)
         let screenshot = XCTAttachment(screenshot: app.screenshot())
         screenshot.name = "Look settings labels"
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }
+
 
     @MainActor
     func testCyclePreviewShowsHoursAndMinutes() {

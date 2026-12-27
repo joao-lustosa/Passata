@@ -47,22 +47,19 @@ struct LockScreenView: View {
         .paused(remainingSeconds: 600, phaseDurationSeconds: 1500),
         .complete
     ]
-    let states = ColourTheme.allCases.flatMap { theme in
-        renders.map { render in
-            PassataActivityAttributes.ContentState(
-                phase: .focus,
-                sessionIndex: 1,
-                sessionsPerCycle: 4,
-                render: render,
-                theme: theme
-            )
-        }
+    let states = renders.map { render in
+        PassataActivityAttributes.ContentState(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: render
+        )
     }
 
     return VStack(spacing: 12) {
         ForEach(Array(states.enumerated()), id: \.offset) { _, state in
             LockScreenView(state: state)
-                .background(PassataPalette.colours(for: state.phase, theme: state.theme ?? .tomato).background)
+                .background(PassataPalette.colours(for: state.phase).background)
                 .environment(\.colorScheme, .dark)
         }
     }

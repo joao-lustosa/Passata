@@ -3,7 +3,7 @@ import SwiftUI
 struct DynamicIslandExpandedView: View {
     let state: PassataActivityAttributes.ContentState
 
-    private var accent: Color { PassataPalette.colours(for: state.phase, theme: state.theme ?? .tomato).onBlack }
+    private var accent: Color { PassataPalette.colours(for: state.phase).onBlack }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -49,16 +49,13 @@ struct DynamicIslandExpandedView: View {
         .paused(remainingSeconds: 600, phaseDurationSeconds: 1500),
         .complete
     ]
-    let states = ColourTheme.allCases.flatMap { theme in
-        renders.map { render in
-            PassataActivityAttributes.ContentState(
-                phase: .focus,
-                sessionIndex: 1,
-                sessionsPerCycle: 4,
-                render: render,
-                theme: theme
-            )
-        }
+    let states = renders.map { render in
+        PassataActivityAttributes.ContentState(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: render
+        )
     }
 
     return VStack(spacing: 12) {

@@ -29,8 +29,7 @@ actor LiveActivityController {
         sessionsPerCycle: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
-        continuesAutomatically: Bool,
-        theme: ColourTheme? = nil
+        continuesAutomatically: Bool
     ) {
         relay.submit(.stateChange(StateChangeEvent(
             phase: phase,
@@ -38,8 +37,7 @@ actor LiveActivityController {
             sessionsPerCycle: sessionsPerCycle,
             render: render,
             kind: kind,
-            continuesAutomatically: continuesAutomatically,
-            theme: theme
+            continuesAutomatically: continuesAutomatically
         )))
     }
 
@@ -48,8 +46,7 @@ actor LiveActivityController {
         sessionIndex: Int,
         sessionsPerCycle: Int,
         status: RunStatus,
-        render: RenderState,
-        theme: ColourTheme? = nil
+        render: RenderState
     ) {
         relay.submit(.launchReconciliation(
             LiveActivityLaunchState(
@@ -57,8 +54,7 @@ actor LiveActivityController {
                 sessionIndex: sessionIndex,
                 sessionsPerCycle: sessionsPerCycle,
                 status: status,
-                render: render,
-                theme: theme
+                render: render
             ),
             nil
         ))
@@ -75,8 +71,7 @@ actor LiveActivityController {
             phase: event.phase,
             sessionIndex: event.sessionIndex,
             sessionsPerCycle: event.sessionsPerCycle,
-            render: event.render,
-            theme: event.theme
+            render: event.render
         )
         let staleDate: Date? = {
             if case .running(_, let phaseEnd) = event.render { return phaseEnd }
@@ -103,16 +98,14 @@ actor LiveActivityController {
         sessionIndex: Int,
         sessionsPerCycle: Int,
         status: RunStatus,
-        render: RenderState,
-        theme: ColourTheme? = nil
+        render: RenderState
     ) async {
         let launch = LiveActivityLaunchState(
             phase: phase,
             sessionIndex: sessionIndex,
             sessionsPerCycle: sessionsPerCycle,
             status: status,
-            render: render,
-            theme: theme
+            render: render
         )
         await withCheckedContinuation { continuation in
             relay.submit(.launchReconciliation(launch, continuation))
@@ -125,8 +118,7 @@ actor LiveActivityController {
             phase: launch.phase,
             sessionIndex: launch.sessionIndex,
             sessionsPerCycle: launch.sessionsPerCycle,
-            render: launch.render,
-            theme: launch.theme
+            render: launch.render
         )
         let staleDate: Date? = {
             if case .running(_, let phaseEnd) = launch.render { return phaseEnd }
@@ -172,7 +164,6 @@ nonisolated private struct LiveActivityLaunchState: Sendable {
     let sessionsPerCycle: Int
     let status: RunStatus
     let render: RenderState
-    let theme: ColourTheme?
 }
 
 nonisolated private enum LiveActivityControllerEvent: Sendable {

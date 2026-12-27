@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ControlsBarView: View {
     let engine: TimerEngine
-    let theme: ColourTheme
 
     @State private var isShowingRestartCycleConfirmation = false
     @Namespace private var controlGlassNamespace
@@ -77,7 +76,7 @@ struct ControlsBarView: View {
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(
                     engine.status == .paused
-                        ? PassataPalette.colours(for: engine.phase, theme: theme).background
+                        ? PassataPalette.colours(for: engine.phase).background
                         : .white
                 )
                 .frame(width: 92, height: 92)

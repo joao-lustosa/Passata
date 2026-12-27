@@ -9,7 +9,7 @@ struct DynamicIslandExpandedView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 0) {
                 LiveActivityTimeText(render: state.render)
-                    .font(.system(size: 42, weight: .light))
+                    .font(.system(size: 48, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(accent)
                     .lineLimit(1)
@@ -25,7 +25,7 @@ struct DynamicIslandExpandedView: View {
 
     var phaseLabel: some View {
         Text(state.phase.displayName)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 15, weight: .bold))
             .foregroundStyle(accent)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -33,7 +33,7 @@ struct DynamicIslandExpandedView: View {
 
     var statusLabel: some View {
         LiveActivityContextLabel(state: state)
-        .font(.caption2)
+        .font(.system(size: 15, weight: .bold))
         .foregroundStyle(.white.opacity(0.7))
         .lineLimit(1)
         .minimumScaleFactor(0.7)

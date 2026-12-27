@@ -5,10 +5,10 @@ import Testing
     (Phase.focus, 2, "Session 2 of 4"),
     (.focus, 4, "Session 4 of 4"),
     (.focus, 6, "Session 6 of 6"),
-    (.shortBreak, 2, "2 of 4 done"),
-    (.shortBreak, 5, "5 of 5 done"),
-    (.longBreak, 4, "4 of 4 done"),
-    (.longBreak, 6, "6 of 6 done")
+    (.shortBreak, 2, "Session 2 of 4"),
+    (.shortBreak, 5, "Session 5 of 5"),
+    (.longBreak, 4, "Session 4 of 4"),
+    (.longBreak, 6, "Session 6 of 6")
 ])
 @MainActor
 func phaseCaptionsDescribeSessionProgress(

@@ -74,6 +74,6 @@ extension Phase {
         if self == .focus {
             return "Session \(sessionIndex) of \(total)"
         }
-        return "\(filledSessionCount(sessionIndex: sessionIndex)) of \(total) done"
+        return "Session \(filledSessionCount(sessionIndex: sessionIndex)) of \(total)"
     }
 }

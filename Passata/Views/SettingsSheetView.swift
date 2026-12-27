@@ -492,7 +492,7 @@ private struct FocusSettingsView: View {
     }
 
     private var keepAwakeBinding: Binding<Bool> {
-        Binding(get: { store.settings.keepScreenAwake }, set: store.setKeepScreenAwake)
+        Binding(get: { store.settings.keepScreenAwake }, set: { store.setKeepScreenAwake($0) })
     }
 }
 

@@ -36,6 +36,7 @@ enum DurationChangeRule {
 @Observable final class TimerSettingsStore: DurationProviding {
     private(set) var settings: TimerSettings
     private(set) var pendingDurationChange: PendingDurationChange?
+    @ObservationIgnored var onColourThemeChange: ((ColourTheme) -> Void)?
     // The composition root creates the store before TimerEngine, then assigns this reference.
     weak var engine: TimerEngine?
 
@@ -49,7 +50,6 @@ enum DurationChangeRule {
         self.persister = persister
         settings = persister.load() ?? TimerSettings()
         self.engine = engine
-        engine?.autoStartNext = settings.autoStartNext
     }
 
     func duration(for phase: Phase) -> Int {
@@ -57,6 +57,15 @@ enum DurationChangeRule {
     }
 
     var sessionsPerCycle: Int { settings.sessionsPerCycle }
+
+    var cycleRules: CycleRules {
+        CycleRules(
+            sessionsPerCycle: settings.sessionsPerCycle,
+            longBreakEnabled: settings.longBreakEnabled,
+            autoStartBreaks: settings.autoStartBreaks,
+            autoStartFocus: settings.autoStartFocus
+        )
+    }
 
     func adjustDuration(
         _ keyPath: WritableKeyPath<PhaseDurations, Int>,
@@ -112,14 +121,14 @@ enum DurationChangeRule {
             hasRememberedDecision: decision != nil
            ) {
             pendingDurationChange = PendingDurationChange(phase: engine.phase, isResetToDefaults: true) { settings in
-                settings.durations = defaults.durations
-                settings.sessionsPerCycle = defaults.sessionsPerCycle
+                settings = defaults
             }
             return
         }
 
-        settings.durations = defaults.durations
-        settings.sessionsPerCycle = defaults.sessionsPerCycle
+        let previousTheme = settings.colourTheme
+        settings = defaults
+        notifyColourThemeChange(from: previousTheme)
         persistAndReanchor(syncIdlePhase: engine?.phase, decision: decision)
     }
 
@@ -137,7 +146,9 @@ enum DurationChangeRule {
         }
         var updated = settings
         pending.apply(&updated)
+        let previousTheme = settings.colourTheme
         settings = updated
+        notifyColourThemeChange(from: previousTheme)
         persister.save(settings)
         updateEngineAfterDurationChange(for: pending.phase, decision: decision)
         pendingDurationChange = nil
@@ -162,10 +173,49 @@ enum DurationChangeRule {
         persister.save(settings)
     }
 
-    func toggleAutoStart() {
-        settings.autoStartNext.toggle()
-        engine?.autoStartNext = settings.autoStartNext
+    func toggleAutoStartBreaks() {
+        settings.autoStartBreaks.toggle()
+        persistCycleRuleChange()
+    }
+
+    func toggleAutoStartFocus() {
+        settings.autoStartFocus.toggle()
+        persistCycleRuleChange()
+    }
+
+    func toggleLongBreakEnabled() {
+        settings.longBreakEnabled.toggle()
+        persistCycleRuleChange()
+    }
+
+    func setColourTheme(_ theme: ColourTheme) {
+        guard settings.colourTheme != theme else { return }
+        let previousTheme = settings.colourTheme
+        settings.colourTheme = theme
+        notifyColourThemeChange(from: previousTheme)
         persister.save(settings)
+    }
+
+    private func notifyColourThemeChange(from previousTheme: ColourTheme) {
+        guard settings.colourTheme != previousTheme else { return }
+        onColourThemeChange?(settings.colourTheme)
+    }
+
+    func setBackgroundMotion(_ motion: BackgroundMotion) {
+        guard settings.backgroundMotion != motion else { return }
+        settings.backgroundMotion = motion
+        persister.save(settings)
+    }
+
+    func setKeepScreenAwake(_ enabled: Bool) {
+        guard settings.keepScreenAwake != enabled else { return }
+        settings.keepScreenAwake = enabled
+        persister.save(settings)
+    }
+
+    private func persistCycleRuleChange() {
+        persister.save(settings)
+        if engine?.status == .running { engine?.reanchorSchedule() }
     }
 
     private func requestDurationChange(

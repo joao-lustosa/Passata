@@ -8,6 +8,53 @@ import XCTest
 #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
 @MainActor
 final class LiveActivityControllerTests: XCTestCase {
+    func testActivityContentStateStoresThemeAndDecodesStatesWithoutIt() throws {
+        let state = PassataActivityAttributes.ContentState(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .idle(phaseDurationSeconds: 1_500),
+            theme: .ocean
+        )
+        let encoded = try JSONEncoder().encode(state)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        XCTAssertEqual(try JSONDecoder().decode(type(of: state), from: encoded).theme, .ocean)
+
+        var legacyObject = object
+        legacyObject.removeValue(forKey: "theme")
+        let legacyData = try JSONSerialization.data(withJSONObject: legacyObject)
+        XCTAssertNil(try JSONDecoder().decode(type(of: state), from: legacyData).theme)
+    }
+
+    func testThemeOnlyReanchorUpdatesTheExistingActivityPayload() async throws {
+        let publisher = RecordingLiveActivityPublisher(active: true)
+        let controller = LiveActivityController(publisher: publisher)
+        let phaseStart = Date(timeIntervalSinceReferenceDate: 10_000)
+        let render = RenderState.running(
+            phaseStart: phaseStart,
+            phaseEnd: phaseStart.addingTimeInterval(1_500)
+        )
+
+        controller.submit(
+            phase: .focus,
+            sessionIndex: 2,
+            sessionsPerCycle: 4,
+            render: render,
+            kind: .reanchored,
+            continuesAutomatically: true,
+            theme: .ocean
+        )
+
+        await waitUntil { publisher.snapshot().publications.count == 1 }
+        let publication = try XCTUnwrap(publisher.snapshot().publications.first)
+        XCTAssertEqual(publication.action, "update")
+        let content = try XCTUnwrap(publication.content)
+        XCTAssertEqual(content.phase, .focus)
+        XCTAssertEqual(content.sessionIndex, 2)
+        XCTAssertEqual(content.render, render)
+        XCTAssertEqual(content.theme, .ocean)
+    }
+
     func testSkipEndsActivityAndStartRequestsANewOne() async {
         let publisher = RecordingLiveActivityPublisher()
         let controller = LiveActivityController(publisher: publisher)
@@ -16,7 +63,6 @@ final class LiveActivityControllerTests: XCTestCase {
             durationProvider: LiveActivityTestDurations(),
             dateProvider: clock,
             persister: LiveActivityTestStateStore(),
-            autoStartNext: false,
             onStateChange: { phase, sessionIndex, render, kind in
                 controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
             }
@@ -117,7 +163,6 @@ final class LiveActivityControllerTests: XCTestCase {
             durationProvider: LiveActivityTestDurations(),
             dateProvider: clock,
             persister: LiveActivityTestStateStore(snapshot: initialState),
-            autoStartNext: false,
             onStateChange: { phase, sessionIndex, render, kind in
                 controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
             }
@@ -199,7 +244,7 @@ final class LiveActivityControllerTests: XCTestCase {
         controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .resumed)
         controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .reanchored)
         controller.submit(phase: .focus, sessionIndex: 1, render: paused, kind: .paused)
-        controller.submit(phase: .focus, sessionIndex: 1, render: .complete, kind: .completed, autoStartNext: false)
+        controller.submit(phase: .focus, sessionIndex: 1, render: .complete, kind: .completed, continuesAutomatically: false)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .skipped)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: running, kind: .startedNext)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .reset)
@@ -289,7 +334,7 @@ private extension LiveActivityController {
         sessionIndex: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
-        autoStartNext: Bool = true
+        continuesAutomatically: Bool = true
     ) {
         submit(
             phase: phase,
@@ -297,7 +342,7 @@ private extension LiveActivityController {
             sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
             render: render,
             kind: kind,
-            autoStartNext: autoStartNext
+            continuesAutomatically: continuesAutomatically
         )
     }
 
@@ -330,7 +375,6 @@ final class PhaseCompletionControllerTests: XCTestCase {
             durationProvider: PhaseCompletionTestDurations(),
             dateProvider: PhaseCompletionTestClock(),
             persister: RecordingPhaseCompletionStateStore(snapshot: initialState),
-            autoStartNext: false,
             onStateChange: { phase, sessionIndex, render, kind in
                 controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
             }
@@ -409,7 +453,7 @@ final class PhaseCompletionControllerTests: XCTestCase {
         controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .paused)
         controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .reset)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .skipped)
-        controller.submit(phase: .shortBreak, sessionIndex: 1, render: .complete, kind: .completed, autoStartNext: false)
+        controller.submit(phase: .shortBreak, sessionIndex: 1, render: .complete, kind: .completed, continuesAutomatically: false)
         await waitUntil { notifier.snapshot().cancelCount == 4 }
         XCTAssertEqual(notifier.snapshot().cancelCount, 4)
     }
@@ -422,7 +466,7 @@ private extension PhaseCompletionController {
         sessionIndex: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
-        autoStartNext: Bool = true
+        continuesAutomatically: Bool = true
     ) {
         let boundaries: [PhaseBoundary]
         if case .running(_, let phaseEnd) = render {
@@ -436,7 +480,7 @@ private extension PhaseCompletionController {
             sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
             render: render,
             kind: kind,
-            autoStartNext: autoStartNext,
+            continuesAutomatically: continuesAutomatically,
             upcomingBoundaries: boundaries
         )
     }
@@ -459,6 +503,12 @@ private final class LiveActivityTestClock: DateProviding {
 
 @MainActor
 private struct LiveActivityTestDurations: DurationProviding {
+    let cycleRules = CycleRules(
+        sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
+        autoStartBreaks: false,
+        autoStartFocus: false
+    )
+
     func duration(for phase: Phase) -> Int { PhaseDurations.classic.seconds(for: phase) }
 }
 

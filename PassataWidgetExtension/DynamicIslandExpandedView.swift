@@ -3,7 +3,7 @@ import SwiftUI
 struct DynamicIslandExpandedView: View {
     let state: PassataActivityAttributes.ContentState
 
-    private var accent: Color { PassataPalette.accent(for: state.phase) }
+    private var accent: Color { PassataPalette.accent(for: state.phase, theme: state.theme ?? .tomato) }
 
     var body: some View {
         VStack(spacing: 8) {

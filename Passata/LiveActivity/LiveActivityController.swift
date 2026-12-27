@@ -21,7 +21,8 @@ actor LiveActivityController {
         sessionsPerCycle: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
-        autoStartNext: Bool
+        continuesAutomatically: Bool,
+        theme: ColourTheme? = nil
     ) {
         relay.submit(StateChangeEvent(
             phase: phase,
@@ -29,7 +30,8 @@ actor LiveActivityController {
             sessionsPerCycle: sessionsPerCycle,
             render: render,
             kind: kind,
-            autoStartNext: autoStartNext
+            continuesAutomatically: continuesAutomatically,
+            theme: theme
         ))
     }
 
@@ -38,7 +40,8 @@ actor LiveActivityController {
             phase: event.phase,
             sessionIndex: event.sessionIndex,
             sessionsPerCycle: event.sessionsPerCycle,
-            render: event.render
+            render: event.render,
+            theme: event.theme
         )
         let staleDate: Date? = {
             if case .running(_, let phaseEnd) = event.render { return phaseEnd }
@@ -50,7 +53,7 @@ actor LiveActivityController {
             await reconcileActiveActivity(content, staleDate: staleDate, status: .running)
         case .resumed, .paused, .reanchored:
             await publisher.update(content, staleDate: staleDate)
-        case .completed where !event.autoStartNext, .skipped, .reset:
+        case .completed where !event.continuesAutomatically, .skipped, .reset:
             await publisher.endImmediately(content)
         case .completed:
             await publisher.update(content, staleDate: staleDate)
@@ -65,14 +68,16 @@ actor LiveActivityController {
         sessionIndex: Int,
         sessionsPerCycle: Int,
         status: RunStatus,
-        render: RenderState
+        render: RenderState,
+        theme: ColourTheme? = nil
     ) async {
         let exists = await publisher.hasActiveActivity()
         let content = PassataActivityAttributes.ContentState(
             phase: phase,
             sessionIndex: sessionIndex,
             sessionsPerCycle: sessionsPerCycle,
-            render: render
+            render: render,
+            theme: theme
         )
         let staleDate: Date? = {
             if case .running(_, let phaseEnd) = render { return phaseEnd }

@@ -21,7 +21,7 @@ actor PhaseCompletionController {
         sessionsPerCycle: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
-        autoStartNext: Bool,
+        continuesAutomatically: Bool,
         upcomingBoundaries: [PhaseBoundary]
     ) {
         let stateChange = StateChangeEvent(
@@ -30,7 +30,7 @@ actor PhaseCompletionController {
             sessionsPerCycle: sessionsPerCycle,
             render: render,
             kind: kind,
-            autoStartNext: autoStartNext
+            continuesAutomatically: continuesAutomatically
         )
         relay.submit(PhaseCompletionEvent(stateChange: stateChange, upcomingBoundaries: upcomingBoundaries))
     }
@@ -46,7 +46,7 @@ actor PhaseCompletionController {
                 return
             }
             await notifier.scheduleChain(event.upcomingBoundaries)
-        case .completed where event.stateChange.autoStartNext:
+        case .completed where event.stateChange.continuesAutomatically:
             break
         case .paused, .reset, .skipped, .completed:
             await notifier.cancelPending()

@@ -1,21 +1,30 @@
 import SwiftUI
 
 struct ToggleRowView: View {
-    let label: String
+    let label: LocalizedStringKey
     @Binding var isOn: Bool
+    var theme: ColourTheme = .tomato
 
     @ScaledMetric(relativeTo: .body) private var labelFontSize = 16.0
 
     var body: some View {
-        Toggle(isOn: $isOn) {
+        HStack(spacing: 12) {
             Text(label)
                 .font(.system(size: labelFontSize, weight: .medium))
-                .foregroundStyle(PassataPalette.ink)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
+            Spacer(minLength: 12)
+            Toggle(isOn: $isOn) {
+                EmptyView()
+            }
+            .labelsHidden()
+            .accessibilityLabel(Text(label))
         }
         .toggleStyle(.switch)
-        .tint(PassataPalette.accent(for: .focus))
+        .tint(PassataPalette.accent(for: .focus, theme: theme))
         .passataMacHoverFeedback()
         .padding(.horizontal, 16)
-        .frame(minHeight: 52)
+        .frame(maxWidth: .infinity, minHeight: 52)
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 struct TimerScreen: View {
     let engine: TimerEngine
     let store: TimerSettingsStore
+    let screenAwakeController: any ScreenAwakeControlling
 
     @State private var settingsOpen = false
     @Environment(\.scenePhase) private var scenePhase
@@ -11,7 +12,7 @@ struct TimerScreen: View {
     private var nextPhaseDurationSeconds: Int {
         let nextPhase = engine.phase.next(
             sessionIndex: engine.sessionIndex,
-            sessionsPerCycle: engine.sessionsPerCycle
+            rules: engine.cycleRules
         ).phase
         return store.duration(for: nextPhase)
     }
@@ -38,7 +39,8 @@ struct TimerScreen: View {
                         CompletionOverlayView(
                             phase: engine.phase,
                             sessionIndex: engine.sessionIndex,
-                            sessionsPerCycle: engine.sessionsPerCycle,
+                            cycleRules: engine.cycleRules,
+                            theme: store.settings.colourTheme,
                             nextPhaseDurationSeconds: nextPhaseDurationSeconds,
                             isAutoAdvancePending: engine.isAutoAdvancePending,
                             onStartNext: engine.onStartNext,
@@ -61,8 +63,8 @@ struct TimerScreen: View {
             GeometryReader { geometry in
                 LivingBackgroundView(
                     phase: engine.phase,
-                    theme: .tomato,
-                    motion: .full,
+                    theme: store.settings.colourTheme,
+                    motion: store.settings.backgroundMotion,
                     timerIsRunning: engine.status == .running,
                     transitionOrigin: anchor.map { geometry[$0] }
                 )
@@ -70,15 +72,20 @@ struct TimerScreen: View {
             .ignoresSafeArea()
         }
         .onAppear {
+            updateScreenAwakeState()
             if scenePhase == .active {
                 engine.checkForCompletion()
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
+            updateScreenAwakeState()
             if newPhase == .active {
                 engine.checkForCompletion()
             }
         }
+        .onChange(of: engine.status) { _, _ in updateScreenAwakeState() }
+        .onChange(of: store.settings.keepScreenAwake) { _, _ in updateScreenAwakeState() }
+        .onDisappear { screenAwakeController.setScreenAwake(false) }
         #if os(iOS)
         .sensoryFeedback(.impact(weight: .light), trigger: engine.controlFeedbackToken) { _, _ in
             store.settings.hapticsOn
@@ -93,11 +100,21 @@ struct TimerScreen: View {
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(32)
             #endif
-            .presentationBackground(PassataPalette.background)
+            .presentationBackground(PassataPalette.colours(for: engine.phase, theme: store.settings.colourTheme).background)
         }
     }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private func updateScreenAwakeState() {
+        screenAwakeController.setScreenAwake(
+            ScreenAwakeRule.shouldKeepAwake(
+                settingEnabled: store.settings.keepScreenAwake,
+                status: engine.status,
+                timerWindowVisible: scenePhase == .active
+            )
+        )
+    }
 
     private func timerContent(landscape: Bool) -> some View {
         VStack(spacing: 16) {
@@ -134,7 +151,7 @@ struct TimerScreen: View {
                 )
                 ProgressRingView(
                     engine: engine,
-                    theme: .tomato,
+                    theme: store.settings.colourTheme,
                     showsHintInsideRing: !dynamicTypeSize.isAccessibilitySize
                 )
                 .frame(minWidth: 160, maxWidth: maximumRingDiameter, minHeight: 160, idealHeight: 160, maxHeight: maximumRingDiameter)
@@ -155,7 +172,7 @@ struct TimerScreen: View {
                     sessionIndex: engine.sessionIndex,
                     sessionsPerCycle: engine.sessionsPerCycle
                 )
-                ControlsBarView(engine: engine, theme: .tomato)
+                ControlsBarView(engine: engine, theme: store.settings.colourTheme)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: 328)

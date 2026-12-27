@@ -24,6 +24,10 @@ enum PassataPalette {
         }
     }
 
+    static func accent(for phase: Phase, theme: ColourTheme) -> Color {
+        theme == .tomato ? accent(for: phase) : colours(for: phase, theme: theme).onBlack
+    }
+
     static func accentDeep(for phase: Phase) -> Color {
         switch phase {
         case .focus: Color("PassataFocusDeep")

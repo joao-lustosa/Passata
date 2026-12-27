@@ -15,6 +15,7 @@ struct PassataApp: App {
 
     @State private var store: TimerSettingsStore
     @State private var engine: TimerEngine
+    @State private var screenAwakeController: SystemScreenAwakeController
 
     init() {
         let store = TimerSettingsStore(persister: UserDefaultsSettingsStore())
@@ -27,7 +28,6 @@ struct PassataApp: App {
             durationProvider: store,
             dateProvider: SystemDateProvider(),
             persister: UserDefaultsTimerStateStore(),
-            autoStartNext: store.settings.autoStartNext,
             onPhaseCompleted: { [store] in
                 feedback.play(
                     soundOn: store.settings.soundOn,
@@ -41,13 +41,18 @@ struct PassataApp: App {
         #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
         engine.onStateChange = { [weak engine] phase, sessionIndex, render, kind in
             guard let engine else { return }
+            let continuesAutomatically = engine.cycleRules.continuesAutomatically(
+                after: phase,
+                sessionIndex: sessionIndex
+            )
             liveActivityController.submit(
                 phase: phase,
                 sessionIndex: sessionIndex,
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                autoStartNext: engine.autoStartNext
+                continuesAutomatically: continuesAutomatically,
+                theme: store.settings.colourTheme
             )
             let upcomingBoundaries = engine.status == .running ? engine.upcomingBoundaries : []
             phaseCompletionController.submit(
@@ -56,12 +61,28 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                autoStartNext: engine.autoStartNext,
+                continuesAutomatically: continuesAutomatically,
                 upcomingBoundaries: upcomingBoundaries
             )
             #if os(iOS)
             BackgroundRefreshScheduler.schedule(for: engine)
             #endif
+        }
+
+        store.onColourThemeChange = { [weak engine] theme in
+            guard let engine else { return }
+            liveActivityController.submit(
+                phase: engine.phase,
+                sessionIndex: engine.sessionIndex,
+                sessionsPerCycle: engine.sessionsPerCycle,
+                render: engine.currentRenderState,
+                kind: .reanchored,
+                continuesAutomatically: engine.cycleRules.continuesAutomatically(
+                    after: engine.phase,
+                    sessionIndex: engine.sessionIndex
+                ),
+                theme: theme
+            )
         }
 
         switch engine.status {
@@ -72,7 +93,10 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: engine.currentRenderState,
                 kind: .started,
-                autoStartNext: engine.autoStartNext,
+                continuesAutomatically: engine.cycleRules.continuesAutomatically(
+                    after: engine.phase,
+                    sessionIndex: engine.sessionIndex
+                ),
                 upcomingBoundaries: engine.upcomingBoundaries
             )
         case .idle, .paused:
@@ -82,17 +106,23 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: engine.currentRenderState,
                 kind: .reset,
-                autoStartNext: engine.autoStartNext,
+                continuesAutomatically: engine.cycleRules.continuesAutomatically(
+                    after: engine.phase,
+                    sessionIndex: engine.sessionIndex
+                ),
                 upcomingBoundaries: []
             )
-        case .complete where !engine.autoStartNext:
+        case .complete where !engine.cycleRules.continuesAutomatically(
+            after: engine.phase,
+            sessionIndex: engine.sessionIndex
+        ):
             phaseCompletionController.submit(
                 phase: engine.phase,
                 sessionIndex: engine.sessionIndex,
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: engine.currentRenderState,
                 kind: .reset,
-                autoStartNext: false,
+                continuesAutomatically: false,
                 upcomingBoundaries: []
             )
         case .complete:
@@ -123,17 +153,19 @@ struct PassataApp: App {
                 sessionIndex: engine.sessionIndex,
                 sessionsPerCycle: engine.sessionsPerCycle,
                 status: engine.status,
-                render: engine.currentRenderState
+                render: engine.currentRenderState,
+                theme: store.settings.colourTheme
             )
         }
         #endif
 
         _store = State(initialValue: store)
         _engine = State(initialValue: engine)
+        _screenAwakeController = State(initialValue: SystemScreenAwakeController())
     }
 
     private var timerScreenContent: some View {
-        TimerScreen(engine: engine, store: store)
+        TimerScreen(engine: engine, store: store, screenAwakeController: screenAwakeController)
             #if os(macOS)
             .frame(minWidth: 420, idealWidth: 500, minHeight: 620, idealHeight: 760)
             #endif
@@ -150,9 +182,17 @@ struct PassataApp: App {
         .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra {
-            MenuBarExtraContentView(engine: engine)
+            MenuBarExtraContentView(
+                engine: engine,
+                theme: store.settings.colourTheme,
+                motion: store.settings.backgroundMotion
+            )
         } label: {
-            MenuBarExtraContentView(engine: engine).label
+            MenuBarExtraContentView(
+                engine: engine,
+                theme: store.settings.colourTheme,
+                motion: store.settings.backgroundMotion
+            ).label
         }
         .menuBarExtraStyle(.window)
         #else

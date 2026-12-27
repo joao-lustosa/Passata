@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DynamicIslandCompactLeadingView: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
 
     private var accent: Color { PassataPalette.colours(for: state.phase).onBlack }
 
@@ -53,10 +53,10 @@ struct DeterminateCircularProgressView: View {
 #Preview("Compact progress states") {
     let now = Date()
     let states = [
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .idle(phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200))),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .paused(remainingSeconds: 600, phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .complete)
+        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .idle(phaseDurationSeconds: 1500)),
+        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200))),
+        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .paused(remainingSeconds: 600, phaseDurationSeconds: 1500)),
+        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .complete)
     ]
 
     return VStack(spacing: 12) {
@@ -68,7 +68,7 @@ struct DeterminateCircularProgressView: View {
 }
 
 struct DynamicIslandCompactTrailingView: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
     let isDynamicIslandLimitedInWidth: Bool
 
     var body: some View {
@@ -97,7 +97,7 @@ struct DynamicIslandCompactTrailingView: View {
 
 @available(iOS 27.0, *)
 struct DynamicIslandLimitedWidthCompactTrailingView: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
 
     @Environment(\.isDynamicIslandLimitedInWidth) private var isDynamicIslandLimitedInWidth
 

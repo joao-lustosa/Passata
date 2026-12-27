@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct LockScreenView: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -48,7 +48,7 @@ struct LockScreenView: View {
         .complete
     ]
     let states = renders.map { render in
-        PassataActivityAttributes.ContentState(
+        PassataActivityDisplayState(
             phase: .focus,
             sessionIndex: 1,
             sessionsPerCycle: 4,

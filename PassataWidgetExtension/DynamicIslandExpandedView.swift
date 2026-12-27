@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DynamicIslandExpandedView: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
 
     private var accent: Color { PassataPalette.colours(for: state.phase).onBlack }
 
@@ -50,7 +50,7 @@ struct DynamicIslandExpandedView: View {
         .complete
     ]
     let states = renders.map { render in
-        PassataActivityAttributes.ContentState(
+        PassataActivityDisplayState(
             phase: .focus,
             sessionIndex: 1,
             sessionsPerCycle: 4,

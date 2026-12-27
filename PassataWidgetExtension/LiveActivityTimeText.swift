@@ -17,7 +17,7 @@ struct LiveActivityTimeText: View {
 }
 
 struct LiveActivityContextLabel: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
 
     @ViewBuilder
     var body: some View {

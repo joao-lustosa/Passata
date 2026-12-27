@@ -72,6 +72,10 @@ final class PassataUITests: XCTestCase {
         let increaseFocusButton = app.buttons["Increase Focus"]
         XCTAssertTrue(app.buttons["Decrease Focus"].waitForExistence(timeout: 5))
         XCTAssertTrue(increaseFocusButton.waitForExistence(timeout: 5))
+        let controlsScreenshot = XCTAttachment(screenshot: app.screenshot())
+        controlsScreenshot.name = "Localized duration stepper controls"
+        controlsScreenshot.lifetime = .keepAlways
+        add(controlsScreenshot)
         increaseFocusButton.tap()
 
         let prompt = app.alerts["Duration change"]
@@ -89,7 +93,12 @@ final class PassataUITests: XCTestCase {
         let durationValue = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+ min$")).firstMatch
         XCTAssertTrue(durationValue.waitForExistence(timeout: 5))
         durationValue.tap()
-        XCTAssertTrue(app.alerts["Set Focus"].waitForExistence(timeout: 5))
+        let entryPrompt = app.alerts["Set Focus"]
+        XCTAssertTrue(entryPrompt.waitForExistence(timeout: 5))
+        let entryScreenshot = XCTAttachment(screenshot: app.screenshot())
+        entryScreenshot.name = "Localized custom duration prompt"
+        entryScreenshot.lifetime = .keepAlways
+        add(entryScreenshot)
     }
 
     @MainActor

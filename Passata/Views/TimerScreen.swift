@@ -8,6 +8,14 @@ struct TimerScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var nextPhaseDurationSeconds: Int {
+        let nextPhase = engine.phase.next(
+            sessionIndex: engine.sessionIndex,
+            sessionsPerCycle: engine.sessionsPerCycle
+        ).phase
+        return store.duration(for: nextPhase)
+    }
+
     var body: some View {
         ZStack {
             TimelineView(.periodic(from: .now, by: 1)) { context in
@@ -31,6 +39,7 @@ struct TimerScreen: View {
                             phase: engine.phase,
                             sessionIndex: engine.sessionIndex,
                             sessionsPerCycle: engine.sessionsPerCycle,
+                            nextPhaseDurationSeconds: nextPhaseDurationSeconds,
                             isAutoAdvancePending: engine.isAutoAdvancePending,
                             onStartNext: engine.onStartNext,
                             onSkipBreak: engine.skipUpcomingBreak,

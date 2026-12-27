@@ -86,6 +86,9 @@ struct SettingsSheetView: View {
         .preferredColorScheme(.dark)
         .tint(PassataPalette.accent(for: .focus, theme: store.settings.colourTheme))
         .onDisappear(perform: store.cancelPendingDurationChange)
+        #if os(macOS)
+        .frame(width: 560, height: 677)
+        #endif
     }
 
     private var header: some View {
@@ -544,6 +547,10 @@ private struct SettingsDetailPage<Content: View>: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(PassataPalette.colours(for: .focus, theme: theme).background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
+        #elseif os(macOS)
+        .toolbarBackground(PassataPalette.colours(for: .focus, theme: theme).background, for: .windowToolbar)
+        .toolbarBackground(.visible, for: .windowToolbar)
+        .frame(width: 560, height: 677)
         #endif
         .tint(.white)
     }

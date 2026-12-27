@@ -91,13 +91,18 @@ struct SettingsSheetView: View {
                         .padding(.horizontal, 16)
                 }
 
+                sectionHeader("Auto-Start")
+                groupContainer {
+                    ToggleRowView(label: "Auto-Start Breaks", isOn: autoStartBreaksBinding)
+                    rowDivider
+                    ToggleRowView(label: "Auto-Start Focus", isOn: autoStartFocusBinding)
+                }
+
                 sectionHeader("Notifications")
                 groupContainer {
                     ToggleRowView(label: "Sound", isOn: soundBinding)
                     rowDivider
                     ToggleRowView(label: "Haptics", isOn: hapticsBinding)
-                    rowDivider
-                    ToggleRowView(label: "Auto-Start Next Phase", isOn: autoStartBinding)
                     #if os(iOS)
                     rowDivider
                     ToggleRowView(label: "Respect Silent Mode", isOn: respectSilentModeBinding)
@@ -143,7 +148,7 @@ struct SettingsSheetView: View {
             }
         } message: { pending in
             if pending.isResetToDefaults {
-                Text("Reset all durations and sessions per cycle? The current phase needs to restart or use its new duration next session.")
+                Text("Reset all timer settings to defaults? The current phase needs to restart or use its new duration next session.")
             } else {
                 Text("Changing the current phase duration affects this session.")
             }
@@ -175,8 +180,12 @@ struct SettingsSheetView: View {
         Binding(get: { store.settings.hapticsOn }, set: { _ in store.toggleHaptics() })
     }
 
-    private var autoStartBinding: Binding<Bool> {
-        Binding(get: { store.settings.autoStartNext }, set: { _ in store.toggleAutoStart() })
+    private var autoStartBreaksBinding: Binding<Bool> {
+        Binding(get: { store.settings.autoStartBreaks }, set: { _ in store.toggleAutoStartBreaks() })
+    }
+
+    private var autoStartFocusBinding: Binding<Bool> {
+        Binding(get: { store.settings.autoStartFocus }, set: { _ in store.toggleAutoStartFocus() })
     }
 
     #if os(iOS)

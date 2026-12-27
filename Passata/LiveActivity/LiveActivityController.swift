@@ -21,7 +21,7 @@ actor LiveActivityController {
         sessionsPerCycle: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
-        autoStartNext: Bool
+        continuesAutomatically: Bool
     ) {
         relay.submit(StateChangeEvent(
             phase: phase,
@@ -29,7 +29,7 @@ actor LiveActivityController {
             sessionsPerCycle: sessionsPerCycle,
             render: render,
             kind: kind,
-            autoStartNext: autoStartNext
+            continuesAutomatically: continuesAutomatically
         ))
     }
 
@@ -50,7 +50,7 @@ actor LiveActivityController {
             await reconcileActiveActivity(content, staleDate: staleDate, status: .running)
         case .resumed, .paused, .reanchored:
             await publisher.update(content, staleDate: staleDate)
-        case .completed where !event.autoStartNext, .skipped, .reset:
+        case .completed where !event.continuesAutomatically, .skipped, .reset:
             await publisher.endImmediately(content)
         case .completed:
             await publisher.update(content, staleDate: staleDate)

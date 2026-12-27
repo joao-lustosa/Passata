@@ -4,5 +4,5 @@ nonisolated struct StateChangeEvent: Sendable {
     let sessionsPerCycle: Int
     let render: RenderState
     let kind: TimerEngine.TransitionKind
-    let autoStartNext: Bool
+    let continuesAutomatically: Bool
 }

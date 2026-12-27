@@ -197,7 +197,7 @@ final class LiveActivityControllerTests: XCTestCase {
         controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .resumed)
         controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .reanchored)
         controller.submit(phase: .focus, sessionIndex: 1, render: paused, kind: .paused)
-        controller.submit(phase: .focus, sessionIndex: 1, render: .complete, kind: .completed, autoStartNext: false)
+        controller.submit(phase: .focus, sessionIndex: 1, render: .complete, kind: .completed, continuesAutomatically: false)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .skipped)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: running, kind: .startedNext)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .reset)
@@ -287,7 +287,7 @@ private extension LiveActivityController {
         sessionIndex: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
-        autoStartNext: Bool = true
+        continuesAutomatically: Bool = true
     ) {
         submit(
             phase: phase,
@@ -295,7 +295,7 @@ private extension LiveActivityController {
             sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
             render: render,
             kind: kind,
-            autoStartNext: autoStartNext
+            continuesAutomatically: continuesAutomatically
         )
     }
 
@@ -406,7 +406,7 @@ final class PhaseCompletionControllerTests: XCTestCase {
         controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .paused)
         controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .reset)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .skipped)
-        controller.submit(phase: .shortBreak, sessionIndex: 1, render: .complete, kind: .completed, autoStartNext: false)
+        controller.submit(phase: .shortBreak, sessionIndex: 1, render: .complete, kind: .completed, continuesAutomatically: false)
         await waitUntil { notifier.snapshot().cancelCount == 4 }
         XCTAssertEqual(notifier.snapshot().cancelCount, 4)
     }
@@ -419,7 +419,7 @@ private extension PhaseCompletionController {
         sessionIndex: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
-        autoStartNext: Bool = true
+        continuesAutomatically: Bool = true
     ) {
         let boundaries: [PhaseBoundary]
         if case .running(_, let phaseEnd) = render {
@@ -433,7 +433,7 @@ private extension PhaseCompletionController {
             sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
             render: render,
             kind: kind,
-            autoStartNext: autoStartNext,
+            continuesAutomatically: continuesAutomatically,
             upcomingBoundaries: boundaries
         )
     }

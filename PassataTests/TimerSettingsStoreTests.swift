@@ -392,13 +392,14 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertEqual(transitions[0].2, currentRender)
     }
 
-    func testResetToDefaultsAppliesAtomicallyAndPreservesUnrelatedToggles() {
+    func testResetToDefaultsAppliesAtomicallyAndRestoresAllSettings() {
         var initialSettings = TimerSettings()
         initialSettings.durations = PhaseDurations(focusSeconds: 1_800, shortBreakSeconds: 420, longBreakSeconds: 1_020)
         initialSettings.sessionsPerCycle = 6
         initialSettings.soundOn = false
         initialSettings.hapticsOn = false
-        initialSettings.autoStartNext = false
+        initialSettings.autoStartBreaks = false
+        initialSettings.autoStartFocus = false
         initialSettings.respectSilentMode = false
         let persister = SettingsSpy(stored: initialSettings)
         let store = TimerSettingsStore(persister: persister)
@@ -420,10 +421,11 @@ final class TimerSettingsStoreTests: XCTestCase {
         store.resolvePendingDurationChange(restartCurrentPhase: false)
         XCTAssertEqual(store.settings.durations, .classic)
         XCTAssertEqual(store.settings.sessionsPerCycle, TimerSettings.classicSessionsPerCycle)
-        XCTAssertFalse(store.settings.soundOn)
-        XCTAssertFalse(store.settings.hapticsOn)
-        XCTAssertFalse(store.settings.autoStartNext)
-        XCTAssertFalse(store.settings.respectSilentMode)
+        XCTAssertTrue(store.settings.soundOn)
+        XCTAssertTrue(store.settings.hapticsOn)
+        XCTAssertTrue(store.settings.autoStartBreaks)
+        XCTAssertTrue(store.settings.autoStartFocus)
+        XCTAssertTrue(store.settings.respectSilentMode)
         XCTAssertEqual(engine.currentPhaseDuration, 1_800, "Apply Next Session retains the current captured duration")
         XCTAssertEqual(persister.saveCount, saveCountBeforeReset + 1)
     }
@@ -490,17 +492,19 @@ final class TimerSettingsStoreTests: XCTestCase {
 
         store.toggleSound()
         store.toggleHaptics()
-        store.toggleAutoStart()
+        store.toggleAutoStartBreaks()
+        store.toggleAutoStartFocus()
         store.toggleRespectSilentMode()
 
         XCTAssertFalse(store.settings.soundOn)
         XCTAssertFalse(store.settings.hapticsOn)
-        XCTAssertFalse(store.settings.autoStartNext)
+        XCTAssertFalse(store.settings.autoStartBreaks)
+        XCTAssertFalse(store.settings.autoStartFocus)
         XCTAssertFalse(engine.cycleRules.autoStartBreaks)
         XCTAssertFalse(engine.cycleRules.autoStartFocus)
         XCTAssertFalse(store.settings.respectSilentMode)
         XCTAssertEqual(persister.stored, store.settings)
-        XCTAssertEqual(persister.saveCount, 4)
+        XCTAssertEqual(persister.saveCount, 5)
     }
 
     func testChangingAutoStartWhileRunningReanchorsTheNotificationSchedule() {
@@ -514,16 +518,41 @@ final class TimerSettingsStoreTests: XCTestCase {
             stateChanges.append((phase, render, kind))
         }
 
-        store.toggleAutoStart()
+        store.toggleAutoStartBreaks()
 
-        XCTAssertFalse(store.settings.autoStartNext)
+        XCTAssertFalse(store.settings.autoStartBreaks)
+        XCTAssertTrue(store.settings.autoStartFocus)
         XCTAssertFalse(engine.cycleRules.autoStartBreaks)
-        XCTAssertFalse(engine.cycleRules.autoStartFocus)
+        XCTAssertTrue(engine.cycleRules.autoStartFocus)
         XCTAssertEqual(stateChanges.count, 1)
         XCTAssertEqual(stateChanges[0].0, .focus)
         XCTAssertEqual(stateChanges[0].2, .reanchored)
         guard case .running = stateChanges[0].1 else {
             return XCTFail("Changing auto-start while running should reschedule the active phase's notifications")
+        }
+    }
+
+    func testChangingAutoStartFocusWhileRunningReanchorsTheNotificationSchedule() {
+        let store = TimerSettingsStore(persister: SettingsSpy())
+        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        store.engine = engine
+        engine.start()
+
+        var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
+        engine.onStateChange = { phase, _, render, kind in
+            stateChanges.append((phase, render, kind))
+        }
+
+        store.toggleAutoStartFocus()
+
+        XCTAssertTrue(store.settings.autoStartBreaks)
+        XCTAssertFalse(store.settings.autoStartFocus)
+        XCTAssertTrue(engine.cycleRules.autoStartBreaks)
+        XCTAssertFalse(engine.cycleRules.autoStartFocus)
+        XCTAssertEqual(stateChanges.count, 1)
+        XCTAssertEqual(stateChanges[0].2, .reanchored)
+        guard case .running = stateChanges[0].1 else {
+            return XCTFail("Changing auto-start for focus should reschedule the active phase's notifications")
         }
     }
 

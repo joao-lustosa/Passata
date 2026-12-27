@@ -40,13 +40,17 @@ struct PassataApp: App {
         #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
         engine.onStateChange = { [weak engine] phase, sessionIndex, render, kind in
             guard let engine else { return }
+            let continuesAutomatically = engine.cycleRules.continuesAutomatically(
+                after: phase,
+                sessionIndex: sessionIndex
+            )
             liveActivityController.submit(
                 phase: phase,
                 sessionIndex: sessionIndex,
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                autoStartNext: store.settings.autoStartNext
+                continuesAutomatically: continuesAutomatically
             )
             let upcomingBoundaries = engine.status == .running ? engine.upcomingBoundaries : []
             phaseCompletionController.submit(
@@ -55,7 +59,7 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                autoStartNext: store.settings.autoStartNext,
+                continuesAutomatically: continuesAutomatically,
                 upcomingBoundaries: upcomingBoundaries
             )
             #if os(iOS)
@@ -71,7 +75,10 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: engine.currentRenderState,
                 kind: .started,
-                autoStartNext: store.settings.autoStartNext,
+                continuesAutomatically: engine.cycleRules.continuesAutomatically(
+                    after: engine.phase,
+                    sessionIndex: engine.sessionIndex
+                ),
                 upcomingBoundaries: engine.upcomingBoundaries
             )
         case .idle, .paused:
@@ -81,17 +88,23 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: engine.currentRenderState,
                 kind: .reset,
-                autoStartNext: store.settings.autoStartNext,
+                continuesAutomatically: engine.cycleRules.continuesAutomatically(
+                    after: engine.phase,
+                    sessionIndex: engine.sessionIndex
+                ),
                 upcomingBoundaries: []
             )
-        case .complete where !store.settings.autoStartNext:
+        case .complete where !engine.cycleRules.continuesAutomatically(
+            after: engine.phase,
+            sessionIndex: engine.sessionIndex
+        ):
             phaseCompletionController.submit(
                 phase: engine.phase,
                 sessionIndex: engine.sessionIndex,
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: engine.currentRenderState,
                 kind: .reset,
-                autoStartNext: false,
+                continuesAutomatically: false,
                 upcomingBoundaries: []
             )
         case .complete:

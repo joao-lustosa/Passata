@@ -60,8 +60,8 @@ enum DurationChangeRule {
     var cycleRules: CycleRules {
         CycleRules(
             sessionsPerCycle: settings.sessionsPerCycle,
-            autoStartBreaks: settings.autoStartNext,
-            autoStartFocus: settings.autoStartNext
+            autoStartBreaks: settings.autoStartBreaks,
+            autoStartFocus: settings.autoStartFocus
         )
     }
 
@@ -119,14 +119,12 @@ enum DurationChangeRule {
             hasRememberedDecision: decision != nil
            ) {
             pendingDurationChange = PendingDurationChange(phase: engine.phase, isResetToDefaults: true) { settings in
-                settings.durations = defaults.durations
-                settings.sessionsPerCycle = defaults.sessionsPerCycle
+                settings = defaults
             }
             return
         }
 
-        settings.durations = defaults.durations
-        settings.sessionsPerCycle = defaults.sessionsPerCycle
+        settings = defaults
         persistAndReanchor(syncIdlePhase: engine?.phase, decision: decision)
     }
 
@@ -169,8 +167,17 @@ enum DurationChangeRule {
         persister.save(settings)
     }
 
-    func toggleAutoStart() {
-        settings.autoStartNext.toggle()
+    func toggleAutoStartBreaks() {
+        settings.autoStartBreaks.toggle()
+        persistCycleRuleChange()
+    }
+
+    func toggleAutoStartFocus() {
+        settings.autoStartFocus.toggle()
+        persistCycleRuleChange()
+    }
+
+    private func persistCycleRuleChange() {
         persister.save(settings)
         if engine?.status == .running { engine?.reanchorSchedule() }
     }

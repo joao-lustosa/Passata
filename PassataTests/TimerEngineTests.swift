@@ -306,6 +306,37 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertFalse(rules.continuesAutomatically(after: .longBreak, sessionIndex: 4))
     }
 
+    func testEngineUsesDifferentAutoStartSettingsForBreaksAndFocus() async {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let clock = FakeDateProvider(now: now)
+        let delay = ManualAutoAdvanceDelay()
+        let rules = CycleRules(
+            sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
+            autoStartBreaks: false,
+            autoStartFocus: true
+        )
+        let engine = makeEngine(
+            clock: clock,
+            autoAdvanceDelay: delay,
+            durationProvider: TestDurationProvider(cycleRules: rules)
+        )
+
+        engine.start()
+        engine.onSkip()
+        XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.status, .idle, "A disabled break auto-start leaves the short break waiting")
+
+        engine.start()
+        clock.now = clock.now.addingTimeInterval(61)
+        engine.checkForCompletion()
+        await delay.waitForCallCount(1)
+        delay.resumeNext()
+        await Task.yield()
+
+        XCTAssertEqual(engine.phase, .focus)
+        XCTAssertEqual(engine.status, .running, "An enabled focus auto-start begins Focus 2 after the break")
+    }
+
     func testStartPauseAndResumeUseTheInjectedClock() {
         let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let store = RecordingTimerStateStore()
@@ -941,6 +972,10 @@ private final class TestDurationProvider: DurationProviding {
             autoStartBreaks: autoStartNext,
             autoStartFocus: autoStartNext
         )
+    }
+
+    init(cycleRules: CycleRules) {
+        self.cycleRules = cycleRules
     }
 
     func duration(for phase: Phase) -> Int {

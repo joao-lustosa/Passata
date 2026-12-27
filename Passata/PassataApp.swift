@@ -51,11 +51,28 @@ struct PassataApp: App {
         _screenAwakeController = State(initialValue: SystemScreenAwakeController())
     }
 
+    private var timerScreen: TimerScreen {
+        #if os(iOS)
+        return TimerScreen(
+            engine: engine,
+            store: store,
+            screenAwakeController: screenAwakeController,
+            onSceneBecameActive: {
+                Task { await runtime.reconcileActivitiesWhenAppBecomesActive() }
+            }
+        )
+        #else
+        return TimerScreen(engine: engine, store: store, screenAwakeController: screenAwakeController)
+        #endif
+    }
+
     private var timerScreenContent: some View {
-        TimerScreen(engine: engine, store: store, screenAwakeController: screenAwakeController)
-            #if os(macOS)
+        #if os(macOS)
+        timerScreen
             .frame(minWidth: 420, idealWidth: 500, minHeight: 620, idealHeight: 760)
-            #endif
+        #else
+        timerScreen
+        #endif
     }
 
     var body: some Scene {

@@ -26,8 +26,8 @@ nonisolated struct SystemPhaseCompletionNotifier: PhaseCompletionNotifying {
 
         for (index, boundary) in boundaries.prefix(notificationIdentifiers.count).enumerated() {
             let content = UNMutableNotificationContent()
-            content.title = title(for: boundary.phase)
-            content.body = body(for: boundary.phase)
+            content.title = String(localized: Self.title(for: boundary.phase))
+            content.body = String(localized: Self.body(for: boundary.phase))
             content.sound = .default
 
             let components = Calendar.current.dateComponents(
@@ -48,17 +48,17 @@ nonisolated struct SystemPhaseCompletionNotifier: PhaseCompletionNotifying {
         center.removePendingNotificationRequests(withIdentifiers: notificationIdentifiers)
     }
 
-    private func title(for phase: Phase) -> String {
+    static func title(for phase: Phase) -> LocalizedStringResource {
         switch phase {
-        case .focus: String(localized: "Focus session complete")
-        case .shortBreak, .longBreak: String(localized: "Break complete")
+        case .focus: "Focus session complete"
+        case .shortBreak, .longBreak: "Break complete"
         }
     }
 
-    private func body(for phase: Phase) -> String {
+    static func body(for phase: Phase) -> LocalizedStringResource {
         switch phase {
-        case .focus: String(localized: "Time for a break.")
-        case .shortBreak, .longBreak: String(localized: "Ready for your next focus session.")
+        case .focus: "Time for a break."
+        case .shortBreak, .longBreak: "Ready for your next focus session."
         }
     }
 }

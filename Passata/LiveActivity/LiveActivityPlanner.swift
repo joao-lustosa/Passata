@@ -37,6 +37,7 @@ nonisolated struct LiveActivityActivitySnapshot: Equatable, Sendable {
 nonisolated struct LiveActivityReconciliationPlan: Equatable, Sendable {
     let currentCard: LiveActivityCardPlan?
     let visibleActivityID: String?
+    let pendingCurrentActivityID: String?
     let bookedCardsToCancel: [String]
     let activeCardsToEnd: [String]
     let futureCardsToBook: [LiveActivityCardPlan]
@@ -45,7 +46,7 @@ nonisolated struct LiveActivityReconciliationPlan: Equatable, Sendable {
 }
 
 nonisolated enum LiveActivityPlanner {
-    static let maximumBookedCards = 0
+    static let maximumBookedCards = 7
 
     static func plan(
         phase: Phase,
@@ -74,9 +75,24 @@ nonisolated enum LiveActivityPlanner {
         ).prefix(max(0, maximumBookedCards))
         let desiredCards = [currentCard].compactMap { $0 } + futureCards
 
-        let matchingActivityIDs = Set(activities.compactMap { activity in
-            desiredCards.contains(where: { activity.card.matches($0) }) ? activity.id : nil
-        })
+        var matchingActivityIDs: Set<String> = []
+        var pendingCurrentActivityID: String?
+        for (index, desiredCard) in desiredCards.enumerated() {
+            let matchingActivities = activities.filter { $0.card.matches(desiredCard) }
+            let selectedActivity = matchingActivities.max { first, second in
+                let firstPriority = priority(for: first.lifecycle, isCurrent: index == 0)
+                let secondPriority = priority(for: second.lifecycle, isCurrent: index == 0)
+                if firstPriority == secondPriority {
+                    return first.card.relevanceDate < second.card.relevanceDate
+                }
+                return firstPriority < secondPriority
+            }
+            guard let selectedActivity else { continue }
+            matchingActivityIDs.insert(selectedActivity.id)
+            if index == 0, selectedActivity.lifecycle == .pending {
+                pendingCurrentActivityID = selectedActivity.id
+            }
+        }
         let matchingVisible = currentCard.flatMap { current in
             activities
                 .filter { $0.lifecycle != .pending && $0.card.matches(current) }
@@ -101,10 +117,18 @@ nonisolated enum LiveActivityPlanner {
         return LiveActivityReconciliationPlan(
             currentCard: currentCard,
             visibleActivityID: visibleActivityID,
+            pendingCurrentActivityID: pendingCurrentActivityID,
             bookedCardsToCancel: bookedCardsToCancel,
             activeCardsToEnd: activeCardsToEnd,
             futureCardsToBook: futureCardsToBook
         )
+    }
+
+    private static func priority(for lifecycle: PlannedActivityLifecycle, isCurrent: Bool) -> Int {
+        switch lifecycle {
+        case .pending: isCurrent ? 0 : 2
+        case .active, .stale: isCurrent ? 2 : 1
+        }
     }
 
     private static func currentCard(
@@ -142,7 +166,7 @@ nonisolated enum LiveActivityPlanner {
         upcomingBoundaries: [PhaseBoundary]
     ) -> [LiveActivityCardPlan] {
         guard upcomingBoundaries.count > 1 else { return [] }
-        return upcomingBoundaries.indices.dropFirst().map { index in
+        return stride(from: 2, to: upcomingBoundaries.count, by: 2).map { index in
             let boundary = upcomingBoundaries[index]
             let phaseStart = upcomingBoundaries[index - 1].phaseEnd
             let render = RenderState.running(phaseStart: phaseStart, phaseEnd: boundary.phaseEnd)

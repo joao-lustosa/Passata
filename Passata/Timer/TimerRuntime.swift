@@ -26,6 +26,54 @@ final class TimerRuntime {
 
     func reconcileBackgroundRefresh() async {
         BackgroundRefreshScheduler.reconcile(engine)
+        let continuesAutomatically = engine.cycleRules.continuesAutomatically(
+            after: engine.phase,
+            sessionIndex: engine.sessionIndex
+        )
+        if engine.status != .complete || !continuesAutomatically {
+            await liveActivityController.reconcileOnLaunch(
+                phase: engine.phase,
+                sessionIndex: engine.sessionIndex,
+                sessionsPerCycle: engine.sessionsPerCycle,
+                status: engine.status,
+                render: engine.currentRenderState,
+                cycleRules: engine.cycleRules,
+                upcomingBoundaries: engine.upcomingBoundaries
+            )
+        }
+        await liveActivityController.flush()
+        await phaseCompletionController.flush()
+    }
+
+    func reconcileActivitiesWhenAppBecomesActive() async {
+        engine.recomputeRemaining()
+        engine.checkForCompletion()
+        let continuesAutomatically = engine.cycleRules.continuesAutomatically(
+            after: engine.phase,
+            sessionIndex: engine.sessionIndex
+        )
+        if engine.status == .complete, continuesAutomatically {
+            await liveActivityController.flush()
+            await phaseCompletionController.flush()
+            return
+        }
+        await liveActivityController.reconcileWhenAppBecomesActive(
+            phase: engine.phase,
+            sessionIndex: engine.sessionIndex,
+            sessionsPerCycle: engine.sessionsPerCycle,
+            render: engine.currentRenderState,
+            cycleRules: engine.cycleRules,
+            upcomingBoundaries: engine.upcomingBoundaries
+        )
+        phaseCompletionController.submit(
+            phase: engine.phase,
+            sessionIndex: engine.sessionIndex,
+            sessionsPerCycle: engine.sessionsPerCycle,
+            render: engine.currentRenderState,
+            kind: .reconciled,
+            continuesAutomatically: continuesAutomatically,
+            upcomingBoundaries: engine.upcomingBoundaries
+        )
         await liveActivityController.flush()
         await phaseCompletionController.flush()
     }

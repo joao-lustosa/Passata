@@ -19,6 +19,8 @@ extension LiveActivityPublishing {
 extension Activity: @retroactive @unchecked Sendable {}
 
 nonisolated final class SystemLiveActivityPublisher: LiveActivityPublishing {
+    private static let silentSoundName = "PassataSilent.caf"
+
     nonisolated init() {}
 
     func activities() async -> [LiveActivityActivitySnapshot] {
@@ -40,10 +42,21 @@ nonisolated final class SystemLiveActivityPublisher: LiveActivityPublishing {
     }
 
     func request(_ card: LiveActivityCardPlan) throws -> String {
-        let activity = try Activity<PassataActivityAttributes>.request(
-            attributes: PassataActivityAttributes(),
-            content: Self.content(for: card)
-        )
+        let activity: Activity<PassataActivityAttributes>
+        if card.relevanceDate > .now {
+            activity = try Activity<PassataActivityAttributes>.request(
+                attributes: PassataActivityAttributes(),
+                content: Self.content(for: card),
+                style: .standard,
+                alertConfiguration: Self.alert(for: card.phase),
+                start: card.relevanceDate
+            )
+        } else {
+            activity = try Activity<PassataActivityAttributes>.request(
+                attributes: PassataActivityAttributes(),
+                content: Self.content(for: card)
+            )
+        }
         return activity.id
     }
 
@@ -73,6 +86,14 @@ nonisolated final class SystemLiveActivityPublisher: LiveActivityPublishing {
             ),
             staleDate: card.staleDate,
             relevanceScore: card.relevanceDate.timeIntervalSince1970
+        )
+    }
+
+    private static func alert(for phase: Phase) -> AlertConfiguration {
+        AlertConfiguration(
+            title: SystemPhaseCompletionNotifier.title(for: phase),
+            body: SystemPhaseCompletionNotifier.body(for: phase),
+            sound: .named(silentSoundName)
         )
     }
 

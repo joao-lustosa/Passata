@@ -57,7 +57,10 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(engine.controlFeedbackToken, 6)
         await delay.waitForCallCount(1)
         delay.resumeNext()
-        await Task.yield()
+        let completedPhase = engine.phase
+        for _ in 0..<10_000 where engine.phase == completedPhase {
+            await Task.yield()
+        }
         XCTAssertEqual(engine.controlFeedbackToken, 6)
     }
 
@@ -718,7 +721,10 @@ final class TimerEngineTests: XCTestCase {
             if index < expectedPhases.count - 1 {
                 await delay.waitForCallCount(index + 1)
                 delay.resumeNext()
-                await Task.yield()
+                let completedPhase = engine.phase
+                for _ in 0..<10_000 where engine.phase == completedPhase {
+                    await Task.yield()
+                }
             }
         }
 

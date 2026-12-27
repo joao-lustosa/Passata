@@ -172,7 +172,6 @@ struct LivingBackgroundView: View {
     }
 }
 
-
 private struct AnimatableCanvas<Content: View>: View, Animatable {
     var progress: Double
     let content: (Double) -> Content

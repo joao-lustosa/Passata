@@ -30,10 +30,10 @@ struct DurationStepperRowView: View {
                     .foregroundStyle(PassataPalette.accent(for: .focus, theme: theme))
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
-                    .accessibilityLabel(Text("Invalid \(label) value. \(validationError)"))
+                    .accessibilityLabel(Text("Invalid \(Text(label)) value. \(validationError)"))
             }
         }
-        .alert("Set \(label)", isPresented: $isShowingValueEntry) {
+        .alert(Text("Set \(Text(label))"), isPresented: $isShowingValueEntry) {
             TextField("Value", text: $typedValue)
                 #if os(iOS)
                 .keyboardType(.numbersAndPunctuation)
@@ -119,6 +119,10 @@ struct DurationStepperRowView: View {
         .passataMacHoverFeedback()
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
-        .accessibilityLabel(symbol == "minus" ? Text("Decrease \(label)") : Text("Increase \(label)"))
+        .accessibilityLabel(
+            symbol == "minus"
+                ? Text("Decrease \(Text(label))")
+                : Text("Increase \(Text(label))")
+        )
     }
 }

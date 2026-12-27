@@ -69,7 +69,8 @@ final class PassataUITests: XCTestCase {
         XCTAssertTrue(sessionLink.waitForExistence(timeout: 5))
         sessionLink.tap()
 
-        let increaseFocusButton = app.buttons.matching(identifier: "plus").firstMatch
+        let increaseFocusButton = app.buttons["Increase Focus"]
+        XCTAssertTrue(app.buttons["Decrease Focus"].waitForExistence(timeout: 5))
         XCTAssertTrue(increaseFocusButton.waitForExistence(timeout: 5))
         increaseFocusButton.tap()
 
@@ -83,5 +84,11 @@ final class PassataUITests: XCTestCase {
         screenshot.name = "Duration change prompt from Session page"
         screenshot.lifetime = .keepAlways
         add(screenshot)
+
+        prompt.buttons["Cancel"].tap()
+        let durationValue = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+ min$")).firstMatch
+        XCTAssertTrue(durationValue.waitForExistence(timeout: 5))
+        durationValue.tap()
+        XCTAssertTrue(app.alerts["Set Focus"].waitForExistence(timeout: 5))
     }
 }

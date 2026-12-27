@@ -299,6 +299,7 @@ private struct SessionSettingsView: View {
 
     var body: some View {
         SettingsDetailPage(title: "Session", store: store) {
+            CyclePreviewCard(settings: store.settings)
             SettingsCard {
                 durationRow(
                     label: "Focus",
@@ -514,7 +515,6 @@ private struct SettingsDetailPage<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                CyclePreviewCard(settings: store.settings)
                 content
             }
             .padding(20)

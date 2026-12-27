@@ -6,6 +6,19 @@ final class TimerRuntime {
     #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
     let liveActivityController: LiveActivityController
     let phaseCompletionController: PhaseCompletionController
+
+    var liveActivityCommands: LiveActivityCommands {
+        LiveActivityCommands { [weak self] command, phaseIdentifier, sessionIndex in
+            guard let self, let phase = Phase(rawValue: phaseIdentifier) else { return }
+            await self.performCardCommand(command, phase: phase, sessionIndex: sessionIndex)
+        }
+    }
+
+    private func performCardCommand(_ command: TimerCardCommand, phase: Phase, sessionIndex: Int) async {
+        engine.performCardCommand(command, expectedPhase: phase, expectedSession: sessionIndex)
+        await liveActivityController.flush()
+        await phaseCompletionController.flush()
+    }
     #endif
 
     init() {

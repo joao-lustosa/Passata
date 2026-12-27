@@ -7,6 +7,10 @@
 
 import SwiftUI
 
+#if canImport(AppIntents) && canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+import AppIntents
+#endif
+
 @main
 struct PassataApp: App {
     #if os(macOS)
@@ -21,6 +25,11 @@ struct PassataApp: App {
 
     init() {
         let runtime = TimerRuntime()
+
+        #if canImport(AppIntents) && canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+        let liveActivityCommands = runtime.liveActivityCommands
+        AppDependencyManager.shared.add(dependency: liveActivityCommands)
+        #endif
 
         #if os(macOS)
         // Keep completion and feedback running even when every window and popover is closed.

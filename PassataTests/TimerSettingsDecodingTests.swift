@@ -15,6 +15,7 @@ func preEditableDurationsBlobMigratesMinutesAndIgnoresPreset() throws {
     #expect(settings.sessionsPerCycle == TimerSettings.classicSessionsPerCycle)
     #expect(!settings.autoStartBreaks)
     #expect(!settings.autoStartFocus)
+    #expect(settings.longBreakEnabled)
     #expect(settings.soundOn == false)
     #expect(settings.hapticsOn == false)
     #expect(settings.respectSilentMode)
@@ -97,6 +98,7 @@ func timerSettingsEncodingRoundTrips() throws {
     expected.sessionsPerCycle = 7
     expected.autoStartBreaks = false
     expected.autoStartFocus = true
+    expected.longBreakEnabled = false
     expected.soundOn = false
     expected.hapticsOn = false
 
@@ -111,7 +113,7 @@ func timerSettingsEncodingRoundTrips() throws {
 @Test
 @MainActor
 func everyMissingTimerSettingsFieldDefaultsIndependently() throws {
-    let json = Data(#"{"durations":{"focusSeconds":2520,"shortBreakSeconds":420,"longBreakSeconds":1200},"sessionsPerCycle":6,"autoStartBreaks":false,"autoStartFocus":false,"soundOn":false,"hapticsOn":false,"respectSilentMode":false}"#.utf8)
+    let json = Data(#"{"durations":{"focusSeconds":2520,"shortBreakSeconds":420,"longBreakSeconds":1200},"sessionsPerCycle":6,"autoStartBreaks":false,"autoStartFocus":false,"longBreakEnabled":false,"soundOn":false,"hapticsOn":false,"respectSilentMode":false}"#.utf8)
     let decoder = JSONDecoder()
     let defaults = TimerSettings()
     let originalObject = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
@@ -120,6 +122,7 @@ func everyMissingTimerSettingsFieldDefaultsIndependently() throws {
         ("sessionsPerCycle", { $0.sessionsPerCycle = defaults.sessionsPerCycle }),
         ("autoStartBreaks", { $0.autoStartBreaks = defaults.autoStartBreaks }),
         ("autoStartFocus", { $0.autoStartFocus = defaults.autoStartFocus }),
+        ("longBreakEnabled", { $0.longBreakEnabled = defaults.longBreakEnabled }),
         ("soundOn", { $0.soundOn = defaults.soundOn }),
         ("hapticsOn", { $0.hapticsOn = defaults.hapticsOn }),
         ("respectSilentMode", { $0.respectSilentMode = defaults.respectSilentMode }),

@@ -12,22 +12,23 @@ func completionCopyMatchesPhaseProgress(
     phase: Phase, sessionIndex: Int, nextPhaseDurationSeconds: Int, title: String, autoAdvanceSubtitle: String,
     manualStartSubtitle: String, actionTitle: String
 ) {
-    #expect(CompletionCopy.title(for: phase) == title)
+    let rules = CycleRules(sessionsPerCycle: 4)
+    #expect(CompletionCopy.title(for: phase, sessionIndex: sessionIndex, cycleRules: rules) == title)
     #expect(CompletionCopy.subtitle(
         for: phase,
         sessionIndex: sessionIndex,
-        sessionsPerCycle: 4,
+        cycleRules: rules,
         nextPhaseDurationSeconds: nextPhaseDurationSeconds,
         isAutoAdvancePending: true
     ) == autoAdvanceSubtitle)
     #expect(CompletionCopy.subtitle(
         for: phase,
         sessionIndex: sessionIndex,
-        sessionsPerCycle: 4,
+        cycleRules: rules,
         nextPhaseDurationSeconds: nextPhaseDurationSeconds,
         isAutoAdvancePending: false
     ) == manualStartSubtitle)
-    #expect(CompletionCopy.actionTitle(for: phase, sessionIndex: sessionIndex, sessionsPerCycle: 4) == actionTitle)
+    #expect(CompletionCopy.actionTitle(for: phase, sessionIndex: sessionIndex, cycleRules: rules) == actionTitle)
 }
 
 @Test
@@ -36,7 +37,7 @@ func automaticCompletionMarkAnnouncesItsTitleAndUpcomingPhase() {
     #expect(CompletionCopy.automaticAdvanceAccessibilityLabel(
         for: .focus,
         sessionIndex: 2,
-        sessionsPerCycle: 4,
+        cycleRules: CycleRules(sessionsPerCycle: 4),
         nextPhaseDurationSeconds: 300
     ) == "Focus complete. Starting your short break…")
 }
@@ -47,7 +48,7 @@ func completionBreakRewardUsesTheConfiguredDuration() {
     #expect(CompletionCopy.subtitle(
         for: .focus,
         sessionIndex: 2,
-        sessionsPerCycle: 4,
+        cycleRules: CycleRules(sessionsPerCycle: 4),
         nextPhaseDurationSeconds: 330,
         isAutoAdvancePending: false
     ) == "You earned a 5:30 break.")
@@ -85,5 +86,26 @@ func skipBreakIsOfferedOnlyAfterFocusWhenNoAdvanceIsPending(
 ])
 @MainActor
 func doneForNowIsOfferedOnlyAfterTheCycleCompletes(phase: Phase, expected: Bool) {
-    #expect(CompletionCopy.showsDoneForNow(for: phase) == expected)
+    #expect(CompletionCopy.showsDoneForNow(
+        for: phase,
+        sessionIndex: phase == .longBreak ? 4 : 1,
+        cycleRules: CycleRules(sessionsPerCycle: 4)
+    ) == expected)
+}
+
+@Test
+@MainActor
+func finalShortBreakShowsCycleCompleteWhenLongBreakIsDisabled() {
+    let rules = CycleRules(sessionsPerCycle: 4, longBreakEnabled: false)
+
+    #expect(CompletionCopy.title(for: .shortBreak, sessionIndex: 4, cycleRules: rules) == "Cycle complete")
+    #expect(CompletionCopy.subtitle(
+        for: .shortBreak,
+        sessionIndex: 4,
+        cycleRules: rules,
+        nextPhaseDurationSeconds: 1_500,
+        isAutoAdvancePending: false
+    ) == "4 sessions done. Well earned.")
+    #expect(CompletionCopy.actionTitle(for: .shortBreak, sessionIndex: 4, cycleRules: rules) == "Start a new cycle")
+    #expect(CompletionCopy.showsDoneForNow(for: .shortBreak, sessionIndex: 4, cycleRules: rules))
 }

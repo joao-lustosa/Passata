@@ -11,7 +11,7 @@ struct TimerScreen: View {
     private var nextPhaseDurationSeconds: Int {
         let nextPhase = engine.phase.next(
             sessionIndex: engine.sessionIndex,
-            sessionsPerCycle: engine.sessionsPerCycle
+            rules: engine.cycleRules
         ).phase
         return store.duration(for: nextPhase)
     }
@@ -38,7 +38,7 @@ struct TimerScreen: View {
                         CompletionOverlayView(
                             phase: engine.phase,
                             sessionIndex: engine.sessionIndex,
-                            sessionsPerCycle: engine.sessionsPerCycle,
+                            cycleRules: engine.cycleRules,
                             nextPhaseDurationSeconds: nextPhaseDurationSeconds,
                             isAutoAdvancePending: engine.isAutoAdvancePending,
                             onStartNext: engine.onStartNext,

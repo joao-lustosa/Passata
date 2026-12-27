@@ -337,6 +337,94 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(engine.status, .running, "An enabled focus auto-start begins Focus 2 after the break")
     }
 
+    func testLongBreakDisabledStopsAfterTheFinalShortBreakAndCanStartAnotherCycle() async {
+        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let delay = ManualAutoAdvanceDelay()
+        let rules = CycleRules(sessionsPerCycle: 4, longBreakEnabled: false)
+        let engine = makeEngine(
+            clock: clock,
+            autoAdvanceDelay: delay,
+            durationProvider: TestDurationProvider(cycleRules: rules)
+        )
+        let expectedPhases: [Phase] = [
+            .focus, .shortBreak, .focus, .shortBreak,
+            .focus, .shortBreak, .focus, .shortBreak
+        ]
+
+        engine.start()
+        for (index, expectedPhase) in expectedPhases.enumerated() {
+            XCTAssertEqual(engine.phase, expectedPhase, "Phase \(index + 1)")
+            XCTAssertEqual(engine.sessionIndex, index / 2 + 1, "Phase \(index + 1)")
+            guard case .running(_, let phaseEnd) = engine.currentRenderState else {
+                return XCTFail("Phase \(index + 1) should be running before it completes")
+            }
+
+            clock.now = phaseEnd
+            engine.checkForCompletion()
+
+            if index < expectedPhases.count - 1 {
+                await delay.waitForCallCount(index + 1)
+                delay.resumeNext()
+                await Task.yield()
+            }
+        }
+
+        XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.sessionIndex, 4)
+        XCTAssertEqual(engine.status, .complete)
+        XCTAssertFalse(engine.isAutoAdvancePending)
+        XCTAssertFalse(rules.continuesAutomatically(after: engine.phase, sessionIndex: engine.sessionIndex))
+
+        engine.onStartNext()
+
+        XCTAssertEqual(engine.phase, .focus)
+        XCTAssertEqual(engine.sessionIndex, 1)
+        XCTAssertEqual(engine.status, .running)
+    }
+
+    func testCatchUpStopsAtFinalShortBreakWhenLongBreakIsDisabled() {
+        let boundary = Date(timeIntervalSinceReferenceDate: 1_000)
+        let now = boundary.addingTimeInterval(61)
+        let rules = CycleRules(sessionsPerCycle: 4, longBreakEnabled: false)
+        let engine = TimerEngine(
+            durationProvider: TestDurationProvider(cycleRules: rules),
+            dateProvider: FakeDateProvider(now: now),
+            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .focus,
+                status: .running,
+                sessionIndex: 4,
+                endDate: boundary,
+                pausedRemaining: nil
+            ))
+        )
+
+        XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.sessionIndex, 4)
+        XCTAssertEqual(engine.status, .complete)
+    }
+
+    func testNotificationBoundariesStopAfterFinalShortBreakWhenLongBreakIsDisabled() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let rules = CycleRules(sessionsPerCycle: 4, longBreakEnabled: false)
+        let engine = TimerEngine(
+            durationProvider: TestDurationProvider(cycleRules: rules),
+            dateProvider: FakeDateProvider(now: now),
+            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .focus,
+                status: .running,
+                sessionIndex: 1,
+                endDate: now.addingTimeInterval(120),
+                pausedRemaining: nil
+            ))
+        )
+
+        XCTAssertEqual(engine.upcomingBoundaries.map(\.phase), [
+            .focus, .shortBreak, .focus, .shortBreak,
+            .focus, .shortBreak, .focus, .shortBreak
+        ])
+        XCTAssertEqual(engine.upcomingBoundaries.last?.sessionIndex, 4)
+    }
+
     func testStartPauseAndResumeUseTheInjectedClock() {
         let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let store = RecordingTimerStateStore()

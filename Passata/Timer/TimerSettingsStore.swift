@@ -60,6 +60,7 @@ enum DurationChangeRule {
     var cycleRules: CycleRules {
         CycleRules(
             sessionsPerCycle: settings.sessionsPerCycle,
+            longBreakEnabled: settings.longBreakEnabled,
             autoStartBreaks: settings.autoStartBreaks,
             autoStartFocus: settings.autoStartFocus
         )
@@ -174,6 +175,11 @@ enum DurationChangeRule {
 
     func toggleAutoStartFocus() {
         settings.autoStartFocus.toggle()
+        persistCycleRuleChange()
+    }
+
+    func toggleLongBreakEnabled() {
+        settings.longBreakEnabled.toggle()
         persistCycleRuleChange()
     }
 

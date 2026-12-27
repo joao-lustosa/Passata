@@ -4,7 +4,7 @@ struct CompletionOverlayView: View {
     // Capture the completed phase so the outgoing overlay survives a change of phase.
     let phase: Phase
     let sessionIndex: Int
-    let sessionsPerCycle: Int
+    let cycleRules: CycleRules
     let nextPhaseDurationSeconds: Int
     let isAutoAdvancePending: Bool
     let onStartNext: () -> Void
@@ -12,21 +12,23 @@ struct CompletionOverlayView: View {
     let onDoneForNow: () -> Void
 
     private var title: String {
-        CompletionCopy.title(for: phase)
+        CompletionCopy.title(for: phase, sessionIndex: sessionIndex, cycleRules: cycleRules)
     }
+
+    private var sessionsPerCycle: Int { cycleRules.sessionsPerCycle }
 
     private var subtitle: String {
         CompletionCopy.subtitle(
             for: phase,
             sessionIndex: sessionIndex,
-            sessionsPerCycle: sessionsPerCycle,
+            cycleRules: cycleRules,
             nextPhaseDurationSeconds: nextPhaseDurationSeconds,
             isAutoAdvancePending: isAutoAdvancePending
         )
     }
 
     private var ctaLabel: String {
-        CompletionCopy.actionTitle(for: phase, sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
+        CompletionCopy.actionTitle(for: phase, sessionIndex: sessionIndex, cycleRules: cycleRules)
     }
 
     var body: some View {
@@ -42,7 +44,7 @@ struct CompletionOverlayView: View {
                                 CompletionCopy.automaticAdvanceAccessibilityLabel(
                                     for: phase,
                                     sessionIndex: sessionIndex,
-                                    sessionsPerCycle: sessionsPerCycle,
+                                    cycleRules: cycleRules,
                                     nextPhaseDurationSeconds: nextPhaseDurationSeconds
                                 )
                             )
@@ -82,7 +84,11 @@ struct CompletionOverlayView: View {
                             .buttonStyle(.plain)
                             .passataMacHoverFeedback()
 
-                            if CompletionCopy.showsDoneForNow(for: phase) {
+                            if CompletionCopy.showsDoneForNow(
+                                for: phase,
+                                sessionIndex: sessionIndex,
+                                cycleRules: cycleRules
+                            ) {
                                 Button(action: onDoneForNow) {
                                     Text("Done for now")
                                         .font(.body.weight(.semibold))
@@ -95,7 +101,10 @@ struct CompletionOverlayView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .passataMacHoverFeedback()
-                            } else if CompletionCopy.offersSkipBreak(for: phase, isAutoAdvancePending: false) {
+                            } else if CompletionCopy.offersSkipBreak(
+                                for: phase,
+                                isAutoAdvancePending: false
+                            ) {
                                 Button(action: onSkipBreak) {
                                     Text("Skip break")
                                         .font(.body.weight(.semibold))
@@ -207,8 +216,9 @@ private struct CompletionSessionDotsView: View {
 }
 
 enum CompletionCopy {
-    static func title(for phase: Phase) -> String {
-        switch phase {
+    static func title(for phase: Phase, sessionIndex: Int, cycleRules: CycleRules) -> String {
+        if cycleRules.endsCycle(after: phase, sessionIndex: sessionIndex) { return "Cycle complete" }
+        return switch phase {
         case .focus: "Focus complete"
         case .shortBreak: "Break complete"
         case .longBreak: "Cycle complete"
@@ -218,12 +228,14 @@ enum CompletionCopy {
     static func subtitle(
         for phase: Phase,
         sessionIndex: Int,
-        sessionsPerCycle: Int,
+        cycleRules: CycleRules,
         nextPhaseDurationSeconds: Int,
         isAutoAdvancePending: Bool
     ) -> String {
-        if phase == .longBreak { return "\(sessionsPerCycle) sessions done. Well earned." }
-        let next = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase
+        if cycleRules.endsCycle(after: phase, sessionIndex: sessionIndex) {
+            return "\(cycleRules.sessionsPerCycle) sessions done. Well earned."
+        }
+        let next = phase.next(sessionIndex: sessionIndex, rules: cycleRules).phase
         if isAutoAdvancePending {
             return switch next {
             case .focus: "Starting the next session…"
@@ -241,17 +253,17 @@ enum CompletionCopy {
     static func automaticAdvanceAccessibilityLabel(
         for phase: Phase,
         sessionIndex: Int,
-        sessionsPerCycle: Int,
+        cycleRules: CycleRules,
         nextPhaseDurationSeconds: Int
     ) -> String {
         let upcomingPhaseMessage = subtitle(
             for: phase,
             sessionIndex: sessionIndex,
-            sessionsPerCycle: sessionsPerCycle,
+            cycleRules: cycleRules,
             nextPhaseDurationSeconds: nextPhaseDurationSeconds,
             isAutoAdvancePending: true
         )
-        return "\(title(for: phase)). \(upcomingPhaseMessage)"
+        return "\(title(for: phase, sessionIndex: sessionIndex, cycleRules: cycleRules)). \(upcomingPhaseMessage)"
     }
 
     static func sessionDotsAccessibilityLabel(sessionIndex: Int, sessionsPerCycle: Int) -> String {
@@ -270,9 +282,9 @@ enum CompletionCopy {
         return "You earned a \(seconds.asClockString) break."
     }
 
-    static func actionTitle(for phase: Phase, sessionIndex: Int, sessionsPerCycle: Int) -> String {
-        if phase == .longBreak { return "Start a new cycle" }
-        return switch phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase {
+    static func actionTitle(for phase: Phase, sessionIndex: Int, cycleRules: CycleRules) -> String {
+        if cycleRules.endsCycle(after: phase, sessionIndex: sessionIndex) { return "Start a new cycle" }
+        return switch phase.next(sessionIndex: sessionIndex, rules: cycleRules).phase {
         case .focus: "Start Focus"
         case .shortBreak: "Start Short Break"
         case .longBreak: "Start Long Break"
@@ -283,8 +295,8 @@ enum CompletionCopy {
         phase == .focus && !isAutoAdvancePending
     }
 
-    static func showsDoneForNow(for phase: Phase) -> Bool {
-        phase == .longBreak
+    static func showsDoneForNow(for phase: Phase, sessionIndex: Int, cycleRules: CycleRules) -> Bool {
+        cycleRules.endsCycle(after: phase, sessionIndex: sessionIndex)
     }
 }
 
@@ -292,7 +304,7 @@ enum CompletionCopy {
     CompletionOverlayView(
         phase: .focus,
         sessionIndex: 2,
-        sessionsPerCycle: 4,
+        cycleRules: CycleRules(sessionsPerCycle: 4),
         nextPhaseDurationSeconds: PhaseDurations.classic.shortBreakSeconds,
         isAutoAdvancePending: false,
         onStartNext: {},

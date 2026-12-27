@@ -425,6 +425,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.settings.hapticsOn)
         XCTAssertTrue(store.settings.autoStartBreaks)
         XCTAssertTrue(store.settings.autoStartFocus)
+        XCTAssertTrue(store.settings.longBreakEnabled)
         XCTAssertTrue(store.settings.respectSilentMode)
         XCTAssertEqual(engine.currentPhaseDuration, 1_800, "Apply Next Session retains the current captured duration")
         XCTAssertEqual(persister.saveCount, saveCountBeforeReset + 1)
@@ -494,17 +495,20 @@ final class TimerSettingsStoreTests: XCTestCase {
         store.toggleHaptics()
         store.toggleAutoStartBreaks()
         store.toggleAutoStartFocus()
+        store.toggleLongBreakEnabled()
         store.toggleRespectSilentMode()
 
         XCTAssertFalse(store.settings.soundOn)
         XCTAssertFalse(store.settings.hapticsOn)
         XCTAssertFalse(store.settings.autoStartBreaks)
         XCTAssertFalse(store.settings.autoStartFocus)
+        XCTAssertFalse(store.settings.longBreakEnabled)
+        XCTAssertFalse(engine.cycleRules.longBreakEnabled)
         XCTAssertFalse(engine.cycleRules.autoStartBreaks)
         XCTAssertFalse(engine.cycleRules.autoStartFocus)
         XCTAssertFalse(store.settings.respectSilentMode)
         XCTAssertEqual(persister.stored, store.settings)
-        XCTAssertEqual(persister.saveCount, 5)
+        XCTAssertEqual(persister.saveCount, 6)
     }
 
     func testChangingAutoStartWhileRunningReanchorsTheNotificationSchedule() {
@@ -553,6 +557,30 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertEqual(stateChanges[0].2, .reanchored)
         guard case .running = stateChanges[0].1 else {
             return XCTFail("Changing auto-start for focus should reschedule the active phase's notifications")
+        }
+    }
+
+    func testChangingLongBreakRuleWhileRunningReanchorsTheNotificationSchedule() {
+        let store = TimerSettingsStore(persister: SettingsSpy())
+        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        store.engine = engine
+        engine.start()
+
+        var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
+        engine.onStateChange = { phase, _, render, kind in
+            stateChanges.append((phase, render, kind))
+        }
+
+        store.toggleLongBreakEnabled()
+
+        XCTAssertFalse(store.settings.longBreakEnabled)
+        XCTAssertFalse(engine.cycleRules.longBreakEnabled)
+        XCTAssertEqual(engine.phase, .focus)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(stateChanges.count, 1)
+        XCTAssertEqual(stateChanges[0].2, .reanchored)
+        guard case .running = stateChanges[0].1 else {
+            return XCTFail("Changing the long-break rule should reschedule future notifications")
         }
     }
 

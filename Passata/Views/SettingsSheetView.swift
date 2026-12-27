@@ -59,18 +59,20 @@ struct SettingsSheetView: View {
                         onValueSubmit: { store.typeDuration($0, affecting: .shortBreak) }
                     )
                     rowDivider
-                    DurationStepperRowView(
-                        label: "Long Break",
-                        valueLabel: store.settings.durations.longBreakSeconds.asDurationSettingLabel,
-                        entryValue: store.settings.durations.longBreakSeconds.asDurationInputString,
-                        entryPrompt: "Enter minutes or m:ss, from 0:30 to 60:00.",
-                        canDecrease: store.settings.durations.longBreakSeconds > DurationBounds.longBreak.lowerBound,
-                        canIncrease: store.settings.durations.longBreakSeconds < DurationBounds.longBreak.upperBound,
-                        onMinus: { store.adjustDuration(\.longBreakSeconds, delta: -DurationBounds.stepSeconds, in: DurationBounds.longBreak, affecting: .longBreak) },
-                        onPlus: { store.adjustDuration(\.longBreakSeconds, delta: DurationBounds.stepSeconds, in: DurationBounds.longBreak, affecting: .longBreak) },
-                        onValueSubmit: { store.typeDuration($0, affecting: .longBreak) }
-                    )
-                    rowDivider
+                    if store.settings.longBreakEnabled {
+                        DurationStepperRowView(
+                            label: "Long Break",
+                            valueLabel: store.settings.durations.longBreakSeconds.asDurationSettingLabel,
+                            entryValue: store.settings.durations.longBreakSeconds.asDurationInputString,
+                            entryPrompt: "Enter minutes or m:ss, from 0:30 to 60:00.",
+                            canDecrease: store.settings.durations.longBreakSeconds > DurationBounds.longBreak.lowerBound,
+                            canIncrease: store.settings.durations.longBreakSeconds < DurationBounds.longBreak.upperBound,
+                            onMinus: { store.adjustDuration(\.longBreakSeconds, delta: -DurationBounds.stepSeconds, in: DurationBounds.longBreak, affecting: .longBreak) },
+                            onPlus: { store.adjustDuration(\.longBreakSeconds, delta: DurationBounds.stepSeconds, in: DurationBounds.longBreak, affecting: .longBreak) },
+                            onValueSubmit: { store.typeDuration($0, affecting: .longBreak) }
+                        )
+                        rowDivider
+                    }
                     DurationStepperRowView(
                         label: "Sessions per cycle",
                         valueLabel: String(store.sessionsPerCycle),
@@ -82,6 +84,8 @@ struct SettingsSheetView: View {
                         onPlus: { store.adjustSessionsPerCycle(by: 1) },
                         onValueSubmit: { store.typeSessionsPerCycle($0) }
                     )
+                    rowDivider
+                    ToggleRowView(label: "Long Break", isOn: longBreakEnabledBinding)
                     rowDivider
                     Button("Reset to Defaults", action: store.resetToDefaults)
                         .buttonStyle(.plain)
@@ -186,6 +190,10 @@ struct SettingsSheetView: View {
 
     private var autoStartFocusBinding: Binding<Bool> {
         Binding(get: { store.settings.autoStartFocus }, set: { _ in store.toggleAutoStartFocus() })
+    }
+
+    private var longBreakEnabledBinding: Binding<Bool> {
+        Binding(get: { store.settings.longBreakEnabled }, set: { _ in store.toggleLongBreakEnabled() })
     }
 
     #if os(iOS)

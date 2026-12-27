@@ -169,9 +169,7 @@ struct SettingsSheetView: View {
     private var durationConfirmationBinding: Binding<Bool> {
         Binding(
             get: { store.pendingDurationChange != nil },
-            set: { isPresented in
-                if isPresented { return }
-            }
+            set: { _ in }
         )
     }
 

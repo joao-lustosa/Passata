@@ -248,6 +248,15 @@ private struct CyclePreviewCard: View {
 
     private var preview: CyclePreview { CyclePreview(settings: settings) }
 
+    private var totalDurationLabel: Text {
+        let totalMinutes = preview.totalSeconds / 60
+        let hours = totalMinutes / 60
+        let minutes = totalMinutes % 60
+        if hours == 0 { return Text("\(totalMinutes) min") }
+        if minutes == 0 { return Text("\(hours) h") }
+        return Text("\(hours) h \(minutes) min")
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
             cycleSummary
@@ -266,7 +275,7 @@ private struct CyclePreviewCard: View {
                 }
             }
             .frame(height: 8)
-            Text("\(preview.totalSeconds / 60) minutes total")
+            totalDurationLabel
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.7))
         }

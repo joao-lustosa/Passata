@@ -109,4 +109,19 @@ final class PassataUITests: XCTestCase {
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }
+
+    @MainActor
+    func testCyclePreviewShowsHoursAndMinutes() {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["Settings"].tap()
+
+        let cycleDuration = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "2 h 10 min")).firstMatch
+        XCTAssertTrue(cycleDuration.waitForExistence(timeout: 5))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "Cycle duration in hours and minutes"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+    }
 }

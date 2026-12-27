@@ -518,7 +518,9 @@ final class TimerEngineTests: XCTestCase {
             autoStartFocus: true
         )
         delay.resumeNext()
-        await Task.yield()
+        for _ in 0..<10_000 where events.count < 3 {
+            await Task.yield()
+        }
 
         XCTAssertEqual(engine.phase, .focus)
         XCTAssertEqual(engine.status, .complete)

@@ -63,7 +63,7 @@ struct TimerScreen: View {
                 LivingBackgroundView(
                     phase: engine.phase,
                     theme: store.settings.colourTheme,
-                    motion: .full,
+                    motion: store.settings.backgroundMotion,
                     timerIsRunning: engine.status == .running,
                     transitionOrigin: anchor.map { geometry[$0] }
                 )

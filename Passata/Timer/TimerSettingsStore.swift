@@ -189,6 +189,12 @@ enum DurationChangeRule {
         persister.save(settings)
     }
 
+    func setBackgroundMotion(_ motion: BackgroundMotion) {
+        guard settings.backgroundMotion != motion else { return }
+        settings.backgroundMotion = motion
+        persister.save(settings)
+    }
+
     private func persistCycleRuleChange() {
         persister.save(settings)
         if engine?.status == .running { engine?.reanchorSchedule() }

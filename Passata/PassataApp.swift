@@ -164,9 +164,17 @@ struct PassataApp: App {
         .windowStyle(.hiddenTitleBar)
 
         MenuBarExtra {
-            MenuBarExtraContentView(engine: engine, theme: store.settings.colourTheme)
+            MenuBarExtraContentView(
+                engine: engine,
+                theme: store.settings.colourTheme,
+                motion: store.settings.backgroundMotion
+            )
         } label: {
-            MenuBarExtraContentView(engine: engine, theme: store.settings.colourTheme).label
+            MenuBarExtraContentView(
+                engine: engine,
+                theme: store.settings.colourTheme,
+                motion: store.settings.backgroundMotion
+            ).label
         }
         .menuBarExtraStyle(.window)
         #else

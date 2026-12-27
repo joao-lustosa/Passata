@@ -4,6 +4,7 @@ import SwiftUI
 struct MenuBarExtraContentView: View {
     let engine: TimerEngine
     var theme: ColourTheme = .tomato
+    var motion: BackgroundMotion = .off
 
     @State private var isShowingRestartCycleConfirmation = false
     @Namespace private var controlGlassNamespace
@@ -47,7 +48,7 @@ struct MenuBarExtraContentView: View {
             LivingBackgroundView(
                 phase: engine.phase,
                 theme: theme,
-                motion: .off,
+                motion: motion,
                 timerIsRunning: engine.status == .running
             )
 

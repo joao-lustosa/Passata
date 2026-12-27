@@ -111,6 +111,14 @@ struct SettingsSheetView: View {
                     }
                     .padding(.horizontal, 16)
                     .frame(minHeight: 52)
+                    rowDivider
+                    Picker("Background motion", selection: backgroundMotionBinding) {
+                        ForEach(BackgroundMotion.allCases, id: \.self) { motion in
+                            Text(motion.displayName).tag(motion)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 52)
                 }
 
                 sectionHeader("Notifications")
@@ -209,6 +217,10 @@ struct SettingsSheetView: View {
 
     private var colourThemeBinding: Binding<ColourTheme> {
         Binding(get: { store.settings.colourTheme }, set: store.setColourTheme)
+    }
+
+    private var backgroundMotionBinding: Binding<BackgroundMotion> {
+        Binding(get: { store.settings.backgroundMotion }, set: store.setBackgroundMotion)
     }
 
     #if os(iOS)

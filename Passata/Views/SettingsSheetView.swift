@@ -167,7 +167,12 @@ struct SettingsSheetView: View {
     }
 
     private var durationConfirmationBinding: Binding<Bool> {
-        .constant(store.pendingDurationChange != nil)
+        Binding(
+            get: { store.pendingDurationChange != nil },
+            set: { isPresented in
+                if isPresented { return }
+            }
+        )
     }
 
     private func closeSettings() {

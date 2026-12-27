@@ -10,45 +10,9 @@
       "value": {
         "solid": "extended-srgb:0.09020,0.05882,0.06275,1"
       }
-    },
-    {
-      "appearance": "tinted",
-      "value": {
-        "solid": "extended-srgb:0.10980,0.10980,0.11765,1"
-      }
     }
   ],
   "groups": [
-    {
-      "name": "Clock details",
-      "layers": [
-        {
-          "name": "Clock details",
-          "image-name": "tomato-clock-details.png"
-        }
-      ]
-    },
-    {
-      "name": "Tomato body",
-      "layers": [
-        {
-          "name": "Tomato body",
-          "image-name-specializations": [
-            {
-              "value": "tomato-body-light.png"
-            },
-            {
-              "appearance": "dark",
-              "value": "tomato-body-dark.png"
-            },
-            {
-              "appearance": "tinted",
-              "value": "tomato-body-tinted.png"
-            }
-          ]
-        }
-      ]
-    },
     {
       "name": "Leaves and stem",
       "layers": [
@@ -67,6 +31,24 @@
               "value": "tomato-leaves-tinted.png"
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "Clock details",
+      "layers": [
+        {
+          "name": "Clock details",
+          "image-name": "tomato-clock-details.png"
+        }
+      ]
+    },
+    {
+      "name": "Tomato body",
+      "layers": [
+        {
+          "name": "Tomato body",
+          "image-name": "tomato-body-light.png"
         }
       ]
     }

@@ -197,6 +197,14 @@ import Observation
             return
         }
 
+        if case .complete = state,
+           cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) {
+            cancelPendingAutoAdvance()
+            transitionToNextPhase(autoStart: true)
+            emitStateChange(.reanchored)
+            return
+        }
+
         switch command {
         case .pause:
             _ = applyPause(recordsControlFeedback: false, emitsStateChange: false)

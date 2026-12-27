@@ -313,6 +313,37 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(engine.controlFeedbackToken, feedbackToken)
     }
 
+    func testCardCommandDuringFinishAnimationStartsNextPhaseAndCancelsAutoAdvance() async {
+        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let delay = ManualAutoAdvanceDelay()
+        let engine = makeEngine(clock: clock, autoAdvanceDelay: delay)
+        engine.start()
+        guard case .running(_, let phaseEnd) = engine.state else {
+            return XCTFail("Timer should be running")
+        }
+
+        clock.now = phaseEnd.addingTimeInterval(0.5)
+        engine.checkForCompletion()
+        await delay.waitForCallCount(1)
+        XCTAssertEqual(engine.status, .complete)
+        XCTAssertTrue(engine.isAutoAdvancePending)
+
+        var events: [TimerEngine.TransitionKind] = []
+        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+        let feedbackToken = engine.controlFeedbackToken
+        engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
+        await delay.waitForCancellationCount(1)
+
+        XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.sessionIndex, 1)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(engine.remainingSeconds, 60)
+        XCTAssertFalse(engine.isAutoAdvancePending)
+        XCTAssertEqual(events.count, 1)
+        if case .reanchored = events[0] {} else { XCTFail("The card should receive one running phase reanchor") }
+        XCTAssertEqual(engine.controlFeedbackToken, feedbackToken)
+    }
+
     func testCardCommandRejectsACommandForAnotherPhaseOccurrence() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let engine = makeEngine(clock: FakeDateProvider(now: now))

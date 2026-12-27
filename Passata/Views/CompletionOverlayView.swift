@@ -33,6 +33,7 @@ struct CompletionOverlayView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let contentWidth = min(420, max(0, geometry.size.width - 48))
             ScrollView {
                 VStack(spacing: 24) {
                     if isAutoAdvancePending {
@@ -41,6 +42,7 @@ struct CompletionOverlayView: View {
                     } else {
                         Text("Session \(sessionIndex) of \(Phase.displayedSessionCount(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))")
                             .font(.subheadline.weight(.semibold))
+                            .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         VStack(spacing: 16) {
                             CompletionCheckmark(isAnimating: false, colour: checkmarkColour)
@@ -48,15 +50,18 @@ struct CompletionOverlayView: View {
                                 .accessibilityHidden(true)
                             Text(title)
                                 .font(.largeTitle.bold())
+                                .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityAddTraits(.isHeader)
                             Text(subtitle)
                                 .font(.body)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                         VStack(spacing: 12) {
                             Button(action: onStartNext) {
                                 Text(ctaLabel)
                                     .font(.title3.bold())
+                                    .fixedSize(horizontal: false, vertical: true)
                                     .foregroundStyle(.black)
                                     .padding(12)
                                     .frame(maxWidth: .infinity, minHeight: 64)
@@ -67,7 +72,10 @@ struct CompletionOverlayView: View {
                             .passataMacHoverFeedback()
 
                             if CompletionCopy.showsDoneForNow(for: phase) {
-                                Button("Done for now", action: onDoneForNow)
+                                Button(action: onDoneForNow) {
+                                    Text("Done for now")
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                                     .font(.body.weight(.semibold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 18)
@@ -77,7 +85,10 @@ struct CompletionOverlayView: View {
                                     .glassEffect(.regular.interactive(), in: Capsule())
                                     .passataMacHoverFeedback()
                             } else if CompletionCopy.offersSkipBreak(for: phase, isAutoAdvancePending: false) {
-                                Button("Skip break", action: onSkipBreak)
+                                Button(action: onSkipBreak) {
+                                    Text("Skip break")
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
                                     .font(.body.weight(.semibold))
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 18)
@@ -92,12 +103,13 @@ struct CompletionOverlayView: View {
                 }
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.white)
-                .frame(maxWidth: 420)
+                .frame(maxWidth: contentWidth)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 24)
-                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                .frame(width: geometry.size.width, minHeight: geometry.size.height)
                 .environment(\.colorScheme, .dark)
             }
+            .frame(width: geometry.size.width, height: geometry.size.height)
             .scrollBounceBehavior(.basedOnSize)
         }
         .accessibilityElement(children: .contain)

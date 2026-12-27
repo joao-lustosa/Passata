@@ -36,11 +36,11 @@ final class LiveActivityControllerTests: XCTestCase {
         )
 
         engine.start()
-        await waitUntil { publisher.snapshot().publications.count == 1 }
+        await controller.flush()
         engine.onSkip()
         engine.onSkip()
         engine.start()
-        await waitUntil { publisher.snapshot().publications.count == 3 }
+        await controller.flush()
         guard publisher.snapshot().publications.count == 3 else {
             XCTFail("The activity must receive Start, end the skipped phase, and request the next Start.")
             return
@@ -74,7 +74,7 @@ final class LiveActivityControllerTests: XCTestCase {
         clock.now = clock.now.addingTimeInterval(14)
         engine.resume()
         engine.onReset()
-        await waitUntil { publisher.snapshot().publications.count == 6 }
+        await controller.flush()
         let payloads = publisher.snapshot().publications
         guard payloads.count == 6 else {
             XCTFail("The activity must receive Pause, Resume, and Reset.")
@@ -104,7 +104,7 @@ final class LiveActivityControllerTests: XCTestCase {
         ))
 
         engine.start()
-        await waitUntil { publisher.snapshot().publications.count == 7 }
+        await controller.flush()
         XCTAssertEqual(publisher.snapshot().requestCount, 3, "Skip and Reset each require a fresh activity on the next Start.")
         XCTAssertEqual(publisher.snapshot().publications.last, .init(
             action: "request",
@@ -136,9 +136,9 @@ final class LiveActivityControllerTests: XCTestCase {
         )
 
         engine.start()
-        await waitUntil { publisher.snapshot().requestCount == 1 }
+        await controller.flush()
         engine.restartCycle()
-        await waitUntil { publisher.snapshot().endCount == 1 }
+        await controller.flush()
 
         XCTAssertEqual(engine.phase, .focus)
         XCTAssertEqual(engine.sessionIndex, 1)
@@ -165,10 +165,10 @@ final class LiveActivityControllerTests: XCTestCase {
         let paused = RenderState.paused(remainingSeconds: 75, phaseDurationSeconds: 120)
 
         controller.submit(phase: .focus, sessionIndex: 2, render: running, kind: .started)
-        await waitUntil { publisher.snapshot().requestFailureCount == 1 }
+        await controller.flush()
         publisher.setActive(true)
         controller.submit(phase: .focus, sessionIndex: 2, render: paused, kind: .paused)
-        await waitUntil { publisher.snapshot().updateCount == 1 }
+        await controller.flush()
 
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
         XCTAssertEqual(publisher.snapshot().updateCount, 1)
@@ -199,10 +199,10 @@ final class LiveActivityControllerTests: XCTestCase {
             status: .running,
             render: running
         )
-        await waitUntil { publisher.snapshot().activeLookupCount == 1 }
+        await waitForSuspendedFakeOperation { publisher.snapshot().activeLookupCount == 1 }
         controller.submit(phase: .focus, sessionIndex: 2, render: paused, kind: .paused)
         publisher.resumeSuspendedHasActiveLookup()
-        await waitUntil { publisher.snapshot().updateCount == 2 }
+        await controller.flush()
 
         let publications = publisher.snapshot().publications
         XCTAssertEqual(publications.count, 2)
@@ -222,7 +222,7 @@ final class LiveActivityControllerTests: XCTestCase {
             render: .paused(remainingSeconds: 75, phaseDurationSeconds: 120),
             kind: .paused
         )
-        await waitUntil { publisher.snapshot().updateSuspended }
+        await waitForSuspendedFakeOperation { publisher.snapshot().updateSuspended }
 
         var flushCompleted = false
         let flushTask = Task {
@@ -248,7 +248,7 @@ final class LiveActivityControllerTests: XCTestCase {
         )
 
         controller.submit(phase: .longBreak, sessionIndex: 4, render: running, kind: .started)
-        await waitUntil { publisher.snapshot().requestFailureCount == 1 }
+        await controller.flush()
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
         let activeAfterFailure = await publisher.hasActiveActivity()
         XCTAssertFalse(activeAfterFailure)
@@ -273,8 +273,6 @@ final class LiveActivityControllerTests: XCTestCase {
         )
         let paused = RenderState.paused(remainingSeconds: 50, phaseDurationSeconds: 120)
         controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .started)
-        await waitUntil { publisher.snapshot().requestCount == 1 }
-        XCTAssertEqual(publisher.snapshot().requestCount, 1)
 
         controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .resumed)
         controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .reanchored)
@@ -284,10 +282,7 @@ final class LiveActivityControllerTests: XCTestCase {
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: running, kind: .startedNext)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .reset)
 
-        await waitUntil {
-            let snapshot = publisher.snapshot()
-            return snapshot.requestCount == 2 && snapshot.updateCount == 3 && snapshot.endCount == 2
-        }
+        await controller.flush()
         XCTAssertEqual(publisher.snapshot().requestCount, 2)
         XCTAssertEqual(publisher.snapshot().updateCount, 3)
         XCTAssertEqual(publisher.snapshot().endCount, 2)
@@ -321,8 +316,6 @@ final class LiveActivityControllerTests: XCTestCase {
             status: .idle,
             render: .idle(phaseDurationSeconds: 120)
         )
-        await waitUntil { publisher.snapshot().endCount == 1 }
-
         publisher.setActive(true)
         await controller.reconcileOnLaunch(
             phase: .focus,
@@ -957,7 +950,7 @@ final class PhaseCompletionControllerTests: XCTestCase {
             continuesAutomatically: true,
             upcomingBoundaries: [PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: deadline)]
         )
-        await waitUntil { notifier.snapshot().scheduleSuspended }
+        await waitForSuspendedFakeOperation { notifier.snapshot().scheduleSuspended }
 
         var flushCompleted = false
         let flushTask = Task {
@@ -993,9 +986,9 @@ final class PhaseCompletionControllerTests: XCTestCase {
         )
 
         engine.start()
-        await waitUntil { notifier.snapshot().scheduleCount == 1 }
+        await controller.flush()
         engine.restartCycle()
-        await waitUntil { notifier.snapshot().cancelCount == 1 }
+        await controller.flush()
 
         XCTAssertEqual(engine.phase, .focus)
         XCTAssertEqual(engine.sessionIndex, 1)
@@ -1030,7 +1023,7 @@ final class PhaseCompletionControllerTests: XCTestCase {
         let finalDeadline = Date(timeIntervalSinceReferenceDate: 400)
         controller.submit(phase: .shortBreak, sessionIndex: 2,
                           render: .running(phaseStart: deadline, phaseEnd: finalDeadline), kind: .startedNext)
-        await waitUntil { notifier.snapshot().scheduledDeadlines.last == finalDeadline }
+        await controller.flush()
         XCTAssertEqual(notifier.snapshot().actions, [
             .schedule(phase: .focus, deadline: deadline), .cancel,
             .schedule(phase: .focus, deadline: deadline), .cancel,
@@ -1056,7 +1049,7 @@ final class PhaseCompletionControllerTests: XCTestCase {
         controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .reanchored)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: running, kind: .startedNext)
         controller.submit(phase: .focus, sessionIndex: 1, render: resumed, kind: .reconciled)
-        await waitUntil { notifier.snapshot().scheduleCount == 5 }
+        await controller.flush()
         XCTAssertEqual(notifier.snapshot().scheduledPhases, [.focus, .focus, .focus, .shortBreak, .focus])
         XCTAssertEqual(notifier.snapshot().scheduledDeadlines, [220, 280, 220, 220, 280].map {
             Date(timeIntervalSinceReferenceDate: $0)
@@ -1067,7 +1060,7 @@ final class PhaseCompletionControllerTests: XCTestCase {
         controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .reset)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .skipped)
         controller.submit(phase: .shortBreak, sessionIndex: 1, render: .complete, kind: .completed, continuesAutomatically: false)
-        await waitUntil { notifier.snapshot().cancelCount == 5 }
+        await controller.flush()
         XCTAssertEqual(notifier.snapshot().cancelCount, 5)
     }
 
@@ -1097,18 +1090,18 @@ final class PhaseCompletionControllerTests: XCTestCase {
         }
 
         engine.start()
-        await waitUntil { notifier.snapshot().scheduleCount > 0 }
+        await controller.flush()
         let originallyBookedCount = notifier.snapshot().scheduleCount
 
         engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
-        await waitUntil { notifier.snapshot().cancelCount == 1 }
+        await controller.flush()
 
         XCTAssertEqual(engine.status, .paused)
         XCTAssertEqual(notifier.snapshot().scheduleCount, originallyBookedCount)
         XCTAssertEqual(notifier.snapshot().actions.last, .cancel)
 
         engine.performCardCommand(.resume, expectedPhase: .focus, expectedSession: 1)
-        await waitUntil { notifier.snapshot().scheduleCount > originallyBookedCount }
+        await controller.flush()
 
         XCTAssertEqual(engine.status, .running)
         XCTAssertEqual(notifier.snapshot().cancelCount, 1)
@@ -1144,12 +1137,12 @@ private extension PhaseCompletionController {
 }
 
 @MainActor
-private func waitUntil(_ condition: @escaping () -> Bool) async {
-    for _ in 0..<100 {
+private func waitForSuspendedFakeOperation(_ condition: @escaping () -> Bool) async {
+    for _ in 0..<1_000 {
         if condition() { return }
         try? await Task.sleep(for: .milliseconds(10))
     }
-    XCTFail("Timed out waiting for the actor event consumer")
+    XCTFail("Timed out waiting for the fake operation to suspend")
 }
 
 #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)

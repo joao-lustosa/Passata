@@ -166,7 +166,7 @@ enum CompletionCopy {
 
     static func actionTitle(for phase: Phase, sessionIndex: Int, sessionsPerCycle: Int) -> String {
         if phase == .longBreak { return "Start a new cycle" }
-        switch phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase {
+        return switch phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle).phase {
         case .focus: "Start Focus"
         case .shortBreak: "Start Short Break"
         case .longBreak: "Start Long Break"

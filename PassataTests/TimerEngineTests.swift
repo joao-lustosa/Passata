@@ -655,7 +655,10 @@ final class TimerEngineTests: XCTestCase {
         engine.checkForCompletion()
         await delay.waitForCallCount(1)
         delay.resumeNext()
-        await Task.yield()
+        let completedPhase = engine.phase
+        for _ in 0..<10_000 where engine.phase == completedPhase {
+            await Task.yield()
+        }
 
         XCTAssertEqual(engine.phase, .focus)
         XCTAssertEqual(engine.status, .running, "An enabled focus auto-start begins Focus 2 after the break")

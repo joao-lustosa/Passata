@@ -437,7 +437,7 @@ private struct LookSettingsView: View {
     }
 
     private var backgroundMotionBinding: Binding<BackgroundMotion> {
-        Binding(get: { store.settings.backgroundMotion }, set: store.setBackgroundMotion)
+        Binding(get: { store.settings.backgroundMotion }, set: { store.setBackgroundMotion($0) })
     }
 }
 

@@ -197,6 +197,7 @@ enum DurationChangeRule {
 
     private func persistCycleRuleChange() {
         persister.save(settings)
+        engine?.cancelPendingAutomaticAdvanceIfDisabled()
         if engine?.status == .running { engine?.reanchorSchedule() }
     }
 
@@ -239,6 +240,7 @@ enum DurationChangeRule {
         decision: DurationChangeDecision? = nil
     ) {
         persister.save(settings)
+        engine?.cancelPendingAutomaticAdvanceIfDisabled()
         updateEngineAfterDurationChange(for: phase, decision: decision)
     }
 

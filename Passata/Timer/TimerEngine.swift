@@ -20,6 +20,7 @@ import Observation
     private(set) var remainingSeconds: Int
     private(set) var controlFeedbackToken = 0
     private(set) var isAutoAdvancePending = false
+    @ObservationIgnored private var pendingAutoAdvanceEndDate: Date?
     var onPhaseCompleted: (() -> Void)?
     enum TransitionKind { case started, resumed, paused, completed, skipped, startedNext, reset, reconciled, reanchored }
     var onStateChange: ((_ phase: Phase, _ sessionIndex: Int, _ render: RenderState, _ kind: TransitionKind) -> Void)?
@@ -68,6 +69,12 @@ import Observation
                 recomputeRemaining()
             }
             checkForCompletion()
+            if snapshot.status == .complete,
+               let pendingEndDate = snapshot.endDate,
+               cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) {
+                pendingAutoAdvanceEndDate = pendingEndDate
+                reconcileMissedPhases(from: pendingEndDate, through: dateProvider.now, emitsStateChange: false)
+            }
         } else {
             phase = .focus
             state = .idle
@@ -175,33 +182,19 @@ import Observation
         expectedSession: Int
     ) {
         if case .running(_, let phaseEnd) = state, phaseEnd <= dateProvider.now {
-            let phaseBeforeCatchUp = phase
-            let sessionBeforeCatchUp = sessionIndex
             let now = dateProvider.now
             reconcileMissedPhases(from: phaseEnd, through: now, emitsStateChange: false)
-            if now.timeIntervalSince(phaseEnd) <= completionLatenessTolerance,
-               status == .running,
-               phase != phaseBeforeCatchUp || sessionIndex != sessionBeforeCatchUp {
-                let phaseDuration = currentPhaseDuration
-                state = .running(
-                    phaseDuration: phaseDuration,
-                    endDate: now.addingTimeInterval(TimeInterval(phaseDuration))
-                )
-                remainingSeconds = phaseDuration
-                persist()
-            }
+        }
+
+        if case .complete = state,
+           let pendingEndDate = pendingAutoAdvanceEndDate,
+           cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) {
+            cancelPendingAutoAdvance()
+            reconcileMissedPhases(from: pendingEndDate, through: dateProvider.now, emitsStateChange: false)
         }
 
         guard phase == expectedPhase, sessionIndex == expectedSession else {
             emitCardCommandReconciliation()
-            return
-        }
-
-        if case .complete = state,
-           cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) {
-            cancelPendingAutoAdvance()
-            transitionToNextPhase(autoStart: true)
-            emitStateChange(.reanchored)
             return
         }
 
@@ -269,12 +262,13 @@ import Observation
     }
 
     private func completeLivePhase() {
+        guard case .running(_, let phaseEndDate) = state else { return }
         advancePhaseOccurrence()
         remainingSeconds = 0
         state = .complete
         onPhaseCompleted?()
+        scheduleAutoAdvanceIfNeeded(after: phaseEndDate)
         persist()
-        scheduleAutoAdvanceIfNeeded()
         emitStateChange(.completed)
     }
 
@@ -284,30 +278,19 @@ import Observation
         emitsStateChange: Bool = true
     ) {
         advancePhaseOccurrence()
-        var landedPhase = phase
-        var landedSessionIndex = sessionIndex
-        var boundary = firstBoundary
-        var landedPhaseDuration = 0
-
-        while true {
-            guard cycleRules.continuesAutomatically(after: landedPhase, sessionIndex: landedSessionIndex) else { break }
-            let next = landedPhase.next(sessionIndex: landedSessionIndex, rules: cycleRules)
-            let nextDuration = durationProvider.duration(for: next.phase)
-            let nextBoundary = boundary.addingTimeInterval(TimeInterval(nextDuration))
-            landedPhase = next.phase
-            landedSessionIndex = next.sessionIndex
-            boundary = nextBoundary
-            landedPhaseDuration = nextDuration
-            if nextBoundary > now {
-                break
-            }
+        var phaseEnd = firstBoundary
+        while phaseEnd <= now,
+              cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) {
+            let next = phase.next(sessionIndex: sessionIndex, rules: cycleRules)
+            phase = next.phase
+            sessionIndex = next.sessionIndex
+            phaseEnd = phaseEnd.addingTimeInterval(TimeInterval(durationProvider.duration(for: phase)))
         }
 
-        phase = landedPhase
-        sessionIndex = landedSessionIndex
-        if boundary > now {
-            state = .running(phaseDuration: landedPhaseDuration, endDate: boundary)
-            remainingSeconds = max(0, Int(ceil(boundary.timeIntervalSince(now))))
+        if phaseEnd > now {
+            let phaseDuration = durationProvider.duration(for: phase)
+            state = .running(phaseDuration: phaseDuration, endDate: phaseEnd)
+            remainingSeconds = max(0, Int(ceil(phaseEnd.timeIntervalSince(now))))
         } else {
             state = .complete
             remainingSeconds = 0
@@ -321,22 +304,21 @@ import Observation
 
     var upcomingBoundaries: [PhaseBoundary] {
         guard case .running(_, let firstBoundary) = state else { return [] }
+        return phaseSchedule(startingAt: phase, sessionIndex: sessionIndex, firstPhaseEnd: firstBoundary).boundaries
+    }
 
-        var boundaries: [PhaseBoundary] = []
-        var nextPhase = phase
-        var nextSessionIndex = sessionIndex
-        var boundary = firstBoundary
-
-        while boundaries.count < 16 {
-            boundaries.append(PhaseBoundary(phase: nextPhase, sessionIndex: nextSessionIndex, phaseEnd: boundary))
-            guard cycleRules.continuesAutomatically(after: nextPhase, sessionIndex: nextSessionIndex) else { break }
-            let next = nextPhase.next(sessionIndex: nextSessionIndex, rules: cycleRules)
-            boundary = boundary.addingTimeInterval(TimeInterval(durationProvider.duration(for: next.phase)))
-            nextPhase = next.phase
-            nextSessionIndex = next.sessionIndex
-        }
-
-        return boundaries
+    private func phaseSchedule(startingAt phase: Phase, sessionIndex: Int, firstPhaseEnd: Date) -> PhaseSchedule {
+        PhaseSchedule(
+            startingPhase: phase,
+            sessionIndex: sessionIndex,
+            firstPhaseEnd: firstPhaseEnd,
+            rules: cycleRules,
+            durations: PhaseDurations(
+                focusSeconds: durationProvider.duration(for: .focus),
+                shortBreakSeconds: durationProvider.duration(for: .shortBreak),
+                longBreakSeconds: durationProvider.duration(for: .longBreak)
+            )
+        )
     }
 
     func syncIdleDuration(ifCurrentPhaseIs phase: Phase, seconds: Int) {
@@ -374,10 +356,19 @@ import Observation
         emitStateChange(.reanchored)
     }
 
+    func cancelPendingAutomaticAdvanceIfDisabled() {
+        guard isAutoAdvancePending,
+              !cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) else { return }
+        cancelPendingAutoAdvance()
+        persist()
+    }
+
     private func transitionToNextPhase(
         autoStart: Bool,
-        destination: (phase: Phase, sessionIndex: Int)? = nil
+        destination: (phase: Phase, sessionIndex: Int)? = nil,
+        startDate: Date? = nil
     ) {
+        pendingAutoAdvanceEndDate = nil
         advancePhaseOccurrence()
         let next = destination ?? phase.next(sessionIndex: sessionIndex, rules: cycleRules)
         phase = next.phase
@@ -386,8 +377,11 @@ import Observation
         remainingSeconds = fullDuration
         state = autoStart
             ? .running(phaseDuration: fullDuration,
-                       endDate: dateProvider.now.addingTimeInterval(TimeInterval(fullDuration)))
+                       endDate: (startDate ?? dateProvider.now).addingTimeInterval(TimeInterval(fullDuration)))
             : .idle
+        if case .running(_, let endDate) = state {
+            remainingSeconds = max(0, Int(ceil(endDate.timeIntervalSince(dateProvider.now))))
+        }
         persist()
     }
 
@@ -420,13 +414,14 @@ import Observation
         }
     }
 
-    private func scheduleAutoAdvanceIfNeeded() {
+    private func scheduleAutoAdvanceIfNeeded(after phaseEndDate: Date) {
         guard cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) else {
-            isAutoAdvancePending = false
+            cancelPendingAutoAdvance()
             return
         }
         cancelPendingAutoAdvance()
         isAutoAdvancePending = true
+        pendingAutoAdvanceEndDate = phaseEndDate
         let delay = autoAdvanceDelay
         autoAdvanceTask = Task { [weak self, delay] in
             do {
@@ -438,10 +433,13 @@ import Observation
             self.autoAdvanceTask = nil
             self.isAutoAdvancePending = false
             guard self.cycleRules.continuesAutomatically(after: self.phase, sessionIndex: self.sessionIndex) else {
+                self.cancelPendingAutoAdvance()
+                self.persist()
                 self.emitStateChange(.completed)
                 return
             }
-            self.transitionToNextPhase(autoStart: true)
+            guard let phaseEndDate = self.pendingAutoAdvanceEndDate else { return }
+            self.transitionToNextPhase(autoStart: true, startDate: phaseEndDate)
             self.emitStateChange(.startedNext)
         }
     }
@@ -450,6 +448,7 @@ import Observation
         autoAdvanceTask?.cancel()
         autoAdvanceTask = nil
         isAutoAdvancePending = false
+        pendingAutoAdvanceEndDate = nil
     }
 
     private func persist() {
@@ -458,7 +457,7 @@ import Observation
             phase: phase,
             status: status,
             sessionIndex: sessionIndex,
-            endDate: endDate,
+            endDate: endDate ?? pendingAutoAdvanceEndDate,
             pausedRemaining: pausedRemaining,
             phaseDuration: phaseDuration
         ))

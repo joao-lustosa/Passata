@@ -1,12 +1,12 @@
 import Foundation
 
-enum Phase: String, Codable, CaseIterable {
+nonisolated enum Phase: String, Codable, CaseIterable, Sendable {
     case focus
     case shortBreak
     case longBreak
 }
 
-struct CycleRules: Equatable {
+nonisolated struct CycleRules: Equatable, Sendable {
     let sessionsPerCycle: Int
     let longBreakEnabled: Bool
     let autoStartBreaks: Bool
@@ -52,7 +52,7 @@ extension Phase {
         }
     }
 
-    func next(sessionIndex: Int, rules: CycleRules) -> (phase: Phase, sessionIndex: Int) {
+    nonisolated func next(sessionIndex: Int, rules: CycleRules) -> (phase: Phase, sessionIndex: Int) {
         switch self {
         case .focus:
             let nextPhase: Phase = sessionIndex >= rules.sessionsPerCycle && rules.longBreakEnabled

@@ -21,6 +21,14 @@ Actively developed. The core timer, settings, and completion feedback are implem
 - Restart Cycle from the Reset control
 - Catch-up for phases missed while the app is backgrounded, with chained completion notifications and best-effort background refresh
 
+## Live Activity synchronization
+
+Each Live Activity card carries its current phase and the next automatic phase. A scheduled card starts at the phase boundary and switches its own display when that first phase ends, so a short interruption does not depend on the app sending a push update. The app builds those card times and completion notifications from the same timer schedule.
+
+When the app is active, Passata reconciles the timer with existing cards and can book up to seven future cards. Starting, resuming, skipping or changing a running timer updates that plan; pausing cancels booked cards. On launch and background refresh, Passata corrects or closes existing cards but does not add new bookings. Booked cards use a bundled silent alert, while completion notifications remain the only sound.
+
+iOS controls when a scheduled card starts and when a stale card redraws. It may refuse bookings, and scheduled cards may not survive a device restart or force quit. Passata therefore cannot guarantee exact display timing or phases beyond the cards iOS accepts; opening the app catches the timer and cards up to their end-date schedule.
+
 ## Requirements
 
 - Xcode 27

@@ -307,7 +307,7 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(engine.status, .running)
         XCTAssertEqual(engine.remainingSeconds, 60)
         if case .running(_, let endDate) = engine.state {
-            XCTAssertEqual(endDate, clock.now.addingTimeInterval(60))
+            XCTAssertEqual(endDate, originalEndDate.addingTimeInterval(60))
         } else {
             XCTFail("Catch-up should start a fresh next phase")
         }
@@ -316,7 +316,7 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(engine.controlFeedbackToken, feedbackToken)
     }
 
-    func testCardCommandDuringFinishAnimationStartsNextPhaseAndCancelsAutoAdvance() async {
+    func testCardCommandDuringFinishAnimationUsesVisibleNextPhaseAndCancelsAutoAdvance() async {
         let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let delay = ManualAutoAdvanceDelay()
         let engine = makeEngine(clock: clock, autoAdvanceDelay: delay)
@@ -334,16 +334,16 @@ final class TimerEngineTests: XCTestCase {
         var events: [TimerEngine.TransitionKind] = []
         engine.onStateChange = { _, _, _, kind in events.append(kind) }
         let feedbackToken = engine.controlFeedbackToken
-        engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
+        engine.performCardCommand(.pause, expectedPhase: .shortBreak, expectedSession: 1)
         await delay.waitForCancellationCount(1)
 
         XCTAssertEqual(engine.phase, .shortBreak)
         XCTAssertEqual(engine.sessionIndex, 1)
-        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(engine.status, .paused)
         XCTAssertEqual(engine.remainingSeconds, 60)
         XCTAssertFalse(engine.isAutoAdvancePending)
         XCTAssertEqual(events.count, 1)
-        if case .reanchored = events[0] {} else { XCTFail("The card should receive one running phase reanchor") }
+        if case .reanchored = events[0] {} else { XCTFail("The card should receive one paused phase reanchor") }
         XCTAssertEqual(engine.controlFeedbackToken, feedbackToken)
     }
 
@@ -563,6 +563,29 @@ final class TimerEngineTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func testCatchUpContinuesPastThePublishedPhaseScheduleLimit() {
+        let boundary = Date(timeIntervalSinceReferenceDate: 20_000)
+        let engine = TimerEngine(
+            durationProvider: TestDurationProvider(cycleRules: CycleRules(sessionsPerCycle: 12)),
+            dateProvider: FakeDateProvider(now: boundary.addingTimeInterval(1_380)),
+            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .focus,
+                status: .running,
+                sessionIndex: 1,
+                endDate: boundary,
+                pausedRemaining: nil
+            ))
+        )
+
+        XCTAssertEqual(engine.phase, .focus)
+        XCTAssertEqual(engine.sessionIndex, 9)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(engine.remainingSeconds, 60)
+        XCTAssertEqual(engine.upcomingBoundaries.first?.phase, .focus)
+        XCTAssertEqual(engine.upcomingBoundaries.first?.sessionIndex, 9)
+        XCTAssertEqual(engine.upcomingBoundaries.count, 8, "The notification schedule remains bounded independently of catch-up.")
     }
 
     func testEveryCycleRuleCombinationDrivesTheLiveAutoAdvancePath() async {
@@ -1249,8 +1272,63 @@ final class TimerEngineTests: XCTestCase {
         await fulfillment(of: [startedNext], timeout: 2)
         XCTAssertEqual(enabledEngine.status, .running)
         XCTAssertEqual(enabledEngine.phase, .shortBreak)
-        XCTAssertEqual(enabledEngine.remainingSeconds, 60)
+        XCTAssertEqual(enabledEngine.remainingSeconds, 59)
+        XCTAssertEqual(enabledEngine.currentRenderState, .running(
+            phaseStart: now.addingTimeInterval(120),
+            phaseEnd: now.addingTimeInterval(180)
+        ))
         XCTAssertFalse(enabledEngine.isAutoAdvancePending)
+    }
+
+    func testAutomaticAdvancePersistsPreviousEndDateAndKeepsTheNextPhaseAnchored() async {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let clock = FakeDateProvider(now: start)
+        let store = RecordingTimerStateStore()
+        let delay = ManualAutoAdvanceDelay()
+        let engine = makeEngine(clock: clock, store: store, autoAdvanceDelay: delay)
+        engine.start()
+        guard case .running(_, let phaseEnd) = engine.state else {
+            return XCTFail("Focus should be running")
+        }
+
+        clock.now = phaseEnd.addingTimeInterval(1)
+        engine.checkForCompletion()
+        await delay.waitForCallCount(1)
+
+        XCTAssertEqual(store.latest?.status, .complete)
+        XCTAssertEqual(store.latest?.endDate, phaseEnd)
+        delay.resumeNext()
+        for _ in 0..<10_000 where engine.phase != .shortBreak { await Task.yield() }
+
+        XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(engine.currentRenderState, .running(
+            phaseStart: phaseEnd,
+            phaseEnd: phaseEnd.addingTimeInterval(60)
+        ))
+        XCTAssertEqual(engine.remainingSeconds, 59)
+    }
+
+    func testRestoredPendingAutomaticAdvanceContinuesFromSavedEndDate() {
+        let phaseEnd = Date(timeIntervalSinceReferenceDate: 1_120)
+        let clock = FakeDateProvider(now: phaseEnd.addingTimeInterval(10))
+        let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+            phase: .focus,
+            status: .complete,
+            sessionIndex: 1,
+            endDate: phaseEnd,
+            pausedRemaining: nil
+        ))
+
+        let engine = makeEngine(clock: clock, store: store)
+
+        XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(engine.remainingSeconds, 50)
+        XCTAssertEqual(engine.currentRenderState, .running(
+            phaseStart: phaseEnd,
+            phaseEnd: phaseEnd.addingTimeInterval(60)
+        ))
     }
 
     func testMissedBoundaryWalkLandsInCurrentPhaseWithOriginalDeadline() {
@@ -1378,6 +1456,23 @@ final class TimerEngineTests: XCTestCase {
 
         durationProvider.autoStartNext = false
         XCTAssertEqual(engine.upcomingBoundaries.count, 1)
+    }
+
+    func testCatchUpLandsOnTheSameScheduleBoundaryUsedForNotifications() {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let clock = FakeDateProvider(now: start)
+        let engine = makeEngine(clock: clock)
+        engine.start()
+        let schedule = engine.upcomingBoundaries
+        XCTAssertEqual(schedule.map(\.phase), [.focus, .shortBreak, .focus, .shortBreak, .focus, .shortBreak, .focus, .longBreak])
+
+        clock.now = schedule[0].phaseEnd.addingTimeInterval(30)
+        engine.checkForCompletion()
+
+        XCTAssertEqual(engine.phase, schedule[1].phase)
+        XCTAssertEqual(engine.sessionIndex, schedule[1].sessionIndex)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(engine.upcomingBoundaries, Array(schedule.dropFirst()))
     }
 
     private func makeEngine(

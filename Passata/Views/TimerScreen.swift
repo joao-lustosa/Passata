@@ -4,6 +4,7 @@ struct TimerScreen: View {
     let engine: TimerEngine
     let store: TimerSettingsStore
     let screenAwakeController: any ScreenAwakeControlling
+    var onSceneBecameActive: (() -> Void)?
 
     @State private var settingsOpen = false
     @Environment(\.scenePhase) private var scenePhase
@@ -72,13 +73,17 @@ struct TimerScreen: View {
         .onAppear {
             updateScreenAwakeState()
             if scenePhase == .active {
+                engine.recomputeRemaining()
                 engine.checkForCompletion()
+                onSceneBecameActive?()
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
             updateScreenAwakeState()
             if newPhase == .active {
+                engine.recomputeRemaining()
                 engine.checkForCompletion()
+                onSceneBecameActive?()
             }
         }
         .onChange(of: engine.status) { _, _ in updateScreenAwakeState() }

@@ -7,7 +7,7 @@ struct LiveActivityControlsView: View {
         case dynamicIsland
     }
 
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
     let surface: Surface
 
     private var phaseColours: PhaseColours {

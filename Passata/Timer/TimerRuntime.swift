@@ -1,3 +1,7 @@
+#if os(iOS)
+import UIKit
+#endif
+
 @MainActor
 final class TimerRuntime {
     let store: TimerSettingsStore
@@ -18,6 +22,71 @@ final class TimerRuntime {
         engine.performCardCommand(command, expectedPhase: phase, expectedSession: sessionIndex)
         await liveActivityController.flush()
         await phaseCompletionController.flush()
+    }
+
+    func reconcileBackgroundRefresh() async {
+        BackgroundRefreshScheduler.reconcile(engine)
+        let continuesAutomatically = engine.cycleRules.continuesAutomatically(
+            after: engine.phase,
+            sessionIndex: engine.sessionIndex
+        )
+        if engine.status != .complete || !continuesAutomatically {
+            await liveActivityController.reconcileForBackgroundRefresh(
+                phase: engine.phase,
+                sessionIndex: engine.sessionIndex,
+                sessionsPerCycle: engine.sessionsPerCycle,
+                render: engine.currentRenderState,
+                cycleRules: engine.cycleRules,
+                upcomingBoundaries: engine.upcomingBoundaries
+            )
+        }
+        await liveActivityController.flush()
+        await phaseCompletionController.flush()
+    }
+
+    func reconcileActivitiesWhenAppBecomesActive() async {
+        engine.recomputeRemaining()
+        engine.checkForCompletion()
+        let continuesAutomatically = engine.cycleRules.continuesAutomatically(
+            after: engine.phase,
+            sessionIndex: engine.sessionIndex
+        )
+        if engine.status == .complete, continuesAutomatically {
+            await liveActivityController.flush()
+            await phaseCompletionController.flush()
+            return
+        }
+        await liveActivityController.reconcileWhenAppBecomesActive(
+            phase: engine.phase,
+            sessionIndex: engine.sessionIndex,
+            sessionsPerCycle: engine.sessionsPerCycle,
+            render: engine.currentRenderState,
+            cycleRules: engine.cycleRules,
+            upcomingBoundaries: engine.upcomingBoundaries
+        )
+        phaseCompletionController.submit(
+            phase: engine.phase,
+            sessionIndex: engine.sessionIndex,
+            sessionsPerCycle: engine.sessionsPerCycle,
+            render: engine.currentRenderState,
+            kind: .reconciled,
+            continuesAutomatically: continuesAutomatically,
+            upcomingBoundaries: engine.upcomingBoundaries
+        )
+        await liveActivityController.flush()
+        await phaseCompletionController.flush()
+    }
+
+    private static func keepActivityUpdatesRunningUntilQueuesFlush(
+        liveActivityController: LiveActivityController,
+        phaseCompletionController: PhaseCompletionController
+    ) {
+        let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Finish Passata activity updates")
+        Task { @MainActor in
+            await liveActivityController.flush()
+            await phaseCompletionController.flush()
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+        }
     }
     #endif
 
@@ -59,7 +128,9 @@ final class TimerRuntime {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                continuesAutomatically: continuesAutomatically
+                continuesAutomatically: continuesAutomatically,
+                cycleRules: engine.cycleRules,
+                upcomingBoundaries: engine.upcomingBoundaries
             )
             let upcomingBoundaries = engine.status == .running ? engine.upcomingBoundaries : []
             phaseCompletionController.submit(
@@ -71,6 +142,12 @@ final class TimerRuntime {
                 continuesAutomatically: continuesAutomatically,
                 upcomingBoundaries: upcomingBoundaries
             )
+            #if os(iOS)
+            Self.keepActivityUpdatesRunningUntilQueuesFlush(
+                liveActivityController: liveActivityController,
+                phaseCompletionController: phaseCompletionController
+            )
+            #endif
             #if os(iOS)
             BackgroundRefreshScheduler.schedule(for: engine)
             #endif
@@ -125,7 +202,9 @@ final class TimerRuntime {
             sessionIndex: engine.sessionIndex,
             sessionsPerCycle: engine.sessionsPerCycle,
             status: engine.status,
-            render: engine.currentRenderState
+            render: engine.currentRenderState,
+            cycleRules: engine.cycleRules,
+            upcomingBoundaries: engine.upcomingBoundaries
         )
         #endif
     }

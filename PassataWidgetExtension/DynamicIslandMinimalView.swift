@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct DynamicIslandMinimalView: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
 
     private var accent: Color { PassataPalette.colours(for: state.phase).onBlack }
 

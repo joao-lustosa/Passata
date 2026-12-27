@@ -38,7 +38,6 @@ struct CompletionOverlayView: View {
                 VStack(spacing: 24) {
                     if isAutoAdvancePending {
                         CompletionCheckmark(isAnimating: true)
-                            .frame(width: 208, height: 208)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(
                                 CompletionCopy.automaticAdvanceAccessibilityLabel(
@@ -56,23 +55,22 @@ struct CompletionOverlayView: View {
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        VStack(spacing: 16) {
+                        VStack(spacing: CompletionOverlayLayout.titleGapAfterRings) {
                             CompletionCheckmark(isAnimating: false)
-                                .frame(width: 208, height: 208)
-                                .padding(.top, 62)
-                                .padding(.bottom, 72)
                                 .accessibilityHidden(true)
-                            Text(title)
-                                .font(.largeTitle.bold())
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(subtitle)
-                                .font(.body)
-                                .fixedSize(horizontal: false, vertical: true)
-                            CompletionSessionDotsView(
-                                sessionIndex: sessionIndex,
-                                sessionsPerCycle: sessionsPerCycle
-                            )
+                            VStack(spacing: CompletionOverlayLayout.contentSpacing) {
+                                Text(title)
+                                    .font(.largeTitle.bold())
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityAddTraits(.isHeader)
+                                Text(subtitle)
+                                    .font(.body)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                CompletionSessionDotsView(
+                                    sessionIndex: sessionIndex,
+                                    sessionsPerCycle: sessionsPerCycle
+                                )
+                            }
                         }
                         Spacer(minLength: 0)
                         VStack(spacing: 12) {
@@ -143,6 +141,15 @@ struct CompletionOverlayView: View {
     }
 }
 
+private enum CompletionOverlayLayout {
+    static let checkmarkDiameter: CGFloat = 208
+    static let middleHaloDiameter: CGFloat = 264
+    static let outerHaloDiameter: CGFloat = 332
+    static let contentSpacing: CGFloat = 16
+    static let titleGapBelowCheckmark: CGFloat = 88
+    static let titleGapAfterRings = titleGapBelowCheckmark - (outerHaloDiameter - checkmarkDiameter) / 2
+}
+
 private struct CompletionCheckmark: View {
     let isAnimating: Bool
 
@@ -152,25 +159,32 @@ private struct CompletionCheckmark: View {
     var body: some View {
         ZStack {
             Circle()
+                .stroke(.white.opacity(0.2), lineWidth: 2)
+                .frame(
+                    width: CompletionOverlayLayout.outerHaloDiameter,
+                    height: CompletionOverlayLayout.outerHaloDiameter
+                )
+            Circle()
+                .stroke(.white.opacity(0.45), lineWidth: 3)
+                .frame(
+                    width: CompletionOverlayLayout.middleHaloDiameter,
+                    height: CompletionOverlayLayout.middleHaloDiameter
+                )
+            Circle()
                 .stroke(.white, lineWidth: 12)
-                .frame(width: 208, height: 208)
+                .frame(
+                    width: CompletionOverlayLayout.checkmarkDiameter,
+                    height: CompletionOverlayLayout.checkmarkDiameter
+                )
             CompletionCheckmarkShape()
                 .trim(from: 0, to: checkmarkProgress)
                 .stroke(.white, style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
                 .frame(width: 88, height: 66)
         }
-        .frame(width: 208, height: 208)
-        .background {
-            ZStack {
-                Circle()
-                    .stroke(.white.opacity(0.45), lineWidth: 3)
-                    .frame(width: 264, height: 264)
-                Circle()
-                    .stroke(.white.opacity(0.2), lineWidth: 2)
-                    .frame(width: 332, height: 332)
-            }
-            .frame(width: 332, height: 332)
-        }
+        .frame(
+            width: CompletionOverlayLayout.outerHaloDiameter,
+            height: CompletionOverlayLayout.outerHaloDiameter
+        )
         .onAppear(perform: updateCheckmarkProgress)
         .onChange(of: isAnimating) { _, _ in updateCheckmarkProgress() }
         .onChange(of: reduceMotion) { _, _ in updateCheckmarkProgress() }

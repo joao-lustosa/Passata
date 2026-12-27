@@ -71,13 +71,11 @@ struct PassataApp: App {
         MenuBarExtra {
             MenuBarExtraContentView(
                 engine: engine,
-                theme: store.settings.colourTheme,
                 motion: store.settings.backgroundMotion
             )
         } label: {
             MenuBarExtraContentView(
                 engine: engine,
-                theme: store.settings.colourTheme,
                 motion: store.settings.backgroundMotion
             ).label
         }

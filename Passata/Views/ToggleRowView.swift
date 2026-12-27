@@ -3,7 +3,6 @@ import SwiftUI
 struct ToggleRowView: View {
     let label: LocalizedStringKey
     @Binding var isOn: Bool
-    var theme: ColourTheme = .tomato
 
     @ScaledMetric(relativeTo: .body) private var labelFontSize = 16.0
 
@@ -22,7 +21,7 @@ struct ToggleRowView: View {
             .accessibilityLabel(Text(label))
         }
         .toggleStyle(.switch)
-        .tint(PassataPalette.accent(for: .focus, theme: theme))
+        .tint(PassataPalette.accent(for: .focus))
         .passataMacHoverFeedback()
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 52)

@@ -22,23 +22,21 @@ func legacyPaletteKeepsContrastForUnmigratedScreens(scheme: ColorScheme) {
 @MainActor
 func livingTextAndControlColoursMeetContrastOnCompositedGlows() {
     for scheme in [ColorScheme.light, .dark] {
-        for theme in ColourTheme.allCases {
-            for phase in [Phase.focus, .shortBreak, .longBreak] {
-                let colours = PassataPalette.colours(for: phase, theme: theme)
-                #expect(contrast(.white, on: colours.background, scheme: scheme) >= 4.5)
-                #expect(contrast(.white, on: composited(colours.glow, alpha: 0.85, over: colours.background, scheme: scheme), scheme: scheme) >= 4.5)
-                #expect(contrast(.white, on: composited(colours.glow, alpha: 0.9, over: colours.background, scheme: scheme), scheme: scheme) >= 4.5)
-                #expect(contrast(colours.onBlack, on: .black, scheme: scheme) >= 4.5)
-                #expect(contrast(colours.background, on: .white, scheme: scheme) >= 3)
+        for phase in [Phase.focus, .shortBreak, .longBreak] {
+            let colours = PassataPalette.colours(for: phase)
+            #expect(contrast(.white, on: colours.background, scheme: scheme) >= 4.5)
+            #expect(contrast(.white, on: composited(colours.glow, alpha: 0.85, over: colours.background, scheme: scheme), scheme: scheme) >= 4.5)
+            #expect(contrast(.white, on: composited(colours.glow, alpha: 0.9, over: colours.background, scheme: scheme), scheme: scheme) >= 4.5)
+            #expect(contrast(colours.onBlack, on: .black, scheme: scheme) >= 4.5)
+            #expect(contrast(colours.background, on: .white, scheme: scheme) >= 3)
 
-                let opaqueTrack = RingTrackColor.resolve(
-                    background: colours.background,
-                    scheme: scheme,
-                    reduceTransparency: true
-                )
-                #expect(opaqueTrack.resolve(in: environment(for: scheme)).opacity == 1)
-                #expect(contrast(opaqueTrack, on: colours.background, scheme: scheme) >= 1.25)
-            }
+            let opaqueTrack = RingTrackColor.resolve(
+                background: colours.background,
+                scheme: scheme,
+                reduceTransparency: true
+            )
+            #expect(opaqueTrack.resolve(in: environment(for: scheme)).opacity == 1)
+            #expect(contrast(opaqueTrack, on: colours.background, scheme: scheme) >= 1.25)
         }
     }
 }
@@ -85,12 +83,10 @@ private func composited(_ foreground: Color, alpha: Double, over background: Col
 @MainActor
 func whitePrimaryControlIconMeetsContrastOnClearGlass() {
     for scheme in [ColorScheme.light, .dark] {
-        for theme in ColourTheme.allCases {
-            for phase in [Phase.focus, .shortBreak, .longBreak] {
-                let phaseColour = PassataPalette.colours(for: phase, theme: theme).background
-                let clearGlass = composited(.white, alpha: 0.16, over: phaseColour, scheme: scheme)
-                #expect(contrast(.white, on: clearGlass, scheme: scheme) >= 3)
-            }
+        for phase in [Phase.focus, .shortBreak, .longBreak] {
+            let phaseColour = PassataPalette.colours(for: phase).background
+            let clearGlass = composited(.white, alpha: 0.16, over: phaseColour, scheme: scheme)
+            #expect(contrast(.white, on: clearGlass, scheme: scheme) >= 3)
         }
     }
 }
@@ -99,7 +95,7 @@ func whitePrimaryControlIconMeetsContrastOnClearGlass() {
 @MainActor
 func whiteMenuBarContentMeetsContrastOnTheTomatoLivingBackground() {
     for scheme in [ColorScheme.light, .dark] {
-        let colours = PassataPalette.colours(for: .focus, theme: .tomato)
+        let colours = PassataPalette.colours(for: .focus)
         #expect(contrast(.white, on: colours.background, scheme: scheme) >= 4.5)
         #expect(contrast(.white, on: composited(colours.glow, alpha: 0.9, over: colours.background, scheme: scheme), scheme: scheme) >= 4.5)
     }

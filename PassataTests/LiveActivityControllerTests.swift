@@ -8,51 +8,18 @@ import XCTest
 #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
 @MainActor
 final class LiveActivityControllerTests: XCTestCase {
-    func testActivityContentStateStoresThemeAndDecodesStatesWithoutIt() throws {
+    func testLegacyActivityStateWithThemeDecodesWithoutTheRemovedField() throws {
         let state = PassataActivityAttributes.ContentState(
             phase: .focus,
             sessionIndex: 1,
             sessionsPerCycle: 4,
-            render: .idle(phaseDurationSeconds: 1_500),
-            theme: .ocean
+            render: .idle(phaseDurationSeconds: 1_500)
         )
         let encoded = try JSONEncoder().encode(state)
-        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
-        XCTAssertEqual(try JSONDecoder().decode(type(of: state), from: encoded).theme, .ocean)
-
-        var legacyObject = object
-        legacyObject.removeValue(forKey: "theme")
+        var legacyObject = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        legacyObject["theme"] = "ocean"
         let legacyData = try JSONSerialization.data(withJSONObject: legacyObject)
-        XCTAssertNil(try JSONDecoder().decode(type(of: state), from: legacyData).theme)
-    }
-
-    func testThemeOnlyReanchorUpdatesTheExistingActivityPayload() async throws {
-        let publisher = RecordingLiveActivityPublisher(active: true)
-        let controller = LiveActivityController(publisher: publisher)
-        let phaseStart = Date(timeIntervalSinceReferenceDate: 10_000)
-        let render = RenderState.running(
-            phaseStart: phaseStart,
-            phaseEnd: phaseStart.addingTimeInterval(1_500)
-        )
-
-        controller.submit(
-            phase: .focus,
-            sessionIndex: 2,
-            sessionsPerCycle: 4,
-            render: render,
-            kind: .reanchored,
-            continuesAutomatically: true,
-            theme: .ocean
-        )
-
-        await waitUntil { publisher.snapshot().publications.count == 1 }
-        let publication = try XCTUnwrap(publisher.snapshot().publications.first)
-        XCTAssertEqual(publication.action, "update")
-        let content = try XCTUnwrap(publication.content)
-        XCTAssertEqual(content.phase, .focus)
-        XCTAssertEqual(content.sessionIndex, 2)
-        XCTAssertEqual(content.render, render)
-        XCTAssertEqual(content.theme, .ocean)
+        XCTAssertEqual(try JSONDecoder().decode(type(of: state), from: legacyData), state)
     }
 
     func testSkipEndsActivityAndStartRequestsANewOne() async {

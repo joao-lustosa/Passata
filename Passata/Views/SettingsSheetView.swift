@@ -54,10 +54,7 @@ struct SettingsSheetView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .background(PassataPalette.colours(
-                for: store.engine?.phase ?? .focus,
-                theme: store.settings.colourTheme
-            ).background)
+            .background(PassataPalette.colours(for: store.engine?.phase ?? .focus).background)
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
@@ -84,7 +81,7 @@ struct SettingsSheetView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .tint(PassataPalette.accent(for: .focus, theme: store.settings.colourTheme))
+        .tint(PassataPalette.accent(for: .focus))
         .onDisappear(perform: store.cancelPendingDurationChange)
         #if os(macOS)
         .frame(width: 560, height: 677)
@@ -136,9 +133,7 @@ struct SettingsSheetView: View {
         Text("\(store.settings.durations.focusSeconds.asDurationSettingLabel) focus, \(store.settings.durations.shortBreakSeconds.asDurationSettingLabel) break, \(store.sessionsPerCycle) sessions")
     }
 
-    private var lookSummary: Text {
-        Text("\(localizedThemeName(store.settings.colourTheme)) colours, \(localizedMotionName(store.settings.backgroundMotion)) motion")
-    }
+    private var lookSummary: Text { Text("\(localizedMotionName(store.settings.backgroundMotion)) motion") }
 
     private var soundSummary: Text {
         switch (store.settings.soundOn, store.settings.hapticsOn) {
@@ -173,14 +168,6 @@ struct SettingsSheetView: View {
     private func closeSettings() {
         store.cancelPendingDurationChange()
         onClose()
-    }
-
-    private func localizedThemeName(_ theme: ColourTheme) -> Text {
-        switch theme {
-        case .tomato: Text("Tomato")
-        case .dusk: Text("Dusk")
-        case .ocean: Text("Ocean")
-        }
     }
 
     private func localizedMotionName(_ motion: BackgroundMotion) -> Text {
@@ -269,7 +256,7 @@ private struct CyclePreviewCard: View {
                 HStack(spacing: 4) {
                     ForEach(Array(preview.segments.enumerated()), id: \.offset) { index, phase in
                         Capsule()
-                            .fill(PassataPalette.colours(for: phase, theme: settings.colourTheme).background)
+                            .fill(PassataPalette.colours(for: phase).background)
                             .frame(width: widths[index], height: 8)
                     }
                 }
@@ -311,7 +298,7 @@ private struct SessionSettingsView: View {
     let store: TimerSettingsStore
 
     var body: some View {
-        SettingsDetailPage(title: "Session", theme: store.settings.colourTheme, settings: store.settings) {
+        SettingsDetailPage(title: "Session", settings: store.settings) {
             SettingsCard {
                 durationRow(
                     label: "Focus",
@@ -333,8 +320,7 @@ private struct SessionSettingsView: View {
                 SettingsRowDivider()
                 ToggleRowView(
                     label: "Long break enabled",
-                    isOn: longBreakBinding,
-                    theme: store.settings.colourTheme
+                    isOn: longBreakBinding
                 )
                 if store.settings.longBreakEnabled {
                     SettingsRowDivider()
@@ -349,14 +335,12 @@ private struct SessionSettingsView: View {
                 SettingsRowDivider()
                 ToggleRowView(
                     label: "Start breaks automatically",
-                    isOn: autoStartBreaksBinding,
-                    theme: store.settings.colourTheme
+                    isOn: autoStartBreaksBinding
                 )
                 SettingsRowDivider()
                 ToggleRowView(
                     label: "Start focus automatically",
-                    isOn: autoStartFocusBinding,
-                    theme: store.settings.colourTheme
+                    isOn: autoStartFocusBinding
                 )
             }
             Text("Changes to a running phase ask whether to restart it or apply next session.")
@@ -381,7 +365,6 @@ private struct SessionSettingsView: View {
             entryPrompt: phase == .focus
                 ? "Enter minutes or m:ss, from 0:30 to 180:00."
                 : "Enter minutes or m:ss, from 0:30 to 60:00.",
-            theme: store.settings.colourTheme,
             canDecrease: value > range.lowerBound,
             canIncrease: value < range.upperBound,
             onMinus: { store.adjustDuration(keyPath, delta: -DurationBounds.stepSeconds, in: range, affecting: phase) },
@@ -412,7 +395,6 @@ private struct SessionsPerCycleRow: View {
             valueLabel: String(store.sessionsPerCycle),
             entryValue: String(store.sessionsPerCycle),
             entryPrompt: "Enter a whole number from 1 to 12.",
-            theme: store.settings.colourTheme,
             canDecrease: store.sessionsPerCycle > DurationBounds.sessionsPerCycle.lowerBound,
             canIncrease: store.sessionsPerCycle < DurationBounds.sessionsPerCycle.upperBound,
             onMinus: { store.adjustSessionsPerCycle(by: -1) },
@@ -426,24 +408,8 @@ private struct LookSettingsView: View {
     let store: TimerSettingsStore
 
     var body: some View {
-        SettingsDetailPage(title: "Look", theme: store.settings.colourTheme, settings: store.settings) {
+        SettingsDetailPage(title: "Look", settings: store.settings) {
             SettingsCard {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Colour theme")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.white)
-                    Picker("Colour theme", selection: colourThemeBinding) {
-                        ForEach(ColourTheme.allCases, id: \.self) { theme in
-                            localizedThemeName(theme).tag(theme)
-                        }
-                    }
-                    .labelsHidden()
-                    .pickerStyle(.segmented)
-                }
-                .padding(.horizontal, 16)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 12)
-                SettingsRowDivider()
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Background motion")
                         .font(.body.weight(.semibold))
@@ -468,24 +434,12 @@ private struct LookSettingsView: View {
         }
     }
 
-    private func localizedThemeName(_ theme: ColourTheme) -> Text {
-        switch theme {
-        case .tomato: Text("Tomato")
-        case .dusk: Text("Dusk")
-        case .ocean: Text("Ocean")
-        }
-    }
-
     private func localizedMotionName(_ motion: BackgroundMotion) -> Text {
         switch motion {
         case .full: Text("Full")
         case .gentle: Text("Gentle")
         case .off: Text("Off")
         }
-    }
-
-    private var colourThemeBinding: Binding<ColourTheme> {
-        Binding(get: { store.settings.colourTheme }, set: store.setColourTheme)
     }
 
     private var backgroundMotionBinding: Binding<BackgroundMotion> {
@@ -497,14 +451,14 @@ private struct SoundSettingsView: View {
     let store: TimerSettingsStore
 
     var body: some View {
-        SettingsDetailPage(title: "Sound", theme: store.settings.colourTheme, settings: store.settings) {
+        SettingsDetailPage(title: "Sound", settings: store.settings) {
             SettingsCard {
-                ToggleRowView(label: "Sound", isOn: soundBinding, theme: store.settings.colourTheme)
+                ToggleRowView(label: "Sound", isOn: soundBinding)
                 SettingsRowDivider()
-                ToggleRowView(label: "Haptics", isOn: hapticsBinding, theme: store.settings.colourTheme)
+                ToggleRowView(label: "Haptics", isOn: hapticsBinding)
                 #if os(iOS)
                 SettingsRowDivider()
-                ToggleRowView(label: "Respect Silent Mode", isOn: respectSilentModeBinding, theme: store.settings.colourTheme)
+                ToggleRowView(label: "Respect Silent Mode", isOn: respectSilentModeBinding)
                 #endif
             }
             #if os(iOS)
@@ -536,9 +490,9 @@ private struct FocusSettingsView: View {
     let store: TimerSettingsStore
 
     var body: some View {
-        SettingsDetailPage(title: "While you focus", theme: store.settings.colourTheme, settings: store.settings) {
+        SettingsDetailPage(title: "While you focus", settings: store.settings) {
             SettingsCard {
-                ToggleRowView(label: "Keep screen awake", isOn: keepAwakeBinding, theme: store.settings.colourTheme)
+                ToggleRowView(label: "Keep screen awake", isOn: keepAwakeBinding)
             }
         }
     }
@@ -550,7 +504,6 @@ private struct FocusSettingsView: View {
 
 private struct SettingsDetailPage<Content: View>: View {
     let title: LocalizedStringKey
-    let theme: ColourTheme
     let settings: TimerSettings
     @ViewBuilder let content: Content
 
@@ -564,14 +517,14 @@ private struct SettingsDetailPage<Content: View>: View {
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
-        .background(PassataPalette.colours(for: .focus, theme: theme).background)
+        .background(PassataPalette.colours(for: .focus).background)
         .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(PassataPalette.colours(for: .focus, theme: theme).background, for: .navigationBar)
+        .toolbarBackground(PassataPalette.colours(for: .focus).background, for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         #elseif os(macOS)
-        .toolbarBackground(PassataPalette.colours(for: .focus, theme: theme).background, for: .windowToolbar)
+        .toolbarBackground(PassataPalette.colours(for: .focus).background, for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
         #endif
         .tint(.white)

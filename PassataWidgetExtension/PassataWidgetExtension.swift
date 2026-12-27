@@ -8,7 +8,7 @@ struct PassataWidgetExtension: Widget {
         ActivityConfiguration(for: PassataActivityAttributes.self) { context in
             LockScreenView(state: context.state)
                 .activityBackgroundTint(
-                    PassataPalette.colours(for: context.state.phase, theme: context.state.theme ?? .tomato).background
+                    PassataPalette.colours(for: context.state.phase).background
                 )
                 .environment(\.colorScheme, .dark)
         } dynamicIsland: { context in
@@ -63,7 +63,7 @@ struct PassataWidgetExtension: Widget {
         ForEach(Array(states.enumerated()), id: \.offset) { _, state in
             ActivityProgressView(
                 render: state.render,
-                accent: PassataPalette.accent(for: state.phase, theme: state.theme ?? .tomato)
+                accent: PassataPalette.accent(for: state.phase)
             )
             .frame(width: 19, height: 19)
             .padding(8)

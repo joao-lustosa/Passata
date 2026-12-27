@@ -5,7 +5,6 @@ nonisolated struct StateChangeEvent: Sendable {
     let render: RenderState
     let kind: TimerEngine.TransitionKind
     let continuesAutomatically: Bool
-    let theme: ColourTheme?
 
     init(
         phase: Phase,
@@ -13,8 +12,7 @@ nonisolated struct StateChangeEvent: Sendable {
         sessionsPerCycle: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
-        continuesAutomatically: Bool,
-        theme: ColourTheme? = nil
+        continuesAutomatically: Bool
     ) {
         self.phase = phase
         self.sessionIndex = sessionIndex
@@ -22,6 +20,5 @@ nonisolated struct StateChangeEvent: Sendable {
         self.render = render
         self.kind = kind
         self.continuesAutomatically = continuesAutomatically
-        self.theme = theme
     }
 }

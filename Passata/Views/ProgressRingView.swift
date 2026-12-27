@@ -2,7 +2,6 @@ import SwiftUI
 
 struct ProgressRingView: View {
     let engine: TimerEngine
-    let theme: ColourTheme
     let showsHintInsideRing: Bool
     var sessionCaption: String? = nil
 
@@ -11,7 +10,7 @@ struct ProgressRingView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var colours: PhaseColours {
-        PassataPalette.colours(for: engine.phase, theme: theme)
+        PassataPalette.colours(for: engine.phase)
     }
 
     private var remainingFraction: Double {
@@ -132,9 +131,9 @@ struct TimerPhaseHeaderView: View {
     engine.start()
     engine.pause()
 
-    return ProgressRingView(engine: engine, theme: .tomato, showsHintInsideRing: true)
+    return ProgressRingView(engine: engine, showsHintInsideRing: true)
         .padding(28)
-        .background(PassataPalette.colours(for: .focus, theme: .tomato).background)
+        .background(PassataPalette.colours(for: .focus).background)
 }
 
 private struct PreviewDurationProvider: DurationProviding {

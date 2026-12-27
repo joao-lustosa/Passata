@@ -43,17 +43,6 @@ final class TimerSettingsStoreTests: XCTestCase {
         }
     }
 
-    func testColourThemeChangesNotifyObserverAndResetNotifiesDefaultTheme() {
-        let store = TimerSettingsStore(persister: SettingsSpy())
-        var notifiedThemes: [ColourTheme] = []
-        store.onColourThemeChange = { notifiedThemes.append($0) }
-
-        store.setColourTheme(.ocean)
-        store.resetToDefaults()
-
-        XCTAssertEqual(notifiedThemes, [.ocean, TimerSettings().colourTheme])
-    }
-
     func testDurationSettingLabelsUseMinutesOrMinuteSecondForm() {
         XCTAssertEqual(1_500.asDurationSettingLabel, "25 min")
         XCTAssertEqual(210.asDurationSettingLabel, "3:30")

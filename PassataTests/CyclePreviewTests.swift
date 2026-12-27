@@ -34,10 +34,15 @@ func cyclePreviewSegmentsKeepMinimumWidthsAndFitTheirRow() {
     var settings = TimerSettings()
     settings.sessionsPerCycle = DurationBounds.sessionsPerCycle.upperBound
     settings.durations = PhaseDurations(focusSeconds: 10_800, shortBreakSeconds: 30, longBreakSeconds: 30)
+    let availableWidth = 344.0
+    let spacing = 4.0
     let preview = CyclePreview(settings: settings)
-    let widths = preview.segmentWidths(availableWidth: 344, spacing: 4, minimumWidth: 8)
+    let widths = preview.segmentWidths(availableWidth: availableWidth, spacing: spacing, minimumWidth: 8)
+    let segmentWidthTotal = widths.reduce(0, +)
+    let spacingWidthTotal = spacing * Double(widths.count - 1)
+    let rowWidth = segmentWidthTotal + spacingWidthTotal
 
     #expect(widths.count == preview.segments.count)
     #expect(widths.allSatisfy { $0 >= 8 })
-    #expect(abs(widths.reduce(0, +) + 4 * Double(widths.count - 1) - 344) < 0.001)
+    #expect(abs(rowWidth - availableWidth) < 0.001)
 }

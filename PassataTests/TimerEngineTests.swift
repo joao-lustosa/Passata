@@ -1401,6 +1401,7 @@ private final class FakeDateProvider: DateProviding {
     init(now: Date) { self.now = now }
 }
 
+@MainActor
 private final class TestDurationProvider: DurationProviding {
     var cycleRules: CycleRules
 

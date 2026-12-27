@@ -442,7 +442,7 @@ private struct LookSettingsView: View {
     }
 
     private var backgroundMotionBinding: Binding<BackgroundMotion> {
-        Binding(get: { store.settings.backgroundMotion }, set: store.setBackgroundMotion)
+        Binding(get: { store.settings.backgroundMotion }, set: { store.setBackgroundMotion($0) })
     }
 }
 
@@ -497,7 +497,7 @@ private struct FocusSettingsView: View {
     }
 
     private var keepAwakeBinding: Binding<Bool> {
-        Binding(get: { store.settings.keepScreenAwake }, set: store.setKeepScreenAwake)
+        Binding(get: { store.settings.keepScreenAwake }, set: { store.setKeepScreenAwake($0) })
     }
 }
 

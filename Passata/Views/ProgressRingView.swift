@@ -103,13 +103,12 @@ struct TimerPhaseHeaderView: View {
     let phase: Phase
     let sessionIndex: Int
     let sessionsPerCycle: Int
-    var theme: ColourTheme = .tomato
 
     var body: some View {
         VStack(spacing: 4) {
             phaseTitle
                 .font(.title2.weight(.bold))
-                .foregroundStyle(PassataPalette.accent(for: phase, theme: theme))
+                .foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
             Text("Session \(sessionIndex) of \(Phase.displayedSessionCount(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))")
                 .font(.subheadline.weight(.semibold))

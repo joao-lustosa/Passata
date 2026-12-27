@@ -147,8 +147,7 @@ struct TimerScreen: View {
                 TimerPhaseHeaderView(
                     phase: engine.phase,
                     sessionIndex: engine.sessionIndex,
-                    sessionsPerCycle: engine.sessionsPerCycle,
-                    theme: store.settings.colourTheme
+                    sessionsPerCycle: engine.sessionsPerCycle
                 )
                 ProgressRingView(
                     engine: engine,

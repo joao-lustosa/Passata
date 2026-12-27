@@ -318,6 +318,151 @@ final class TimerEngineTests: XCTestCase {
         }
     }
 
+    func testEveryCycleRuleCombinationBuildsTheExpectedNotificationChain() {
+        let now = Date(timeIntervalSinceReferenceDate: 20_000)
+        let completeCycleWithLongBreak: [Phase] = [
+            .focus, .shortBreak, .focus, .shortBreak,
+            .focus, .shortBreak, .focus, .longBreak
+        ]
+        let completeCycleWithoutLongBreak: [Phase] = [
+            .focus, .shortBreak, .focus, .shortBreak,
+            .focus, .shortBreak, .focus, .shortBreak
+        ]
+
+        for longBreakEnabled in [false, true] {
+            for autoStartBreaks in [false, true] {
+                for autoStartFocus in [false, true] {
+                    let rules = CycleRules(
+                        sessionsPerCycle: 4,
+                        longBreakEnabled: longBreakEnabled,
+                        autoStartBreaks: autoStartBreaks,
+                        autoStartFocus: autoStartFocus
+                    )
+                    let engine = makeEngine(
+                        clock: FakeDateProvider(now: now),
+                        durationProvider: TestDurationProvider(cycleRules: rules)
+                    )
+                    engine.start()
+
+                    let expectedCycle = longBreakEnabled
+                        ? completeCycleWithLongBreak
+                        : completeCycleWithoutLongBreak
+                    let expectedCount = autoStartBreaks
+                        ? (autoStartFocus ? expectedCycle.count : 2)
+                        : 1
+                    XCTAssertEqual(
+                        engine.upcomingBoundaries.map(\.phase),
+                        Array(expectedCycle.prefix(expectedCount)),
+                        "longBreak=\(longBreakEnabled), breaks=\(autoStartBreaks), focus=\(autoStartFocus)"
+                    )
+                }
+            }
+        }
+    }
+
+    func testEveryCycleRuleCombinationCatchesUpToItsNextWaitingPhase() {
+        let boundary = Date(timeIntervalSinceReferenceDate: 20_000)
+
+        for longBreakEnabled in [false, true] {
+            for autoStartBreaks in [false, true] {
+                for autoStartFocus in [false, true] {
+                    let rules = CycleRules(
+                        sessionsPerCycle: 4,
+                        longBreakEnabled: longBreakEnabled,
+                        autoStartBreaks: autoStartBreaks,
+                        autoStartFocus: autoStartFocus
+                    )
+                    let engine = TimerEngine(
+                        durationProvider: TestDurationProvider(cycleRules: rules),
+                        dateProvider: FakeDateProvider(now: boundary.addingTimeInterval(10_000)),
+                        persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                            phase: .focus,
+                            status: .running,
+                            sessionIndex: 1,
+                            endDate: boundary,
+                            pausedRemaining: nil
+                        ))
+                    )
+                    let expectedPhase: Phase = !autoStartBreaks
+                        ? .focus
+                        : (!autoStartFocus ? .shortBreak : (longBreakEnabled ? .longBreak : .shortBreak))
+                    let expectedSessionIndex = !autoStartBreaks
+                        ? 1
+                        : (!autoStartFocus ? 1 : 4)
+
+                    XCTAssertEqual(engine.phase, expectedPhase)
+                    XCTAssertEqual(engine.sessionIndex, expectedSessionIndex)
+                    XCTAssertEqual(engine.status, .complete)
+                }
+            }
+        }
+    }
+
+    func testEveryCycleRuleCombinationDrivesTheLiveAutoAdvancePath() async {
+        let cycleWithLongBreak: [Phase] = [
+            .focus, .shortBreak, .focus, .shortBreak,
+            .focus, .shortBreak, .focus, .longBreak
+        ]
+        let cycleWithoutLongBreak: [Phase] = [
+            .focus, .shortBreak, .focus, .shortBreak,
+            .focus, .shortBreak, .focus, .shortBreak
+        ]
+
+        for longBreakEnabled in [false, true] {
+            for autoStartBreaks in [false, true] {
+                for autoStartFocus in [false, true] {
+                    let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 30_000))
+                    let delay = ManualAutoAdvanceDelay()
+                    let rules = CycleRules(
+                        sessionsPerCycle: 4,
+                        longBreakEnabled: longBreakEnabled,
+                        autoStartBreaks: autoStartBreaks,
+                        autoStartFocus: autoStartFocus
+                    )
+                    let engine = makeEngine(
+                        clock: clock,
+                        autoAdvanceDelay: delay,
+                        durationProvider: TestDurationProvider(cycleRules: rules)
+                    )
+                    let expectedSequence = longBreakEnabled ? cycleWithLongBreak : cycleWithoutLongBreak
+                    var observedPhases: [Phase] = []
+                    engine.start()
+
+                    for (index, expectedPhase) in expectedSequence.enumerated() {
+                        let expectedSessionIndex = index / 2 + 1
+                        XCTAssertEqual(engine.phase, expectedPhase)
+                        XCTAssertEqual(engine.sessionIndex, expectedSessionIndex)
+                        observedPhases.append(engine.phase)
+                        guard case .running(_, let phaseEnd) = engine.currentRenderState else {
+                            XCTFail("Expected a running phase at index \(index)")
+                            break
+                        }
+                        let continues = rules.continuesAutomatically(
+                            after: engine.phase,
+                            sessionIndex: engine.sessionIndex
+                        )
+                        clock.now = phaseEnd
+                        engine.checkForCompletion()
+                        guard continues else { break }
+
+                        await delay.waitForCallCount(index + 1)
+                        let completedPhase = engine.phase
+                        delay.resumeNext()
+                        for _ in 0..<10_000 where engine.phase == completedPhase {
+                            await Task.yield()
+                        }
+                    }
+
+                    let expectedCount = autoStartBreaks
+                        ? (autoStartFocus ? expectedSequence.count : 2)
+                        : 1
+                    XCTAssertEqual(observedPhases.count, expectedCount)
+                    XCTAssertEqual(engine.status, .complete)
+                }
+            }
+        }
+    }
+
     func testEngineUsesDifferentAutoStartSettingsForBreaksAndFocus() async {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let clock = FakeDateProvider(now: now)

@@ -2,8 +2,8 @@ import Testing
 @testable import Passata
 
 @Test(arguments: [
-    (Phase.focus, 1, 300, "Focus complete", "Starting your short break…", "You earned a 5 minute break.", "Start Short Break"),
-    (.focus, 4, 900, "Focus complete", "Starting your long break…", "You earned a 15 minute break.", "Start Long Break"),
+    (Phase.focus, 1, 300, "Focus complete", "Starting your short break…", "You earned a 5-minute break.", "Start Short Break"),
+    (.focus, 4, 900, "Focus complete", "Starting your long break…", "You earned a 15-minute break.", "Start Long Break"),
     (.shortBreak, 1, 1500, "Break complete", "Starting the next session…", "Ready for the next focus session.", "Start Focus"),
     (.longBreak, 4, 1500, "Cycle complete", "4 sessions done. Well earned.", "4 sessions done. Well earned.", "Start a new cycle")
 ])

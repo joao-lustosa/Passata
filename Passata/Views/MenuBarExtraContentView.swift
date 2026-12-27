@@ -11,7 +11,7 @@ struct MenuBarExtraContentView: View {
     @Environment(\.openWindow) private var openWindow
 
     private var primaryLabel: String {
-        engine.status == .complete ? "Complete" : ResetControlRule.primaryLabel(for: engine.status)
+        engine.status == .complete ? String(localized: "Complete") : ResetControlRule.primaryLabel(for: engine.status)
     }
 
     private var primaryIcon: String {
@@ -24,8 +24,8 @@ struct MenuBarExtraContentView: View {
 
     private var sessionDescription: String {
         switch engine.status {
-        case .paused: "Paused"
-        case .complete: "Complete"
+        case .paused: String(localized: "Paused")
+        case .complete: String(localized: "Complete")
         case .idle, .running:
             engine.phase.sessionCaption(
                 sessionIndex: engine.sessionIndex,

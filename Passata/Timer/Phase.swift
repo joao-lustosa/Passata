@@ -1,3 +1,5 @@
+import Foundation
+
 enum Phase: String, Codable, CaseIterable {
     case focus
     case shortBreak
@@ -44,9 +46,9 @@ extension Phase {
 
     var displayName: String {
         switch self {
-        case .focus: "Focus"
-        case .shortBreak: "Short Break"
-        case .longBreak: "Long Break"
+        case .focus: String(localized: "Focus")
+        case .shortBreak: String(localized: "Short Break")
+        case .longBreak: String(localized: "Long Break")
         }
     }
 
@@ -72,8 +74,12 @@ extension Phase {
     func sessionCaption(sessionIndex: Int, sessionsPerCycle: Int) -> String {
         let total = Phase.displayedSessionCount(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
         if self == .focus {
-            return "Session \(sessionIndex) of \(total)"
+            return String(localized: "Session {current} of {total}")
+                .replacingOccurrences(of: "{current}", with: String(sessionIndex))
+                .replacingOccurrences(of: "{total}", with: String(total))
         }
-        return "Session \(filledSessionCount(sessionIndex: sessionIndex)) of \(total)"
+        return String(localized: "Session {current} of {total}")
+            .replacingOccurrences(of: "{current}", with: String(filledSessionCount(sessionIndex: sessionIndex)))
+            .replacingOccurrences(of: "{total}", with: String(total))
     }
 }

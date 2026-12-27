@@ -130,10 +130,20 @@ struct SettingsSheetView: View {
     }
 
     private var sessionSummary: Text {
-        Text("\(store.settings.durations.focusSeconds.asDurationSettingLabel) focus, \(store.settings.durations.shortBreakSeconds.asDurationSettingLabel) break, \(store.sessionsPerCycle) sessions")
+        let text = String(localized: "{focus} focus, {break} break, {sessions}")
+            .replacingOccurrences(of: "{focus}", with: store.settings.durations.focusSeconds.asDurationSettingLabel)
+            .replacingOccurrences(of: "{break}", with: store.settings.durations.shortBreakSeconds.asDurationSettingLabel)
+            .replacingOccurrences(of: "{sessions}", with: store.sessionsPerCycle.asSessionCountLabel())
+        return Text(text)
     }
 
-    private var lookSummary: Text { Text("\(localizedMotionName(store.settings.backgroundMotion)) motion") }
+    private var lookSummary: Text {
+        switch store.settings.backgroundMotion {
+        case .full: Text("Full motion")
+        case .gentle: Text("Gentle motion")
+        case .off: Text("Motion off")
+        }
+    }
 
     private var soundSummary: Text {
         switch (store.settings.soundOn, store.settings.hapticsOn) {
@@ -170,13 +180,6 @@ struct SettingsSheetView: View {
         onClose()
     }
 
-    private func localizedMotionName(_ motion: BackgroundMotion) -> Text {
-        switch motion {
-        case .full: Text("Full")
-        case .gentle: Text("Gentle")
-        case .off: Text("Off")
-        }
-    }
 }
 
 private struct SettingsGroupLink<Destination: View>: View {
@@ -236,12 +239,7 @@ private struct CyclePreviewCard: View {
     private var preview: CyclePreview { CyclePreview(settings: settings) }
 
     private var totalDurationLabel: Text {
-        let totalMinutes = preview.totalSeconds / 60
-        let hours = totalMinutes / 60
-        let minutes = totalMinutes % 60
-        if hours == 0 { return Text("\(totalMinutes) min") }
-        if minutes == 0 { return Text("\(hours) h") }
-        return Text("\(hours) h \(minutes) min")
+        Text(preview.totalSeconds.asDurationSettingLabel)
     }
 
     var body: some View {
@@ -277,7 +275,7 @@ private struct CyclePreviewCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Your cycle")
                     .font(.headline.weight(.semibold))
-                Text("\(settings.sessionsPerCycle) sessions")
+                Text(settings.sessionsPerCycle.asSessionCountLabel())
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white.opacity(0.7))
             }
@@ -286,7 +284,7 @@ private struct CyclePreviewCard: View {
                 Text("Your cycle")
                     .font(.headline.weight(.semibold))
                 Spacer()
-                Text("\(settings.sessionsPerCycle) sessions")
+                Text(settings.sessionsPerCycle.asSessionCountLabel())
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.white.opacity(0.7))
             }

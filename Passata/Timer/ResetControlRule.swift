@@ -1,3 +1,5 @@
+import Foundation
+
 enum ResetControlAction: Equatable {
     case disabled
     case resetPhase
@@ -25,9 +27,9 @@ enum ResetControlRule {
 
     static func primaryLabel(for status: RunStatus) -> String {
         switch status {
-        case .idle: "Start"
-        case .running: "Pause"
-        case .paused: "Resume"
+        case .idle: String(localized: "Start")
+        case .running: String(localized: "Pause")
+        case .paused: String(localized: "Resume")
         case .complete: ""
         }
     }
@@ -39,11 +41,11 @@ enum ResetControlRule {
     static func accessibilityHint(for action: ResetControlAction) -> String {
         switch action {
         case .disabled:
-            "Reset is unavailable at the start of Focus 1."
+            String(localized: "Reset is unavailable at the start of Focus 1.")
         case .resetPhase:
-            "Restarts the current phase and stops the timer."
+            String(localized: "Restarts the current phase and stops the timer.")
         case .restartCycle:
-            "Returns to Focus 1 and stops the timer."
+            String(localized: "Returns to Focus 1 and stops the timer.")
         }
     }
 }

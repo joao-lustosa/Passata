@@ -337,6 +337,36 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(engine.status, .running, "An enabled focus auto-start begins Focus 2 after the break")
     }
 
+    func testDisablingNextPhaseAutoStartDuringFinishReschedulesExternalState() async {
+        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let delay = ManualAutoAdvanceDelay()
+        let durationProvider = TestDurationProvider()
+        let engine = makeEngine(
+            clock: clock,
+            autoAdvanceDelay: delay,
+            durationProvider: durationProvider
+        )
+        var events: [TimerEngine.TransitionKind] = []
+        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+
+        engine.start()
+        clock.now = clock.now.addingTimeInterval(120)
+        engine.checkForCompletion()
+        await delay.waitForCallCount(1)
+
+        durationProvider.cycleRules = CycleRules(
+            sessionsPerCycle: 4,
+            autoStartBreaks: false,
+            autoStartFocus: true
+        )
+        delay.resumeNext()
+        await Task.yield()
+
+        XCTAssertEqual(engine.phase, .focus)
+        XCTAssertEqual(engine.status, .complete)
+        XCTAssertEqual(events, [.started, .completed, .completed])
+    }
+
     func testLongBreakDisabledStopsAfterTheFinalShortBreakAndCanStartAnotherCycle() async {
         let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let delay = ManualAutoAdvanceDelay()

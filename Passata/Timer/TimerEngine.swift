@@ -360,7 +360,10 @@ import Observation
             guard !Task.isCancelled, let self, self.status == .complete else { return }
             self.autoAdvanceTask = nil
             self.isAutoAdvancePending = false
-            guard self.cycleRules.continuesAutomatically(after: self.phase, sessionIndex: self.sessionIndex) else { return }
+            guard self.cycleRules.continuesAutomatically(after: self.phase, sessionIndex: self.sessionIndex) else {
+                self.emitStateChange(.completed)
+                return
+            }
             self.transitionToNextPhase(autoStart: true)
             self.emitStateChange(.startedNext)
         }

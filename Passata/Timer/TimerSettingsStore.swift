@@ -36,6 +36,7 @@ enum DurationChangeRule {
 @Observable final class TimerSettingsStore: DurationProviding {
     private(set) var settings: TimerSettings
     private(set) var pendingDurationChange: PendingDurationChange?
+    @ObservationIgnored var onColourThemeChange: ((ColourTheme) -> Void)?
     // The composition root creates the store before TimerEngine, then assigns this reference.
     weak var engine: TimerEngine?
 
@@ -125,7 +126,9 @@ enum DurationChangeRule {
             return
         }
 
+        let previousTheme = settings.colourTheme
         settings = defaults
+        notifyColourThemeChange(from: previousTheme)
         persistAndReanchor(syncIdlePhase: engine?.phase, decision: decision)
     }
 
@@ -143,7 +146,9 @@ enum DurationChangeRule {
         }
         var updated = settings
         pending.apply(&updated)
+        let previousTheme = settings.colourTheme
         settings = updated
+        notifyColourThemeChange(from: previousTheme)
         persister.save(settings)
         updateEngineAfterDurationChange(for: pending.phase, decision: decision)
         pendingDurationChange = nil
@@ -185,8 +190,15 @@ enum DurationChangeRule {
 
     func setColourTheme(_ theme: ColourTheme) {
         guard settings.colourTheme != theme else { return }
+        let previousTheme = settings.colourTheme
         settings.colourTheme = theme
+        notifyColourThemeChange(from: previousTheme)
         persister.save(settings)
+    }
+
+    private func notifyColourThemeChange(from previousTheme: ColourTheme) {
+        guard settings.colourTheme != previousTheme else { return }
+        onColourThemeChange?(settings.colourTheme)
     }
 
     func setBackgroundMotion(_ motion: BackgroundMotion) {

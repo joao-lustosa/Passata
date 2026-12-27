@@ -69,6 +69,22 @@ struct PassataApp: App {
             #endif
         }
 
+        store.onColourThemeChange = { [weak engine] theme in
+            guard let engine else { return }
+            liveActivityController.submit(
+                phase: engine.phase,
+                sessionIndex: engine.sessionIndex,
+                sessionsPerCycle: engine.sessionsPerCycle,
+                render: engine.currentRenderState,
+                kind: .reanchored,
+                continuesAutomatically: engine.cycleRules.continuesAutomatically(
+                    after: engine.phase,
+                    sessionIndex: engine.sessionIndex
+                ),
+                theme: theme
+            )
+        }
+
         switch engine.status {
         case .running:
             phaseCompletionController.submit(

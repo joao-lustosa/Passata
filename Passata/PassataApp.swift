@@ -27,7 +27,6 @@ struct PassataApp: App {
             durationProvider: store,
             dateProvider: SystemDateProvider(),
             persister: UserDefaultsTimerStateStore(),
-            autoStartNext: store.settings.autoStartNext,
             onPhaseCompleted: { [store] in
                 feedback.play(
                     soundOn: store.settings.soundOn,
@@ -47,7 +46,7 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                autoStartNext: engine.autoStartNext
+                autoStartNext: store.settings.autoStartNext
             )
             let upcomingBoundaries = engine.status == .running ? engine.upcomingBoundaries : []
             phaseCompletionController.submit(
@@ -56,7 +55,7 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                autoStartNext: engine.autoStartNext,
+                autoStartNext: store.settings.autoStartNext,
                 upcomingBoundaries: upcomingBoundaries
             )
             #if os(iOS)
@@ -72,7 +71,7 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: engine.currentRenderState,
                 kind: .started,
-                autoStartNext: engine.autoStartNext,
+                autoStartNext: store.settings.autoStartNext,
                 upcomingBoundaries: engine.upcomingBoundaries
             )
         case .idle, .paused:
@@ -82,10 +81,10 @@ struct PassataApp: App {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: engine.currentRenderState,
                 kind: .reset,
-                autoStartNext: engine.autoStartNext,
+                autoStartNext: store.settings.autoStartNext,
                 upcomingBoundaries: []
             )
-        case .complete where !engine.autoStartNext:
+        case .complete where !store.settings.autoStartNext:
             phaseCompletionController.submit(
                 phase: engine.phase,
                 sessionIndex: engine.sessionIndex,

@@ -13,7 +13,10 @@ enum BackgroundRefreshScheduler {
         case .running:
             guard case .running(_, let phaseEnd) = engine.currentRenderState else { return }
             earliestBeginDate = phaseEnd
-        case .complete where engine.autoStartNext && engine.phase != .longBreak:
+        case .complete where engine.cycleRules.continuesAutomatically(
+            after: engine.phase,
+            sessionIndex: engine.sessionIndex
+        ):
             earliestBeginDate = Date().addingTimeInterval(3)
         case .idle, .paused, .complete:
             return

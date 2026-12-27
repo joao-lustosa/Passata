@@ -49,7 +49,6 @@ enum DurationChangeRule {
         self.persister = persister
         settings = persister.load() ?? TimerSettings()
         self.engine = engine
-        engine?.autoStartNext = settings.autoStartNext
     }
 
     func duration(for phase: Phase) -> Int {
@@ -57,6 +56,14 @@ enum DurationChangeRule {
     }
 
     var sessionsPerCycle: Int { settings.sessionsPerCycle }
+
+    var cycleRules: CycleRules {
+        CycleRules(
+            sessionsPerCycle: settings.sessionsPerCycle,
+            autoStartBreaks: settings.autoStartNext,
+            autoStartFocus: settings.autoStartNext
+        )
+    }
 
     func adjustDuration(
         _ keyPath: WritableKeyPath<PhaseDurations, Int>,
@@ -164,7 +171,6 @@ enum DurationChangeRule {
 
     func toggleAutoStart() {
         settings.autoStartNext.toggle()
-        engine?.autoStartNext = settings.autoStartNext
         persister.save(settings)
         if engine?.status == .running { engine?.reanchorSchedule() }
     }

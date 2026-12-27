@@ -16,7 +16,6 @@ final class LiveActivityControllerTests: XCTestCase {
             durationProvider: LiveActivityTestDurations(),
             dateProvider: clock,
             persister: LiveActivityTestStateStore(),
-            autoStartNext: false,
             onStateChange: { phase, sessionIndex, render, kind in
                 controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
             }
@@ -117,7 +116,6 @@ final class LiveActivityControllerTests: XCTestCase {
             durationProvider: LiveActivityTestDurations(),
             dateProvider: clock,
             persister: LiveActivityTestStateStore(snapshot: initialState),
-            autoStartNext: false,
             onStateChange: { phase, sessionIndex, render, kind in
                 controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
             }
@@ -330,7 +328,6 @@ final class PhaseCompletionControllerTests: XCTestCase {
             durationProvider: PhaseCompletionTestDurations(),
             dateProvider: PhaseCompletionTestClock(),
             persister: RecordingPhaseCompletionStateStore(snapshot: initialState),
-            autoStartNext: false,
             onStateChange: { phase, sessionIndex, render, kind in
                 controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
             }
@@ -459,6 +456,12 @@ private final class LiveActivityTestClock: DateProviding {
 
 @MainActor
 private struct LiveActivityTestDurations: DurationProviding {
+    let cycleRules = CycleRules(
+        sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
+        autoStartBreaks: false,
+        autoStartFocus: false
+    )
+
     func duration(for phase: Phase) -> Int { PhaseDurations.classic.seconds(for: phase) }
 }
 

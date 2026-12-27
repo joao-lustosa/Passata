@@ -14,11 +14,11 @@ import Observation
         }
     }
     private(set) var sessionIndex: Int
-    var sessionsPerCycle: Int { durationProvider.sessionsPerCycle }
+    var cycleRules: CycleRules { durationProvider.cycleRules }
+    var sessionsPerCycle: Int { cycleRules.sessionsPerCycle }
     // Stored so the macOS no-window timer loop triggers observation updates.
     private(set) var remainingSeconds: Int
     private(set) var controlFeedbackToken = 0
-    var autoStartNext = true
     private(set) var isAutoAdvancePending = false
     var onPhaseCompleted: (() -> Void)?
     enum TransitionKind { case started, resumed, paused, completed, skipped, startedNext, reset, reconciled, reanchored }
@@ -37,7 +37,6 @@ import Observation
         dateProvider: any DateProviding = SystemDateProvider(),
         persister: any TimerStatePersisting = UserDefaultsTimerStateStore(),
         autoAdvanceDelay: any AutoAdvanceDelaying = SystemAutoAdvanceDelay(),
-        autoStartNext: Bool = true,
         onPhaseCompleted: (() -> Void)? = nil,
         onStateChange: ((_ phase: Phase, _ sessionIndex: Int, _ render: RenderState, _ kind: TransitionKind) -> Void)? = nil
     ) {
@@ -45,7 +44,6 @@ import Observation
         self.dateProvider = dateProvider
         self.persister = persister
         self.autoAdvanceDelay = autoAdvanceDelay
-        self.autoStartNext = autoStartNext
         self.onPhaseCompleted = onPhaseCompleted
         self.onStateChange = onStateChange
 
@@ -147,7 +145,7 @@ import Observation
     func onSkip() {
         recordControlAction()
         let startsNextPhase = (status == .running || status == .paused)
-            && shouldAutomaticallyAdvance(after: phase)
+            && cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex)
         cancelPendingAutoAdvance()
         transitionToNextPhase(autoStart: startsNextPhase)
         emitStateChange(startsNextPhase ? .startedNext : .skipped)
@@ -165,13 +163,13 @@ import Observation
         recordControlAction()
         cancelPendingAutoAdvance()
 
-        let breakPhase = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
+        let breakPhase = phase.next(sessionIndex: sessionIndex, rules: cycleRules)
         let nextFocus = breakPhase.phase.next(
             sessionIndex: breakPhase.sessionIndex,
-            sessionsPerCycle: sessionsPerCycle
+            rules: cycleRules
         )
-        transitionToNextPhase(autoStart: autoStartNext, destination: nextFocus)
-        emitStateChange(autoStartNext ? .startedNext : .skipped)
+        transitionToNextPhase(autoStart: cycleRules.autoStartFocus, destination: nextFocus)
+        emitStateChange(cycleRules.autoStartFocus ? .startedNext : .skipped)
     }
 
     func recomputeRemaining() {
@@ -215,8 +213,8 @@ import Observation
         var landedPhaseDuration = 0
 
         while true {
-            guard shouldAutomaticallyAdvance(after: landedPhase) else { break }
-            let next = landedPhase.next(sessionIndex: landedSessionIndex, sessionsPerCycle: sessionsPerCycle)
+            guard cycleRules.continuesAutomatically(after: landedPhase, sessionIndex: landedSessionIndex) else { break }
+            let next = landedPhase.next(sessionIndex: landedSessionIndex, rules: cycleRules)
             let nextDuration = durationProvider.duration(for: next.phase)
             let nextBoundary = boundary.addingTimeInterval(TimeInterval(nextDuration))
             landedPhase = next.phase
@@ -230,7 +228,7 @@ import Observation
 
         phase = landedPhase
         sessionIndex = landedSessionIndex
-        if autoStartNext, boundary > now {
+        if boundary > now {
             state = .running(phaseDuration: landedPhaseDuration, endDate: boundary)
             remainingSeconds = max(0, Int(ceil(boundary.timeIntervalSince(now))))
         } else {
@@ -254,8 +252,8 @@ import Observation
 
         while boundaries.count < 16 {
             boundaries.append(PhaseBoundary(phase: nextPhase, sessionIndex: nextSessionIndex, phaseEnd: boundary))
-            guard shouldAutomaticallyAdvance(after: nextPhase) else { break }
-            let next = nextPhase.next(sessionIndex: nextSessionIndex, sessionsPerCycle: sessionsPerCycle)
+            guard cycleRules.continuesAutomatically(after: nextPhase, sessionIndex: nextSessionIndex) else { break }
+            let next = nextPhase.next(sessionIndex: nextSessionIndex, rules: cycleRules)
             boundary = boundary.addingTimeInterval(TimeInterval(durationProvider.duration(for: next.phase)))
             nextPhase = next.phase
             nextSessionIndex = next.sessionIndex
@@ -304,7 +302,7 @@ import Observation
         destination: (phase: Phase, sessionIndex: Int)? = nil
     ) {
         advancePhaseOccurrence()
-        let next = destination ?? phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
+        let next = destination ?? phase.next(sessionIndex: sessionIndex, rules: cycleRules)
         phase = next.phase
         sessionIndex = next.sessionIndex
         let fullDuration = durationProvider.duration(for: phase)
@@ -346,7 +344,7 @@ import Observation
     }
 
     private func scheduleAutoAdvanceIfNeeded() {
-        guard shouldAutomaticallyAdvance(after: phase) else {
+        guard cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) else {
             isAutoAdvancePending = false
             return
         }
@@ -362,7 +360,7 @@ import Observation
             guard !Task.isCancelled, let self, self.status == .complete else { return }
             self.autoAdvanceTask = nil
             self.isAutoAdvancePending = false
-            guard self.shouldAutomaticallyAdvance(after: self.phase) else { return }
+            guard self.cycleRules.continuesAutomatically(after: self.phase, sessionIndex: self.sessionIndex) else { return }
             self.transitionToNextPhase(autoStart: true)
             self.emitStateChange(.startedNext)
         }
@@ -372,10 +370,6 @@ import Observation
         autoAdvanceTask?.cancel()
         autoAdvanceTask = nil
         isAutoAdvancePending = false
-    }
-
-    private func shouldAutomaticallyAdvance(after phase: Phase) -> Bool {
-        autoStartNext && phase != .longBreak
     }
 
     private func persist() {

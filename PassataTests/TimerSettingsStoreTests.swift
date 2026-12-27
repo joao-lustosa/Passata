@@ -57,8 +57,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         let engine = TimerEngine(
             durationProvider: store,
             dateProvider: clock,
-            persister: SettingsTestTimerStateStore(),
-            autoStartNext: false
+            persister: SettingsTestTimerStateStore()
         )
         store.engine = engine
 
@@ -245,8 +244,7 @@ final class TimerSettingsStoreTests: XCTestCase {
             let engine = TimerEngine(
                 durationProvider: store,
                 dateProvider: clock,
-                persister: SettingsTestTimerStateStore(),
-                autoStartNext: false
+                persister: SettingsTestTimerStateStore()
             )
             store.engine = engine
             engine.start()
@@ -274,8 +272,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         let engine = TimerEngine(
             durationProvider: store,
             dateProvider: clock,
-            persister: SettingsTestTimerStateStore(),
-            autoStartNext: true
+            persister: SettingsTestTimerStateStore()
         )
         store.engine = engine
         engine.start()
@@ -487,8 +484,9 @@ final class TimerSettingsStoreTests: XCTestCase {
 
     func testTogglesPersistTheirNewValues() {
         let persister = SettingsSpy()
-        let engine = makeEngine()
-        let store = TimerSettingsStore(persister: persister, engine: engine)
+        let store = TimerSettingsStore(persister: persister)
+        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        store.engine = engine
 
         store.toggleSound()
         store.toggleHaptics()
@@ -498,7 +496,8 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertFalse(store.settings.soundOn)
         XCTAssertFalse(store.settings.hapticsOn)
         XCTAssertFalse(store.settings.autoStartNext)
-        XCTAssertFalse(engine.autoStartNext)
+        XCTAssertFalse(engine.cycleRules.autoStartBreaks)
+        XCTAssertFalse(engine.cycleRules.autoStartFocus)
         XCTAssertFalse(store.settings.respectSilentMode)
         XCTAssertEqual(persister.stored, store.settings)
         XCTAssertEqual(persister.saveCount, 4)
@@ -518,7 +517,8 @@ final class TimerSettingsStoreTests: XCTestCase {
         store.toggleAutoStart()
 
         XCTAssertFalse(store.settings.autoStartNext)
-        XCTAssertFalse(engine.autoStartNext)
+        XCTAssertFalse(engine.cycleRules.autoStartBreaks)
+        XCTAssertFalse(engine.cycleRules.autoStartFocus)
         XCTAssertEqual(stateChanges.count, 1)
         XCTAssertEqual(stateChanges[0].0, .focus)
         XCTAssertEqual(stateChanges[0].2, .reanchored)

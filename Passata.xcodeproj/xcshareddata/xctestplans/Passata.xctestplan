@@ -1,0 +1,32 @@
+{
+  "configurations" : [
+    {
+      "id" : "5E331528-4F9B-4F74-90F2-A0F89AA60E57",
+      "name" : "English (United States)",
+      "options" : {
+        "language" : "en",
+        "region" : "US"
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "testTimeoutsEnabled" : true
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:Passata.xcodeproj",
+        "identifier" : "27ADBA8B3050F9E100497436",
+        "name" : "PassataTests"
+      }
+    },
+    {
+      "target" : {
+        "containerPath" : "container:Passata.xcodeproj",
+        "identifier" : "27ADBA953050F9E100497436",
+        "name" : "PassataUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

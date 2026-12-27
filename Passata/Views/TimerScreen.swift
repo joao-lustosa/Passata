@@ -31,7 +31,8 @@ struct TimerScreen: View {
                             sessionsPerCycle: engine.sessionsPerCycle,
                             isAutoAdvancePending: engine.isAutoAdvancePending,
                             onStartNext: engine.onStartNext,
-                            onSkipBreak: engine.skipUpcomingBreak
+                            onSkipBreak: engine.skipUpcomingBreak,
+                            onDoneForNow: engine.onSkip
                         )
                         .transition(.opacity)
                         .zIndex(1)

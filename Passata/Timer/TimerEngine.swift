@@ -170,20 +170,7 @@ import Observation
             sessionIndex: breakPhase.sessionIndex,
             sessionsPerCycle: sessionsPerCycle
         )
-        advancePhaseOccurrence()
-        phase = nextFocus.phase
-        sessionIndex = nextFocus.sessionIndex
-        let fullDuration = durationProvider.duration(for: phase)
-        remainingSeconds = fullDuration
-        if autoStartNext {
-            state = .running(
-                phaseDuration: fullDuration,
-                endDate: dateProvider.now.addingTimeInterval(TimeInterval(fullDuration))
-            )
-        } else {
-            state = .idle
-        }
-        persist()
+        transitionToNextPhase(autoStart: autoStartNext, destination: nextFocus)
         emitStateChange(autoStartNext ? .startedNext : .skipped)
     }
 
@@ -312,9 +299,12 @@ import Observation
         emitStateChange(.reanchored)
     }
 
-    private func transitionToNextPhase(autoStart: Bool) {
+    private func transitionToNextPhase(
+        autoStart: Bool,
+        destination: (phase: Phase, sessionIndex: Int)? = nil
+    ) {
         advancePhaseOccurrence()
-        let next = phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
+        let next = destination ?? phase.next(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
         phase = next.phase
         sessionIndex = next.sessionIndex
         let fullDuration = durationProvider.duration(for: phase)

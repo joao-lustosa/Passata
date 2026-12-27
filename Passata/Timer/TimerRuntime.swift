@@ -59,7 +59,9 @@ final class TimerRuntime {
                 sessionsPerCycle: engine.sessionsPerCycle,
                 render: render,
                 kind: kind,
-                continuesAutomatically: continuesAutomatically
+                continuesAutomatically: continuesAutomatically,
+                cycleRules: engine.cycleRules,
+                upcomingBoundaries: engine.upcomingBoundaries
             )
             let upcomingBoundaries = engine.status == .running ? engine.upcomingBoundaries : []
             phaseCompletionController.submit(
@@ -125,7 +127,9 @@ final class TimerRuntime {
             sessionIndex: engine.sessionIndex,
             sessionsPerCycle: engine.sessionsPerCycle,
             status: engine.status,
-            render: engine.currentRenderState
+            render: engine.currentRenderState,
+            cycleRules: engine.cycleRules,
+            upcomingBoundaries: engine.upcomingBoundaries
         )
         #endif
     }

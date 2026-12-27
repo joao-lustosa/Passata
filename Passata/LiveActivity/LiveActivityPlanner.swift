@@ -1,0 +1,224 @@
+import Foundation
+
+nonisolated enum PlannedActivityLifecycle: Equatable, Sendable {
+    case active
+    case stale
+    case pending
+}
+
+nonisolated struct LiveActivityCardPlan: Equatable, Sendable {
+    let phase: Phase
+    let sessionIndex: Int
+    let sessionsPerCycle: Int
+    let render: RenderState
+    let followUp: PassataActivityFollowUp?
+    let relevanceDate: Date
+
+    var staleDate: Date? {
+        guard case .running(_, let phaseEnd) = render else { return nil }
+        return phaseEnd
+    }
+
+    func matches(_ other: LiveActivityCardPlan, tolerance: TimeInterval = 0.5) -> Bool {
+        phase == other.phase
+            && sessionIndex == other.sessionIndex
+            && sessionsPerCycle == other.sessionsPerCycle
+            && render.matches(other.render, tolerance: tolerance)
+            && followUp.matches(other.followUp, tolerance: tolerance)
+    }
+}
+
+nonisolated struct LiveActivityActivitySnapshot: Equatable, Sendable {
+    let id: String
+    let lifecycle: PlannedActivityLifecycle
+    let card: LiveActivityCardPlan
+}
+
+nonisolated struct LiveActivityReconciliationPlan: Equatable, Sendable {
+    let currentCard: LiveActivityCardPlan?
+    let visibleActivityID: String?
+    let bookedCardsToCancel: [String]
+    let activeCardsToEnd: [String]
+    let futureCardsToBook: [LiveActivityCardPlan]
+
+    var shouldRequestVisibleCard: Bool { currentCard != nil && visibleActivityID == nil }
+}
+
+nonisolated enum LiveActivityPlanner {
+    static let maximumBookedCards = 0
+
+    static func plan(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        cycleRules: CycleRules,
+        upcomingBoundaries: [PhaseBoundary],
+        activities: [LiveActivityActivitySnapshot],
+        now: Date,
+        maximumBookedCards: Int = maximumBookedCards
+    ) -> LiveActivityReconciliationPlan {
+        let currentCard = currentCard(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            sessionsPerCycle: sessionsPerCycle,
+            render: render,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries,
+            now: now
+        )
+        let futureCards = futureCards(
+            sessionsPerCycle: sessionsPerCycle,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries
+        ).prefix(max(0, maximumBookedCards))
+        let desiredCards = [currentCard].compactMap { $0 } + futureCards
+
+        let matchingActivityIDs = Set(activities.compactMap { activity in
+            desiredCards.contains(where: { activity.card.matches($0) }) ? activity.id : nil
+        })
+        let matchingVisible = currentCard.flatMap { current in
+            activities
+                .filter { $0.lifecycle != .pending && $0.card.matches(current) }
+                .max { $0.card.relevanceDate < $1.card.relevanceDate }
+        }
+        let visibleCandidate = matchingVisible ?? activities
+            .filter { $0.lifecycle != .pending }
+            .max { $0.card.relevanceDate < $1.card.relevanceDate }
+        let visibleActivityID = currentCard == nil ? nil : visibleCandidate?.id
+        let keptIDs = Set(matchingActivityIDs).union(visibleActivityID.map { [$0] } ?? [])
+
+        let bookedCardsToCancel = activities
+            .filter { $0.lifecycle == .pending && !keptIDs.contains($0.id) }
+            .map(\.id)
+        let activeCardsToEnd = activities
+            .filter { $0.lifecycle != .pending && !keptIDs.contains($0.id) }
+            .map(\.id)
+        let futureCardsToBook = futureCards.filter { future in
+            !activities.contains(where: { $0.card.matches(future) })
+        }
+
+        return LiveActivityReconciliationPlan(
+            currentCard: currentCard,
+            visibleActivityID: visibleActivityID,
+            bookedCardsToCancel: bookedCardsToCancel,
+            activeCardsToEnd: activeCardsToEnd,
+            futureCardsToBook: futureCardsToBook
+        )
+    }
+
+    private static func currentCard(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        cycleRules: CycleRules,
+        upcomingBoundaries: [PhaseBoundary],
+        now: Date
+    ) -> LiveActivityCardPlan? {
+        guard isRunning(render) || isPaused(render) else { return nil }
+        let followUp = isRunning(render)
+            ? followUp(afterBoundaryAt: 0, phase: phase, sessionIndex: sessionIndex, rules: cycleRules, boundaries: upcomingBoundaries)
+            : nil
+        let relevanceDate: Date
+        if case .running(let phaseStart, _) = render {
+            relevanceDate = phaseStart
+        } else {
+            relevanceDate = now
+        }
+        return LiveActivityCardPlan(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            sessionsPerCycle: sessionsPerCycle,
+            render: render,
+            followUp: followUp,
+            relevanceDate: relevanceDate
+        )
+    }
+
+    private static func futureCards(
+        sessionsPerCycle: Int,
+        cycleRules: CycleRules,
+        upcomingBoundaries: [PhaseBoundary]
+    ) -> [LiveActivityCardPlan] {
+        guard upcomingBoundaries.count > 1 else { return [] }
+        return upcomingBoundaries.indices.dropFirst().map { index in
+            let boundary = upcomingBoundaries[index]
+            let phaseStart = upcomingBoundaries[index - 1].phaseEnd
+            let render = RenderState.running(phaseStart: phaseStart, phaseEnd: boundary.phaseEnd)
+            return LiveActivityCardPlan(
+                phase: boundary.phase,
+                sessionIndex: boundary.sessionIndex,
+                sessionsPerCycle: sessionsPerCycle,
+                render: render,
+                followUp: followUp(
+                    afterBoundaryAt: index,
+                    phase: boundary.phase,
+                    sessionIndex: boundary.sessionIndex,
+                    rules: cycleRules,
+                    boundaries: upcomingBoundaries
+                ),
+                relevanceDate: phaseStart
+            )
+        }
+    }
+
+    private static func followUp(
+        afterBoundaryAt index: Int,
+        phase: Phase,
+        sessionIndex: Int,
+        rules: CycleRules,
+        boundaries: [PhaseBoundary]
+    ) -> PassataActivityFollowUp {
+        guard index + 1 < boundaries.count else {
+            return rules.endsCycle(after: phase, sessionIndex: sessionIndex) ? .complete : .waiting
+        }
+        let next = boundaries[index + 1]
+        return .phase(
+            phase: next.phase,
+            sessionIndex: next.sessionIndex,
+            phaseStart: boundaries[index].phaseEnd,
+            phaseEnd: next.phaseEnd
+        )
+    }
+
+    private static func isRunning(_ render: RenderState) -> Bool {
+        if case .running = render { return true }
+        return false
+    }
+
+    private static func isPaused(_ render: RenderState) -> Bool {
+        if case .paused = render { return true }
+        return false
+    }
+}
+
+private extension RenderState {
+    nonisolated func matches(_ other: RenderState, tolerance: TimeInterval) -> Bool {
+        switch (self, other) {
+        case let (.running(firstStart, firstEnd), .running(secondStart, secondEnd)):
+            abs(firstStart.timeIntervalSince(secondStart)) <= tolerance
+                && abs(firstEnd.timeIntervalSince(secondEnd)) <= tolerance
+        case let (.idle(first), .idle(second)):
+            first == second
+        case let (.paused(firstRemaining, firstDuration), .paused(secondRemaining, secondDuration)):
+            firstRemaining == secondRemaining && firstDuration == secondDuration
+        case (.complete, .complete): true
+        default: false
+        }
+    }
+}
+
+private extension Optional where Wrapped == PassataActivityFollowUp {
+    nonisolated func matches(_ other: Self, tolerance: TimeInterval) -> Bool {
+        switch (self, other) {
+        case (nil, nil): true
+        case let (.some(.phase(firstPhase, firstIndex, firstStart, firstEnd)), .some(.phase(secondPhase, secondIndex, secondStart, secondEnd))):
+            firstPhase == secondPhase && firstIndex == secondIndex
+                && abs(firstStart.timeIntervalSince(secondStart)) <= tolerance
+                && abs(firstEnd.timeIntervalSince(secondEnd)) <= tolerance
+        case (.some(.waiting), .some(.waiting)), (.some(.complete), .some(.complete)): true
+        default: false
+        }
+    }
+}

@@ -124,6 +124,7 @@
 		27ADB01B3050F9E100497436 /* RenderState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27ADB01C3050F9E100497436 /* RenderState.swift */; };
 		CC2700013050F9E100497436 /* TimerCardCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2700033050F9E100497436 /* TimerCardCommand.swift */; };
 		CC2700023050F9E100497436 /* LiveActivityCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC2700043050F9E100497436 /* LiveActivityCommands.swift */; };
+		C28A28023028E11000497700 /* LiveActivityDisplayState.swift in Sources */ = {isa = PBXBuildFile; fileRef = C28A28033028E11000497700 /* LiveActivityDisplayState.swift */; };
 		27ADB0133050F9E100497436 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 27ADB0173050F9E100497436 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -402,6 +403,7 @@
 				27ADB01B3050F9E100497436 /* RenderState.swift in Sources */,
 				CC2700013050F9E100497436 /* TimerCardCommand.swift in Sources */,
 				CC2700023050F9E100497436 /* LiveActivityCommands.swift in Sources */,
+				C28A28023028E11000497700 /* LiveActivityDisplayState.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -417,6 +419,7 @@
 		27ADB01C3050F9E100497436 /* RenderState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Passata/Timer/RenderState.swift; sourceTree = "<group>"; };
 		CC2700033050F9E100497436 /* TimerCardCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Passata/Timer/TimerCardCommand.swift; sourceTree = "<group>"; };
 		CC2700043050F9E100497436 /* LiveActivityCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Passata/LiveActivity/LiveActivityCommands.swift; sourceTree = "<group>"; };
+		C28A28033028E11000497700 /* LiveActivityDisplayState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Passata/LiveActivity/LiveActivityDisplayState.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section (shared extension files) */
 
 /* Begin PBXTargetDependency section */

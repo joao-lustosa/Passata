@@ -48,7 +48,15 @@
       "layers": [
         {
           "name": "Tomato body",
-          "image-name": "tomato-body-light.png"
+          "image-name-specializations": [
+            {
+              "value": "tomato-body-light.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "tomato-body-tinted.png"
+            }
+          ]
         }
       ]
     }

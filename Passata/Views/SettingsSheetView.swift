@@ -54,7 +54,7 @@ struct SettingsSheetView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .background(PassataPalette.colours(for: store.engine?.phase ?? .focus).background)
+            .background(Color(SettingsPageBackgroundRule.assetName(for: store.engine?.phase)))
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
@@ -81,7 +81,7 @@ struct SettingsSheetView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .tint(PassataPalette.accent(for: .focus))
+        .tint(PassataPalette.accent(for: store.engine?.phase ?? .focus))
         .onDisappear(perform: store.cancelPendingDurationChange)
         #if os(macOS)
         .frame(width: 560, height: 677)
@@ -298,7 +298,7 @@ private struct SessionSettingsView: View {
     let store: TimerSettingsStore
 
     var body: some View {
-        SettingsDetailPage(title: "Session", settings: store.settings) {
+        SettingsDetailPage(title: "Session", store: store) {
             SettingsCard {
                 durationRow(
                     label: "Focus",
@@ -408,7 +408,7 @@ private struct LookSettingsView: View {
     let store: TimerSettingsStore
 
     var body: some View {
-        SettingsDetailPage(title: "Look", settings: store.settings) {
+        SettingsDetailPage(title: "Look", store: store) {
             SettingsCard {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Background motion")
@@ -451,7 +451,7 @@ private struct SoundSettingsView: View {
     let store: TimerSettingsStore
 
     var body: some View {
-        SettingsDetailPage(title: "Sound", settings: store.settings) {
+        SettingsDetailPage(title: "Sound", store: store) {
             SettingsCard {
                 ToggleRowView(label: "Sound", isOn: soundBinding)
                 SettingsRowDivider()
@@ -490,7 +490,7 @@ private struct FocusSettingsView: View {
     let store: TimerSettingsStore
 
     var body: some View {
-        SettingsDetailPage(title: "While you focus", settings: store.settings) {
+        SettingsDetailPage(title: "While you focus", store: store) {
             SettingsCard {
                 ToggleRowView(label: "Keep screen awake", isOn: keepAwakeBinding)
             }
@@ -504,30 +504,40 @@ private struct FocusSettingsView: View {
 
 private struct SettingsDetailPage<Content: View>: View {
     let title: LocalizedStringKey
-    let settings: TimerSettings
+    let store: TimerSettingsStore
     @ViewBuilder let content: Content
+
+    private var backgroundAssetName: String {
+        SettingsPageBackgroundRule.assetName(for: store.engine?.phase)
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                CyclePreviewCard(settings: settings)
+                CyclePreviewCard(settings: store.settings)
                 content
             }
             .padding(20)
             .frame(maxWidth: 560)
             .frame(maxWidth: .infinity)
         }
-        .background(PassataPalette.colours(for: .focus).background)
+        .background(Color(backgroundAssetName))
         .navigationTitle(title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(PassataPalette.colours(for: .focus).background, for: .navigationBar)
+        .toolbarBackground(Color(backgroundAssetName), for: .navigationBar)
         .toolbarBackground(.visible, for: .navigationBar)
         #elseif os(macOS)
-        .toolbarBackground(PassataPalette.colours(for: .focus).background, for: .windowToolbar)
+        .toolbarBackground(Color(backgroundAssetName), for: .windowToolbar)
         .toolbarBackground(.visible, for: .windowToolbar)
         #endif
         .tint(.white)
+    }
+}
+
+enum SettingsPageBackgroundRule {
+    static func assetName(for phase: Phase?) -> String {
+        PassataPalette.backgroundAssetName(for: phase ?? .focus)
     }
 }
 

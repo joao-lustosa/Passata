@@ -39,6 +39,10 @@ enum PassataPalette {
         )
     }
 
+    static func backgroundAssetName(for phase: Phase) -> String {
+        "\(colourFamily(for: phase).assetName)Base"
+    }
+
     private static func colourFamily(for phase: Phase) -> ColourFamily {
         switch phase {
         case .focus: .tomatoPuree

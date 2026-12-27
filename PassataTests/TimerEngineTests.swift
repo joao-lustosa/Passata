@@ -565,6 +565,29 @@ final class TimerEngineTests: XCTestCase {
         }
     }
 
+    func testCatchUpContinuesPastThePublishedPhaseScheduleLimit() {
+        let boundary = Date(timeIntervalSinceReferenceDate: 20_000)
+        let engine = TimerEngine(
+            durationProvider: TestDurationProvider(cycleRules: CycleRules(sessionsPerCycle: 12)),
+            dateProvider: FakeDateProvider(now: boundary.addingTimeInterval(1_380)),
+            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                phase: .focus,
+                status: .running,
+                sessionIndex: 1,
+                endDate: boundary,
+                pausedRemaining: nil
+            ))
+        )
+
+        XCTAssertEqual(engine.phase, .focus)
+        XCTAssertEqual(engine.sessionIndex, 9)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(engine.remainingSeconds, 60)
+        XCTAssertEqual(engine.upcomingBoundaries.first?.phase, .focus)
+        XCTAssertEqual(engine.upcomingBoundaries.first?.sessionIndex, 9)
+        XCTAssertEqual(engine.upcomingBoundaries.count, 8, "The notification schedule remains bounded independently of catch-up.")
+    }
+
     func testEveryCycleRuleCombinationDrivesTheLiveAutoAdvancePath() async {
         let cycleWithLongBreak: [Phase] = [
             .focus, .shortBreak, .focus, .shortBreak,

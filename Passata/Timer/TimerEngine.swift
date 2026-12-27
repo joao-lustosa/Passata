@@ -278,17 +278,19 @@ import Observation
         emitsStateChange: Bool = true
     ) {
         advancePhaseOccurrence()
-        let schedule = phaseSchedule(startingAt: phase, sessionIndex: sessionIndex, firstPhaseEnd: firstBoundary)
-        guard !schedule.boundaries.isEmpty else { return }
-        let completedBoundaries = schedule.boundaries.prefix { $0.phaseEnd <= now }.count
-        let landedPhase = schedule.boundaries[min(completedBoundaries, schedule.boundaries.count - 1)]
+        var phaseEnd = firstBoundary
+        while phaseEnd <= now,
+              cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) {
+            let next = phase.next(sessionIndex: sessionIndex, rules: cycleRules)
+            phase = next.phase
+            sessionIndex = next.sessionIndex
+            phaseEnd = phaseEnd.addingTimeInterval(TimeInterval(durationProvider.duration(for: phase)))
+        }
 
-        phase = landedPhase.phase
-        sessionIndex = landedPhase.sessionIndex
-        if completedBoundaries < schedule.boundaries.count {
-            let phaseDuration = durationProvider.duration(for: landedPhase.phase)
-            state = .running(phaseDuration: phaseDuration, endDate: landedPhase.phaseEnd)
-            remainingSeconds = max(0, Int(ceil(landedPhase.phaseEnd.timeIntervalSince(now))))
+        if phaseEnd > now {
+            let phaseDuration = durationProvider.duration(for: phase)
+            state = .running(phaseDuration: phaseDuration, endDate: phaseEnd)
+            remainingSeconds = max(0, Int(ceil(phaseEnd.timeIntervalSince(now))))
         } else {
             state = .complete
             remainingSeconds = 0

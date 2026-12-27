@@ -5,37 +5,38 @@ struct MenuBarExtraContentView: View {
     let engine: TimerEngine
 
     @State private var isShowingRestartCycleConfirmation = false
+    @Namespace private var controlGlassNamespace
 
     @Environment(\.openWindow) private var openWindow
 
-    private var phaseLabel: String {
-        engine.phase.displayName
-    }
-
     private var primaryLabel: String {
         engine.status == .complete ? "Complete" : ResetControlRule.primaryLabel(for: engine.status)
+    }
+
+    private var primaryIcon: String {
+        engine.status == .running ? "pause.fill" : "play.fill"
     }
 
     private var resetAction: ResetControlAction {
         ResetControlRule.action(for: engine.phase, sessionIndex: engine.sessionIndex, status: engine.status)
     }
 
-    private var timeLabel: String {
-        engine.remainingSeconds.asClockString
-    }
-
-    private var accent: Color { PassataPalette.accent(for: engine.phase) }
-
-    private var progress: Double {
-        let duration = engine.currentPhaseDuration
-        guard duration > 0 else { return 0 }
-        return min(1, max(0, 1 - Double(engine.remainingSeconds) / Double(duration)))
+    private var sessionDescription: String {
+        switch engine.status {
+        case .paused: "Paused"
+        case .complete: "Complete"
+        case .idle, .running:
+            engine.phase.sessionCaption(
+                sessionIndex: engine.sessionIndex,
+                sessionsPerCycle: engine.sessionsPerCycle
+            )
+        }
     }
 
     private var menuBarLabel: some View {
         HStack(spacing: 4) {
             Image(systemName: "timer")
-            Text(timeLabel)
+            Text(engine.remainingSeconds.asClockString)
                 .monospacedDigit()
         }
     }
@@ -49,72 +50,70 @@ struct MenuBarExtraContentView: View {
                 timerIsRunning: engine.status == .running
             )
 
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(phaseLabel)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(accent)
+            VStack(spacing: 12) {
+                HStack {
+                    Text(engine.phase.displayName)
+                        .font(.headline.weight(.semibold))
                     Spacer()
-                    if engine.status == .paused {
-                        Text("Paused")
-                    } else if engine.status == .complete {
-                        Text("Complete")
-                    } else {
-                        Text(engine.phase.sessionCaption(
-                            sessionIndex: engine.sessionIndex,
-                            sessionsPerCycle: engine.sessionsPerCycle
-                        ))
-                        .foregroundStyle(PassataPalette.ink2)
-                    }
+                    Text(sessionDescription)
+                        .font(.subheadline.weight(.medium))
                 }
+                .foregroundStyle(.white)
                 .accessibilityElement(children: .combine)
 
-                Text(timeLabel)
-                    .font(.system(size: 48, weight: .light).monospacedDigit())
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                ProgressRingView(engine: engine, theme: .tomato, showsHintInsideRing: false)
+                    .frame(maxWidth: 220, maxHeight: 220)
 
-                Capsule()
-                    .fill(PassataPalette.track)
-                    .frame(height: 6)
-                    .overlay(alignment: .leading) {
-                        GeometryReader { geometry in
-                            Capsule().fill(accent).frame(width: geometry.size.width * progress)
+                GlassEffectContainer(spacing: 12) {
+                    HStack(spacing: 24) {
+                        controlButton(
+                            symbol: "arrow.counterclockwise",
+                            label: "Reset",
+                            isEnabled: resetAction != .disabled,
+                            glassID: "reset"
+                        ) {
+                            performReset()
                         }
-                    }
-                    .accessibilityHidden(true)
-
-                HStack(spacing: 8) {
-                    Button(primaryLabel, action: engine.togglePrimary)
-                        .disabled(engine.status == .complete)
-                        .buttonStyle(MenuTimerButtonStyle(fill: accent, ink: PassataPalette.onAccent))
-                    Button("Skip", action: engine.onSkip)
-                        .disabled(engine.status == .complete)
-                    Button("Reset", action: performReset)
-                        .disabled(resetAction == .disabled)
-                        .accessibilityLabel("Reset")
                         .accessibilityHint(ResetControlRule.accessibilityHint(for: resetAction))
                         .accessibilityAction(named: Text("Restart Cycle"), requestRestartCycle)
                         .contextMenu {
                             Button("Restart Cycle", systemImage: "arrow.counterclockwise", action: requestRestartCycle)
                         }
+
+                        controlButton(
+                            symbol: primaryIcon,
+                            label: primaryLabel,
+                            isEnabled: engine.status != .complete,
+                            glassID: "primary",
+                            action: engine.togglePrimary
+                        )
+
+                        controlButton(
+                            symbol: "forward.fill",
+                            label: "Skip",
+                            isEnabled: engine.status != .complete,
+                            glassID: "skip",
+                            action: engine.onSkip
+                        )
+                    }
                 }
-                .buttonStyle(MenuTimerButtonStyle(fill: PassataPalette.surface, ink: PassataPalette.ink))
 
                 Spacer(minLength: 0)
-                Rectangle().fill(PassataPalette.track).frame(height: 1)
+                Rectangle().fill(.white.opacity(0.28)).frame(height: 1)
                 HStack {
                     Button("Open Passata") { openWindow(id: "main") }
                     Spacer()
                     Button("Quit Passata") { NSApplication.shared.terminate(nil) }
                 }
+                .font(.system(size: 13, weight: .medium))
                 .buttonStyle(.plain)
+                .foregroundStyle(.white)
             }
-            .font(.system(size: 13))
-            .foregroundStyle(PassataPalette.ink)
             .padding(18)
             .frame(width: 320, height: 440)
+            .foregroundStyle(.white)
         }
+        .environment(\.colorScheme, .dark)
         .background(PassataPalette.background)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .alert("Restart cycle?", isPresented: $isShowingRestartCycleConfirmation) {
@@ -129,6 +128,29 @@ struct MenuBarExtraContentView: View {
         menuBarLabel
     }
 
+    private func controlButton(
+        symbol: String,
+        label: String,
+        isEnabled: Bool,
+        glassID: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(.white)
+                .frame(width: 56, height: 56)
+                .contentShape(Circle())
+                .glassEffect(.regular.interactive(), in: Circle())
+                .glassEffectID(glassID, in: controlGlassNamespace)
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.35)
+        .accessibilityLabel(label)
+        .passataMacHoverFeedback()
+    }
+
     private func performReset() {
         resetAction.perform(on: engine)
     }
@@ -139,23 +161,5 @@ struct MenuBarExtraContentView: View {
         } else {
             engine.restartCycle()
         }
-    }
-}
-
-private struct MenuTimerButtonStyle: ButtonStyle {
-    let fill: Color
-    let ink: Color
-
-    @Environment(\.isEnabled) private var isEnabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .fontWeight(.semibold)
-            .foregroundStyle(ink)
-            .frame(maxWidth: .infinity, minHeight: 32)
-            .background(fill, in: Capsule())
-            .contentShape(Capsule())
-            .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.35)
-            .passataMacHoverFeedback()
     }
 }

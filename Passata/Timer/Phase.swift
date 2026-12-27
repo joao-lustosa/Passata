@@ -62,7 +62,7 @@ extension Phase {
                 : .shortBreak
             return (nextPhase, sessionIndex)
         case .shortBreak:
-            let nextSessionIndex = !rules.longBreakEnabled && sessionIndex >= rules.sessionsPerCycle
+            let nextSessionIndex = sessionIndex >= rules.sessionsPerCycle
                 ? 1
                 : sessionIndex + 1
             return (.focus, nextSessionIndex)

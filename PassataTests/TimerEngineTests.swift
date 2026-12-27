@@ -306,6 +306,18 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertFalse(rules.continuesAutomatically(after: .longBreak, sessionIndex: 4))
     }
 
+    func testShortBreakAfterCycleBoundaryStartsTheNextCycleAtFocusOne() {
+        for longBreakEnabled in [false, true] {
+            let next = Phase.shortBreak.next(
+                sessionIndex: 4,
+                rules: CycleRules(sessionsPerCycle: 4, longBreakEnabled: longBreakEnabled)
+            )
+
+            XCTAssertEqual(next.phase, .focus)
+            XCTAssertEqual(next.sessionIndex, 1)
+        }
+    }
+
     func testEngineUsesDifferentAutoStartSettingsForBreaksAndFocus() async {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let clock = FakeDateProvider(now: now)

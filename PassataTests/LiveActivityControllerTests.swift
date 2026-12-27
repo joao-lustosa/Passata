@@ -26,6 +26,35 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(type(of: state), from: legacyData).theme)
     }
 
+    func testThemeOnlyReanchorUpdatesTheExistingActivityPayload() async throws {
+        let publisher = RecordingLiveActivityPublisher(active: true)
+        let controller = LiveActivityController(publisher: publisher)
+        let phaseStart = Date(timeIntervalSinceReferenceDate: 10_000)
+        let render = RenderState.running(
+            phaseStart: phaseStart,
+            phaseEnd: phaseStart.addingTimeInterval(1_500)
+        )
+
+        controller.submit(
+            phase: .focus,
+            sessionIndex: 2,
+            sessionsPerCycle: 4,
+            render: render,
+            kind: .reanchored,
+            continuesAutomatically: true,
+            theme: .ocean
+        )
+
+        await waitUntil { publisher.snapshot().publications.count == 1 }
+        let publication = try XCTUnwrap(publisher.snapshot().publications.first)
+        XCTAssertEqual(publication.action, "update")
+        let content = try XCTUnwrap(publication.content)
+        XCTAssertEqual(content.phase, .focus)
+        XCTAssertEqual(content.sessionIndex, 2)
+        XCTAssertEqual(content.render, render)
+        XCTAssertEqual(content.theme, .ocean)
+    }
+
     func testSkipEndsActivityAndStartRequestsANewOne() async {
         let publisher = RecordingLiveActivityPublisher()
         let controller = LiveActivityController(publisher: publisher)

@@ -21,6 +21,10 @@ LOCALIZED_PARAMETER_PATTERN = re.compile(
     r'\b(?:title|label|summary|entryPrompt)\s*:\s*"((?:\\.|[^"\\])*)"'
 )
 SWIFT_LITERAL_PATTERN = re.compile(r'"((?:\\.|[^"\\])*)"')
+ENTRY_PROMPT_BLOCK_PATTERN = re.compile(
+    r"\bentryPrompt\s*:\s*(.*?)(?=,\s*(?:canDecrease|canIncrease|onMinus|onPlus|onValueSubmit)\s*:)",
+    re.DOTALL,
+)
 PLACEHOLDER_PATTERN = re.compile(r"%(?:\d+\$)?(?:@|d|ld|lld|u|f)|\{([A-Za-z][A-Za-z0-9_]*)\}")
 
 
@@ -67,7 +71,7 @@ def source_keys(sources: list[Path], output_directory: Path) -> set[str]:
         keys.update(swift_string_contents(contents, EXTRACTED_STRING_PATTERN))
         keys.update(swift_string_contents(contents, LOCALIZED_CALL_PATTERN))
         keys.update(swift_string_contents(contents, LOCALIZED_PARAMETER_PATTERN))
-        for entry_prompt in re.finditer(r"\bentryPrompt\s*:\s*([^\n]+)", contents):
+        for entry_prompt in ENTRY_PROMPT_BLOCK_PATTERN.finditer(contents):
             keys.update(swift_string_contents(entry_prompt.group(1), SWIFT_LITERAL_PATTERN))
     return keys
 

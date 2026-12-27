@@ -359,7 +359,7 @@ private struct SessionSettingsView: View {
     ) -> some View {
         DurationStepperRowView(
             label: label,
-            valueLabel: value.asDurationSettingLabel,
+            valueLabel: value.asDurationStepperLabel,
             entryValue: value.asDurationInputString,
             entryPrompt: phase == .focus
                 ? "Enter minutes or m:ss, from 0:30 to 180:00."

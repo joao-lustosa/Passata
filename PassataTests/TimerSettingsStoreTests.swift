@@ -47,6 +47,8 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertEqual(1_500.asDurationSettingLabel, "25 min")
         XCTAssertEqual(210.asDurationSettingLabel, "3:30")
         XCTAssertEqual(30.asDurationSettingLabel, "0:30")
+        XCTAssertEqual(5_400.asDurationStepperLabel, "90 min")
+        XCTAssertEqual(90.asDurationStepperLabel, "1:30")
         XCTAssertEqual(1_500.asDurationInputString, "25")
         XCTAssertEqual(210.asDurationInputString, "3:30")
     }

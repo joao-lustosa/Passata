@@ -17,6 +17,17 @@ extension Int {
         return formatter.string(from: TimeInterval(seconds)) ?? seconds.asClockString
     }
 
+    var asDurationStepperLabel: String {
+        let seconds = Swift.max(0, self)
+        guard seconds >= 60, seconds % 60 == 0 else { return seconds.asClockString }
+
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.minute]
+        formatter.unitsStyle = .short
+        formatter.maximumUnitCount = 1
+        return formatter.string(from: TimeInterval(seconds)) ?? seconds.asClockString
+    }
+
     var asDurationInputString: String {
         let seconds = Swift.max(0, self)
         let minutes = seconds / 60

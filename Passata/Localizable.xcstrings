@@ -1156,19 +1156,19 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Resposta tátil"
+            "value": "Vibração"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Respuesta háptica"
+            "value": "Vibración"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retour haptique"
+            "value": "Vibrations"
           }
         },
         "de": {

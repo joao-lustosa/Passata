@@ -146,7 +146,8 @@ import Observation
 
     func onSkip() {
         recordControlAction()
-        let startsNextPhase = autoStartNext
+        let startsNextPhase = (status == .running || status == .paused)
+            && shouldAutomaticallyAdvance(after: phase)
         cancelPendingAutoAdvance()
         transitionToNextPhase(autoStart: startsNextPhase)
         emitStateChange(startsNextPhase ? .startedNext : .skipped)

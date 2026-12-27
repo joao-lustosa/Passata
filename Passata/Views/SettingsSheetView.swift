@@ -61,26 +61,26 @@ struct SettingsSheetView: View {
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
-            .alert(
-                "Duration change",
-                isPresented: durationConfirmationBinding,
-                presenting: store.pendingDurationChange
-            ) { pending in
-                Button("Restart Session") {
-                    store.resolvePendingDurationChange(restartCurrentPhase: true)
-                }
-                Button("Apply Next Session") {
-                    store.resolvePendingDurationChange(restartCurrentPhase: false)
-                }
-                Button("Cancel", role: .cancel) {
-                    store.cancelPendingDurationChange()
-                }
-            } message: { pending in
-                if pending.isResetToDefaults {
-                    Text("Reset all timer settings to defaults? The current phase needs to restart or use its new duration next session.")
-                } else {
-                    Text("Changing the current phase duration affects this session.")
-                }
+        }
+        .alert(
+            "Duration change",
+            isPresented: durationConfirmationBinding,
+            presenting: store.pendingDurationChange
+        ) { pending in
+            Button("Restart Session") {
+                store.resolvePendingDurationChange(restartCurrentPhase: true)
+            }
+            Button("Apply Next Session") {
+                store.resolvePendingDurationChange(restartCurrentPhase: false)
+            }
+            Button("Cancel", role: .cancel) {
+                store.cancelPendingDurationChange()
+            }
+        } message: { pending in
+            if pending.isResetToDefaults {
+                Text("Reset all timer settings to defaults? The current phase needs to restart or use its new duration next session.")
+            } else {
+                Text("Changing the current phase duration affects this session.")
             }
         }
         .preferredColorScheme(.dark)

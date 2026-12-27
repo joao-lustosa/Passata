@@ -50,10 +50,6 @@ extension Phase {
         }
     }
 
-    func next(sessionIndex: Int, sessionsPerCycle: Int) -> (phase: Phase, sessionIndex: Int) {
-        next(sessionIndex: sessionIndex, rules: CycleRules(sessionsPerCycle: sessionsPerCycle))
-    }
-
     func next(sessionIndex: Int, rules: CycleRules) -> (phase: Phase, sessionIndex: Int) {
         switch self {
         case .focus:

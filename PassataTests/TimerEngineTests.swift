@@ -280,19 +280,20 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testPhaseSequencingCoversEveryTransition() {
-        let beforeCycleEnd = Phase.focus.next(sessionIndex: 3, sessionsPerCycle: 4)
+        let rules = CycleRules(sessionsPerCycle: 4)
+        let beforeCycleEnd = Phase.focus.next(sessionIndex: 3, rules: rules)
         XCTAssertEqual(beforeCycleEnd.phase, .shortBreak)
         XCTAssertEqual(beforeCycleEnd.sessionIndex, 3)
 
-        let cycleEnd = Phase.focus.next(sessionIndex: 4, sessionsPerCycle: 4)
+        let cycleEnd = Phase.focus.next(sessionIndex: 4, rules: rules)
         XCTAssertEqual(cycleEnd.phase, .longBreak)
         XCTAssertEqual(cycleEnd.sessionIndex, 4)
 
-        let afterShortBreak = Phase.shortBreak.next(sessionIndex: 2, sessionsPerCycle: 4)
+        let afterShortBreak = Phase.shortBreak.next(sessionIndex: 2, rules: rules)
         XCTAssertEqual(afterShortBreak.phase, .focus)
         XCTAssertEqual(afterShortBreak.sessionIndex, 3)
 
-        let afterLongBreak = Phase.longBreak.next(sessionIndex: 4, sessionsPerCycle: 4)
+        let afterLongBreak = Phase.longBreak.next(sessionIndex: 4, rules: rules)
         XCTAssertEqual(afterLongBreak.phase, .focus)
         XCTAssertEqual(afterLongBreak.sessionIndex, 1)
     }

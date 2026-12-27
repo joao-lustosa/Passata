@@ -1,3 +1,7 @@
+#if os(iOS)
+import UIKit
+#endif
+
 @MainActor
 final class TimerRuntime {
     let store: TimerSettingsStore
@@ -18,6 +22,24 @@ final class TimerRuntime {
         engine.performCardCommand(command, expectedPhase: phase, expectedSession: sessionIndex)
         await liveActivityController.flush()
         await phaseCompletionController.flush()
+    }
+
+    func reconcileBackgroundRefresh() async {
+        BackgroundRefreshScheduler.reconcile(engine)
+        await liveActivityController.flush()
+        await phaseCompletionController.flush()
+    }
+
+    private static func keepActivityUpdatesRunningUntilQueuesFlush(
+        liveActivityController: LiveActivityController,
+        phaseCompletionController: PhaseCompletionController
+    ) {
+        let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Finish Passata activity updates")
+        Task { @MainActor in
+            await liveActivityController.flush()
+            await phaseCompletionController.flush()
+            UIApplication.shared.endBackgroundTask(backgroundTask)
+        }
     }
     #endif
 
@@ -73,6 +95,12 @@ final class TimerRuntime {
                 continuesAutomatically: continuesAutomatically,
                 upcomingBoundaries: upcomingBoundaries
             )
+            #if os(iOS)
+            Self.keepActivityUpdatesRunningUntilQueuesFlush(
+                liveActivityController: liveActivityController,
+                phaseCompletionController: phaseCompletionController
+            )
+            #endif
             #if os(iOS)
             BackgroundRefreshScheduler.schedule(for: engine)
             #endif

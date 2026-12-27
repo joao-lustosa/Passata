@@ -91,7 +91,7 @@ struct PassataApp: App {
         }
         #if os(iOS)
         .backgroundTask(.appRefresh(BackgroundRefreshScheduler.identifier)) {
-            await MainActor.run { BackgroundRefreshScheduler.reconcile(engine) }
+            await runtime.reconcileBackgroundRefresh()
         }
         #endif
         #endif

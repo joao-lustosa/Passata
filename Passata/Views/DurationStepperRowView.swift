@@ -39,7 +39,7 @@ struct DurationStepperRowView: View {
                 #endif
             Button("Apply") {
                 if !onValueSubmit(typedValue) {
-                    validationError = "Enter a valid value within the allowed range."
+                    validationError = String(localized: "Enter a valid value within the allowed range.")
                 }
             }
             Button("Cancel", role: .cancel) {}

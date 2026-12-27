@@ -50,15 +50,15 @@ nonisolated struct SystemPhaseCompletionNotifier: PhaseCompletionNotifying {
 
     private func title(for phase: Phase) -> String {
         switch phase {
-        case .focus: "Focus session complete"
-        case .shortBreak, .longBreak: "Break complete"
+        case .focus: String(localized: "Focus session complete")
+        case .shortBreak, .longBreak: String(localized: "Break complete")
         }
     }
 
     private func body(for phase: Phase) -> String {
         switch phase {
-        case .focus: "Time for a break."
-        case .shortBreak, .longBreak: "Ready for your next focus session."
+        case .focus: String(localized: "Time for a break.")
+        case .shortBreak, .longBreak: String(localized: "Ready for your next focus session.")
         }
     }
 }

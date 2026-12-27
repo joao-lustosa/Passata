@@ -11,7 +11,7 @@ struct MenuBarExtraContentView: View {
     @Environment(\.openWindow) private var openWindow
 
     private var primaryLabel: String {
-        engine.status == .complete ? "Complete" : ResetControlRule.primaryLabel(for: engine.status)
+        engine.status == .complete ? String(localized: "Complete") : ResetControlRule.primaryLabel(for: engine.status)
     }
 
     private var primaryIcon: String {
@@ -24,8 +24,8 @@ struct MenuBarExtraContentView: View {
 
     private var sessionDescription: String {
         switch engine.status {
-        case .paused: "Paused"
-        case .complete: "Complete"
+        case .paused: String(localized: "Paused")
+        case .complete: String(localized: "Complete")
         case .idle, .running:
             engine.phase.sessionCaption(
                 sessionIndex: engine.sessionIndex,
@@ -69,7 +69,7 @@ struct MenuBarExtraContentView: View {
                     HStack(spacing: 24) {
                         controlButton(
                             symbol: "arrow.counterclockwise",
-                            label: "Reset",
+                            label: Text("Reset"),
                             isEnabled: resetAction != .disabled,
                             glassID: "reset"
                         ) {
@@ -83,7 +83,7 @@ struct MenuBarExtraContentView: View {
 
                         controlButton(
                             symbol: primaryIcon,
-                            label: primaryLabel,
+                            label: Text(verbatim: primaryLabel),
                             isEnabled: engine.status != .complete,
                             glassID: "primary",
                             action: engine.togglePrimary
@@ -91,7 +91,7 @@ struct MenuBarExtraContentView: View {
 
                         controlButton(
                             symbol: "forward.fill",
-                            label: "Skip",
+                            label: Text("Skip"),
                             isEnabled: engine.status != .complete,
                             glassID: "skip",
                             action: engine.onSkip
@@ -131,7 +131,7 @@ struct MenuBarExtraContentView: View {
 
     private func controlButton(
         symbol: String,
-        label: String,
+        label: Text,
         isEnabled: Bool,
         glassID: String,
         action: @escaping () -> Void

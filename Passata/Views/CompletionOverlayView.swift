@@ -38,7 +38,6 @@ struct CompletionOverlayView: View {
                 VStack(spacing: 24) {
                     if isAutoAdvancePending {
                         CompletionCheckmark(isAnimating: true)
-                            .frame(width: 208, height: 208)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(
                                 CompletionCopy.automaticAdvanceAccessibilityLabel(
@@ -49,25 +48,29 @@ struct CompletionOverlayView: View {
                                 )
                             )
                     } else {
-                        Text("Session \(sessionIndex) of \(Phase.displayedSessionCount(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))")
+                        Text(phase.sessionCaption(
+                                sessionIndex: sessionIndex,
+                                sessionsPerCycle: sessionsPerCycle
+                            ))
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        VStack(spacing: 16) {
+                        VStack(spacing: CompletionOverlayLayout.titleGapAfterRings) {
                             CompletionCheckmark(isAnimating: false)
-                                .frame(width: 208, height: 208)
                                 .accessibilityHidden(true)
-                            Text(title)
-                                .font(.largeTitle.bold())
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                            Text(subtitle)
-                                .font(.body)
-                                .fixedSize(horizontal: false, vertical: true)
-                            CompletionSessionDotsView(
-                                sessionIndex: sessionIndex,
-                                sessionsPerCycle: sessionsPerCycle
-                            )
+                            VStack(spacing: CompletionOverlayLayout.contentSpacing) {
+                                Text(title)
+                                    .font(.largeTitle.bold())
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .accessibilityAddTraits(.isHeader)
+                                Text(subtitle)
+                                    .font(.body)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                CompletionSessionDotsView(
+                                    sessionIndex: sessionIndex,
+                                    sessionsPerCycle: sessionsPerCycle
+                                )
+                            }
                         }
                         Spacer(minLength: 0)
                         VStack(spacing: 12) {
@@ -138,6 +141,15 @@ struct CompletionOverlayView: View {
     }
 }
 
+private enum CompletionOverlayLayout {
+    static let checkmarkDiameter: CGFloat = 208
+    static let middleHaloDiameter: CGFloat = 264
+    static let outerHaloDiameter: CGFloat = 332
+    static let contentSpacing: CGFloat = 16
+    static let titleGapBelowCheckmark: CGFloat = 88
+    static let titleGapAfterRings = titleGapBelowCheckmark - (outerHaloDiameter - checkmarkDiameter) / 2
+}
+
 private struct CompletionCheckmark: View {
     let isAnimating: Bool
 
@@ -147,25 +159,32 @@ private struct CompletionCheckmark: View {
     var body: some View {
         ZStack {
             Circle()
+                .stroke(.white.opacity(0.2), lineWidth: 2)
+                .frame(
+                    width: CompletionOverlayLayout.outerHaloDiameter,
+                    height: CompletionOverlayLayout.outerHaloDiameter
+                )
+            Circle()
+                .stroke(.white.opacity(0.45), lineWidth: 3)
+                .frame(
+                    width: CompletionOverlayLayout.middleHaloDiameter,
+                    height: CompletionOverlayLayout.middleHaloDiameter
+                )
+            Circle()
                 .stroke(.white, lineWidth: 12)
-                .frame(width: 208, height: 208)
+                .frame(
+                    width: CompletionOverlayLayout.checkmarkDiameter,
+                    height: CompletionOverlayLayout.checkmarkDiameter
+                )
             CompletionCheckmarkShape()
                 .trim(from: 0, to: checkmarkProgress)
                 .stroke(.white, style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
                 .frame(width: 88, height: 66)
         }
-        .frame(width: 208, height: 208)
-        .background {
-            ZStack {
-                Circle()
-                    .stroke(.white.opacity(0.45), lineWidth: 3)
-                    .frame(width: 264, height: 264)
-                Circle()
-                    .stroke(.white.opacity(0.2), lineWidth: 2)
-                    .frame(width: 332, height: 332)
-            }
-            .frame(width: 332, height: 332)
-        }
+        .frame(
+            width: CompletionOverlayLayout.outerHaloDiameter,
+            height: CompletionOverlayLayout.outerHaloDiameter
+        )
         .onAppear(perform: updateCheckmarkProgress)
         .onChange(of: isAnimating) { _, _ in updateCheckmarkProgress() }
         .onChange(of: reduceMotion) { _, _ in updateCheckmarkProgress() }
@@ -217,11 +236,11 @@ private struct CompletionSessionDotsView: View {
 
 enum CompletionCopy {
     static func title(for phase: Phase, sessionIndex: Int, cycleRules: CycleRules) -> String {
-        if cycleRules.endsCycle(after: phase, sessionIndex: sessionIndex) { return "Cycle complete" }
+        if cycleRules.endsCycle(after: phase, sessionIndex: sessionIndex) { return String(localized: "Cycle complete") }
         return switch phase {
-        case .focus: "Focus complete"
-        case .shortBreak: "Break complete"
-        case .longBreak: "Cycle complete"
+        case .focus: String(localized: "Focus complete")
+        case .shortBreak: String(localized: "Break complete")
+        case .longBreak: String(localized: "Cycle complete")
         }
     }
 
@@ -233,18 +252,22 @@ enum CompletionCopy {
         isAutoAdvancePending: Bool
     ) -> String {
         if cycleRules.endsCycle(after: phase, sessionIndex: sessionIndex) {
-            return "\(cycleRules.sessionsPerCycle) sessions done. Well earned."
+            let template = cycleRules.sessionsPerCycle == 1
+                ? String(localized: "{count} session done. Well earned.")
+                : String(localized: "{count} sessions done. Well earned.")
+            return template
+                .replacingOccurrences(of: "{count}", with: String(cycleRules.sessionsPerCycle))
         }
         let next = phase.next(sessionIndex: sessionIndex, rules: cycleRules).phase
         if isAutoAdvancePending {
             return switch next {
-            case .focus: "Starting the next session…"
-            case .shortBreak: "Starting your short break…"
-            case .longBreak: "Starting your long break…"
+            case .focus: String(localized: "Starting the next session…")
+            case .shortBreak: String(localized: "Starting your short break…")
+            case .longBreak: String(localized: "Starting your long break…")
             }
         } else {
             return switch next {
-            case .focus: "Ready for the next focus session."
+            case .focus: String(localized: "Ready for the next focus session.")
             case .shortBreak, .longBreak: Self.earnedBreakMessage(seconds: nextPhaseDurationSeconds)
             }
         }
@@ -263,7 +286,9 @@ enum CompletionCopy {
             nextPhaseDurationSeconds: nextPhaseDurationSeconds,
             isAutoAdvancePending: true
         )
-        return "\(title(for: phase, sessionIndex: sessionIndex, cycleRules: cycleRules)). \(upcomingPhaseMessage)"
+        return String(localized: "{title}. {message}")
+            .replacingOccurrences(of: "{title}", with: title(for: phase, sessionIndex: sessionIndex, cycleRules: cycleRules))
+            .replacingOccurrences(of: "{message}", with: upcomingPhaseMessage)
     }
 
     static func sessionDotsAccessibilityLabel(sessionIndex: Int, sessionsPerCycle: Int) -> String {
@@ -271,23 +296,29 @@ enum CompletionCopy {
             sessionIndex: sessionIndex,
             sessionsPerCycle: sessionsPerCycle
         )
-        return "\(min(sessionIndex, displayedCount)) of \(displayedCount) sessions done"
+        return String(localized: "{current} of {total} sessions done")
+            .replacingOccurrences(of: "{current}", with: String(min(sessionIndex, displayedCount)))
+            .replacingOccurrences(of: "{total}", with: String(displayedCount))
     }
 
     private static func earnedBreakMessage(seconds: Int) -> String {
         if seconds.isMultiple(of: 60) {
             let minutes = seconds / 60
-            return "You earned a \(minutes) minute break."
+            return minutes == 1
+                ? String(localized: "You earned a 1-minute break.")
+                : String(localized: "You earned a {count}-minute break.")
+                    .replacingOccurrences(of: "{count}", with: String(minutes))
         }
-        return "You earned a \(seconds.asClockString) break."
+        return String(localized: "You earned a {duration} break.")
+            .replacingOccurrences(of: "{duration}", with: seconds.asClockString)
     }
 
     static func actionTitle(for phase: Phase, sessionIndex: Int, cycleRules: CycleRules) -> String {
-        if cycleRules.endsCycle(after: phase, sessionIndex: sessionIndex) { return "Start a new cycle" }
+        if cycleRules.endsCycle(after: phase, sessionIndex: sessionIndex) { return String(localized: "Start a new cycle") }
         return switch phase.next(sessionIndex: sessionIndex, rules: cycleRules).phase {
-        case .focus: "Start Focus"
-        case .shortBreak: "Start Short Break"
-        case .longBreak: "Start Long Break"
+        case .focus: String(localized: "Start Focus")
+        case .shortBreak: String(localized: "Start Short Break")
+        case .longBreak: String(localized: "Start Long Break")
         }
     }
 

@@ -25,7 +25,8 @@ struct LockScreenView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                 Spacer(minLength: 0)
-                Color.clear.frame(width: 104, height: 48)
+                LiveActivityControlsView(state: state, surface: .lockScreen)
+                    .frame(width: 104, height: 48)
             }
             .frame(height: 48)
             .foregroundStyle(.white)

@@ -15,7 +15,8 @@ struct DynamicIslandExpandedView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Color.clear.frame(width: 104, height: 48)
+                LiveActivityControlsView(state: state, surface: .dynamicIsland)
+                    .frame(width: 104, height: 48)
             }
             .frame(height: 48)
             LiveActivityLinearProgressBar(render: state.render, accent: accent, track: .white.opacity(0.2))

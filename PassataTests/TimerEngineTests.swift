@@ -197,6 +197,138 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(cycleComplete.status, .idle)
     }
 
+    func testCardPauseAndResumeApplyOnceWithoutRecordingControlFeedback() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let clock = FakeDateProvider(now: now)
+        var events: [TimerEngine.TransitionKind] = []
+        let engine = TimerEngine(
+            durationProvider: TestDurationProvider(),
+            dateProvider: clock,
+            persister: RecordingTimerStateStore(),
+            onStateChange: { _, _, _, kind in events.append(kind) }
+        )
+
+        engine.start()
+        let feedbackToken = engine.controlFeedbackToken
+        events.removeAll()
+        engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
+
+        guard case .paused = engine.state else {
+            XCTFail("The matching pause command should pause the running phase")
+            return
+        }
+        XCTAssertEqual(events.count, 1)
+        if case .reanchored = events[0] {} else { XCTFail("Pause should emit one reanchored state") }
+        XCTAssertEqual(engine.controlFeedbackToken, feedbackToken)
+
+        events.removeAll()
+        engine.performCardCommand(.resume, expectedPhase: .focus, expectedSession: 1)
+
+        guard case .running = engine.state else {
+            XCTFail("The matching resume command should resume the paused phase")
+            return
+        }
+        XCTAssertEqual(events.count, 1)
+        if case .reanchored = events[0] {} else { XCTFail("Resume should emit one reanchored state") }
+        XCTAssertEqual(engine.controlFeedbackToken, feedbackToken)
+    }
+
+    func testCardSkipStartsNextPhaseOrWaitsAccordingToCycleRules() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let running = makeEngine(clock: FakeDateProvider(now: now))
+        running.start()
+        let feedbackToken = running.controlFeedbackToken
+        var runningEvents: [TimerEngine.TransitionKind] = []
+        running.onStateChange = { _, _, _, kind in runningEvents.append(kind) }
+
+        running.performCardCommand(.skip, expectedPhase: .focus, expectedSession: 1)
+
+        XCTAssertEqual(running.phase, .shortBreak)
+        XCTAssertEqual(running.status, .running)
+        XCTAssertEqual(runningEvents.count, 1)
+        if case .reanchored = runningEvents[0] {} else { XCTFail("Started next phase should emit one reanchored state") }
+        XCTAssertEqual(running.controlFeedbackToken, feedbackToken)
+
+        let waiting = makeEngine(clock: FakeDateProvider(now: now), autoStartNext: false)
+        waiting.start()
+        var waitingEvents: [TimerEngine.TransitionKind] = []
+        waiting.onStateChange = { _, _, _, kind in waitingEvents.append(kind) }
+
+        waiting.performCardCommand(.skip, expectedPhase: .focus, expectedSession: 1)
+
+        XCTAssertEqual(waiting.phase, .shortBreak)
+        XCTAssertEqual(waiting.status, .idle)
+        XCTAssertEqual(waitingEvents.count, 1)
+        if case .reconciled = waitingEvents[0] {} else { XCTFail("Waiting phase should emit one reconciled state") }
+    }
+
+    func testStaleCardCommandOnlyReconcilesAndCannotSkipTwice() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let engine = makeEngine(clock: FakeDateProvider(now: now))
+        engine.start()
+        var events: [TimerEngine.TransitionKind] = []
+        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+        let feedbackToken = engine.controlFeedbackToken
+
+        engine.performCardCommand(.skip, expectedPhase: .focus, expectedSession: 1)
+        engine.performCardCommand(.skip, expectedPhase: .focus, expectedSession: 1)
+
+        XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.sessionIndex, 1)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(events.count, 2)
+        XCTAssertTrue(events.allSatisfy { if case .reanchored = $0 { true } else { false } })
+        XCTAssertEqual(engine.controlFeedbackToken, feedbackToken)
+    }
+
+    func testCardCommandCatchesUpAndReanchorsAfterSuspendedFinishAnimation() {
+        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let engine = makeEngine(clock: clock)
+        engine.start()
+        let originalEndDate: Date
+        if case .running(_, let endDate) = engine.state {
+            originalEndDate = endDate
+        } else {
+            XCTFail("Timer should be running")
+            return
+        }
+        clock.now = originalEndDate.addingTimeInterval(0.5)
+        var events: [TimerEngine.TransitionKind] = []
+        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+        let feedbackToken = engine.controlFeedbackToken
+
+        engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
+
+        XCTAssertEqual(engine.phase, .shortBreak)
+        XCTAssertEqual(engine.sessionIndex, 1)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(engine.remainingSeconds, 60)
+        if case .running(_, let endDate) = engine.state {
+            XCTAssertEqual(endDate, clock.now.addingTimeInterval(60))
+        } else {
+            XCTFail("Catch-up should start a fresh next phase")
+        }
+        XCTAssertEqual(events.count, 1)
+        if case .reanchored = events[0] {} else { XCTFail("Catch-up should emit one reanchored state") }
+        XCTAssertEqual(engine.controlFeedbackToken, feedbackToken)
+    }
+
+    func testCardCommandRejectsACommandForAnotherPhaseOccurrence() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let engine = makeEngine(clock: FakeDateProvider(now: now))
+        engine.start()
+        var events: [TimerEngine.TransitionKind] = []
+        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+
+        engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 2)
+
+        XCTAssertEqual(engine.phase, .focus)
+        XCTAssertEqual(engine.sessionIndex, 1)
+        XCTAssertEqual(engine.status, .running)
+        XCTAssertEqual(events.count, 1)
+        if case .reanchored = events[0] {} else { XCTFail("Stale card should receive one state correction") }
+    }
+
     func testSkipUpcomingBreakMovesToTheNextFocusAndHonoursAutoStart() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
 

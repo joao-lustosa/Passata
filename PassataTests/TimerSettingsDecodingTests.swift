@@ -101,6 +101,7 @@ func timerSettingsEncodingRoundTrips() throws {
     expected.longBreakEnabled = false
     expected.colourTheme = .ocean
     expected.backgroundMotion = .gentle
+    expected.keepScreenAwake = true
     expected.soundOn = false
     expected.hapticsOn = false
 
@@ -127,6 +128,7 @@ func everyMissingTimerSettingsFieldDefaultsIndependently() throws {
         ("longBreakEnabled", { $0.longBreakEnabled = defaults.longBreakEnabled }),
         ("colourTheme", { $0.colourTheme = defaults.colourTheme }),
         ("backgroundMotion", { $0.backgroundMotion = defaults.backgroundMotion }),
+        ("keepScreenAwake", { $0.keepScreenAwake = defaults.keepScreenAwake }),
         ("soundOn", { $0.soundOn = defaults.soundOn }),
         ("hapticsOn", { $0.hapticsOn = defaults.hapticsOn }),
         ("respectSilentMode", { $0.respectSilentMode = defaults.respectSilentMode }),

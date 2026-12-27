@@ -3,6 +3,7 @@ import SwiftUI
 struct TimerScreen: View {
     let engine: TimerEngine
     let store: TimerSettingsStore
+    let screenAwakeController: any ScreenAwakeControlling
 
     @State private var settingsOpen = false
     @Environment(\.scenePhase) private var scenePhase
@@ -71,15 +72,20 @@ struct TimerScreen: View {
             .ignoresSafeArea()
         }
         .onAppear {
+            updateScreenAwakeState()
             if scenePhase == .active {
                 engine.checkForCompletion()
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
+            updateScreenAwakeState()
             if newPhase == .active {
                 engine.checkForCompletion()
             }
         }
+        .onChange(of: engine.status) { _, _ in updateScreenAwakeState() }
+        .onChange(of: store.settings.keepScreenAwake) { _, _ in updateScreenAwakeState() }
+        .onDisappear { screenAwakeController.setScreenAwake(false) }
         #if os(iOS)
         .sensoryFeedback(.impact(weight: .light), trigger: engine.controlFeedbackToken) { _, _ in
             store.settings.hapticsOn
@@ -99,6 +105,16 @@ struct TimerScreen: View {
     }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private func updateScreenAwakeState() {
+        screenAwakeController.setScreenAwake(
+            ScreenAwakeRule.shouldKeepAwake(
+                settingEnabled: store.settings.keepScreenAwake,
+                status: engine.status,
+                timerWindowVisible: scenePhase == .active
+            )
+        )
+    }
 
     private func timerContent(landscape: Bool) -> some View {
         VStack(spacing: 16) {

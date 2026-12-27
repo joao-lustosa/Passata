@@ -195,6 +195,12 @@ enum DurationChangeRule {
         persister.save(settings)
     }
 
+    func setKeepScreenAwake(_ enabled: Bool) {
+        guard settings.keepScreenAwake != enabled else { return }
+        settings.keepScreenAwake = enabled
+        persister.save(settings)
+    }
+
     private func persistCycleRuleChange() {
         persister.save(settings)
         if engine?.status == .running { engine?.reanchorSchedule() }

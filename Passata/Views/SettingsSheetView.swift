@@ -140,6 +140,11 @@ struct SettingsSheetView: View {
                     .padding(.top, 7)
                 #endif
 
+                sectionHeader("While you focus")
+                groupContainer {
+                    ToggleRowView(label: "Keep screen awake", isOn: keepScreenAwakeBinding)
+                }
+
                 VStack(spacing: 2) {
                     Text("Passata")
                     Text("Version 1.0")
@@ -221,6 +226,10 @@ struct SettingsSheetView: View {
 
     private var backgroundMotionBinding: Binding<BackgroundMotion> {
         Binding(get: { store.settings.backgroundMotion }, set: store.setBackgroundMotion)
+    }
+
+    private var keepScreenAwakeBinding: Binding<Bool> {
+        Binding(get: { store.settings.keepScreenAwake }, set: store.setKeepScreenAwake)
     }
 
     #if os(iOS)

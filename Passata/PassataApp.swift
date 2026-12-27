@@ -15,6 +15,7 @@ struct PassataApp: App {
 
     @State private var store: TimerSettingsStore
     @State private var engine: TimerEngine
+    @State private var screenAwakeController: SystemScreenAwakeController
 
     init() {
         let store = TimerSettingsStore(persister: UserDefaultsSettingsStore())
@@ -144,10 +145,11 @@ struct PassataApp: App {
 
         _store = State(initialValue: store)
         _engine = State(initialValue: engine)
+        _screenAwakeController = State(initialValue: SystemScreenAwakeController())
     }
 
     private var timerScreenContent: some View {
-        TimerScreen(engine: engine, store: store)
+        TimerScreen(engine: engine, store: store, screenAwakeController: screenAwakeController)
             #if os(macOS)
             .frame(minWidth: 420, idealWidth: 500, minHeight: 620, idealHeight: 760)
             #endif

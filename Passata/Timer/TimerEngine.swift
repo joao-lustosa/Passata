@@ -291,7 +291,6 @@ import Observation
 
     func restartCurrentPhase() {
         guard status == .running || status == .paused else { return }
-        recordControlAction()
         cancelPendingAutoAdvance()
         let phaseDuration = durationProvider.duration(for: phase)
         remainingSeconds = phaseDuration

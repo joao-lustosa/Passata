@@ -45,21 +45,21 @@ final class TimerEngineTests: XCTestCase {
         engine.resume()
         XCTAssertEqual(engine.controlFeedbackToken, 3)
         engine.restartCurrentPhase()
-        XCTAssertEqual(engine.controlFeedbackToken, 4)
+        XCTAssertEqual(engine.controlFeedbackToken, 3)
         engine.onSkip()
-        XCTAssertEqual(engine.controlFeedbackToken, 5)
+        XCTAssertEqual(engine.controlFeedbackToken, 4)
         engine.onReset()
-        XCTAssertEqual(engine.controlFeedbackToken, 6)
+        XCTAssertEqual(engine.controlFeedbackToken, 5)
 
         engine.start()
-        XCTAssertEqual(engine.controlFeedbackToken, 7)
+        XCTAssertEqual(engine.controlFeedbackToken, 6)
         clock.now = clock.now.addingTimeInterval(TimeInterval(engine.currentPhaseDuration + 1))
         engine.checkForCompletion()
-        XCTAssertEqual(engine.controlFeedbackToken, 7)
+        XCTAssertEqual(engine.controlFeedbackToken, 6)
         await delay.waitForCallCount(1)
         delay.resumeNext()
         await Task.yield()
-        XCTAssertEqual(engine.controlFeedbackToken, 7)
+        XCTAssertEqual(engine.controlFeedbackToken, 6)
     }
 
     func testManualTransitionsCancelPendingAutoAdvanceEvenIfAnotherPhaseCompletes() async {

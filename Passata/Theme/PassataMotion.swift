@@ -4,14 +4,6 @@ nonisolated enum BackgroundMotion: String, Codable, CaseIterable, Sendable {
     case full
     case gentle
     case off
-
-    var displayName: String {
-        switch self {
-        case .full: "Full"
-        case .gentle: "Gentle"
-        case .off: "Off"
-        }
-    }
 }
 
 nonisolated enum ResolvedBackgroundMotion: Equatable, Sendable {

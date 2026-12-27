@@ -100,7 +100,7 @@ struct TimerScreen: View {
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(32)
             #endif
-            .presentationBackground(PassataPalette.background)
+            .presentationBackground(PassataPalette.colours(for: engine.phase, theme: store.settings.colourTheme).background)
         }
     }
 

@@ -1,10 +1,11 @@
 import SwiftUI
 
 struct DurationStepperRowView: View {
-    let label: String
+    let label: LocalizedStringKey
     let valueLabel: String
     let entryValue: String
-    let entryPrompt: String
+    let entryPrompt: LocalizedStringKey
+    var theme: ColourTheme = .tomato
     let canDecrease: Bool
     let canIncrease: Bool
     let onMinus: () -> Void
@@ -26,10 +27,10 @@ struct DurationStepperRowView: View {
             if let validationError {
                 Text(validationError)
                     .font(.footnote)
-                    .foregroundStyle(PassataPalette.accent(for: .focus))
+                    .foregroundStyle(PassataPalette.accent(for: .focus, theme: theme))
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
-                    .accessibilityLabel("Invalid \(label) value. \(validationError)")
+                    .accessibilityLabel(Text("Invalid \(label) value. \(validationError)"))
             }
         }
         .alert("Set \(label)", isPresented: $isShowingValueEntry) {
@@ -81,7 +82,7 @@ struct DurationStepperRowView: View {
     private var rowLabel: some View {
         Text(label)
             .font(.system(size: labelFontSize, weight: .medium))
-            .foregroundStyle(PassataPalette.ink)
+            .foregroundStyle(.white)
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -94,7 +95,7 @@ struct DurationStepperRowView: View {
             Text(valueLabel)
                 .font(.system(size: valueFontSize, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(PassataPalette.ink)
+                .foregroundStyle(.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.65)
                 .frame(minWidth: 56)
@@ -107,17 +108,17 @@ struct DurationStepperRowView: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(PassataPalette.ink)
+                .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
                 .background {
                     Circle()
-                        .fill(PassataPalette.track)
+                        .fill(.white.opacity(0.12))
                 }
         }
         .buttonStyle(.plain)
         .passataMacHoverFeedback()
         .disabled(!enabled)
         .opacity(enabled ? 1 : 0.35)
-        .accessibilityLabel(symbol == "minus" ? "Decrease \(label)" : "Increase \(label)")
+        .accessibilityLabel(symbol == "minus" ? Text("Decrease \(label)") : Text("Increase \(label)"))
     }
 }

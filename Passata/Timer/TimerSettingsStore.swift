@@ -166,6 +166,7 @@ enum DurationChangeRule {
         settings.autoStartNext.toggle()
         engine?.autoStartNext = settings.autoStartNext
         persister.save(settings)
+        if engine?.status == .running { engine?.reanchorSchedule() }
     }
 
     private func requestDurationChange(

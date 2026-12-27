@@ -504,6 +504,29 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertEqual(persister.saveCount, 4)
     }
 
+    func testChangingAutoStartWhileRunningReanchorsTheNotificationSchedule() {
+        let store = TimerSettingsStore(persister: SettingsSpy())
+        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        store.engine = engine
+        engine.start()
+
+        var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
+        engine.onStateChange = { phase, _, render, kind in
+            stateChanges.append((phase, render, kind))
+        }
+
+        store.toggleAutoStart()
+
+        XCTAssertFalse(store.settings.autoStartNext)
+        XCTAssertFalse(engine.autoStartNext)
+        XCTAssertEqual(stateChanges.count, 1)
+        XCTAssertEqual(stateChanges[0].0, .focus)
+        XCTAssertEqual(stateChanges[0].2, .reanchored)
+        guard case .running = stateChanges[0].1 else {
+            return XCTFail("Changing auto-start while running should reschedule the active phase's notifications")
+        }
+    }
+
     private func makeEngine() -> TimerEngine {
         TimerEngine(durationProvider: FixedDurationProvider(), persister: SettingsTestTimerStateStore())
     }

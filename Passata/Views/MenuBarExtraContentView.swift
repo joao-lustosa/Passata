@@ -69,7 +69,7 @@ struct MenuBarExtraContentView: View {
                     HStack(spacing: 24) {
                         controlButton(
                             symbol: "arrow.counterclockwise",
-                            label: "Reset",
+                            label: Text("Reset"),
                             isEnabled: resetAction != .disabled,
                             glassID: "reset"
                         ) {
@@ -83,7 +83,7 @@ struct MenuBarExtraContentView: View {
 
                         controlButton(
                             symbol: primaryIcon,
-                            label: primaryLabel,
+                            label: Text(verbatim: primaryLabel),
                             isEnabled: engine.status != .complete,
                             glassID: "primary",
                             action: engine.togglePrimary
@@ -91,7 +91,7 @@ struct MenuBarExtraContentView: View {
 
                         controlButton(
                             symbol: "forward.fill",
-                            label: "Skip",
+                            label: Text("Skip"),
                             isEnabled: engine.status != .complete,
                             glassID: "skip",
                             action: engine.onSkip
@@ -131,7 +131,7 @@ struct MenuBarExtraContentView: View {
 
     private func controlButton(
         symbol: String,
-        label: String,
+        label: Text,
         isEnabled: Bool,
         glassID: String,
         action: @escaping () -> Void

@@ -109,21 +109,14 @@ struct TimerPhaseHeaderView: View {
                 .font(.title2.weight(.bold))
                 .foregroundStyle(.white)
                 .accessibilityAddTraits(.isHeader)
-            Text("Session \(sessionIndex) of \(Phase.displayedSessionCount(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))")
+            Text(phase.sessionCaption(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.white)
         }
         .multilineTextAlignment(.center)
     }
 
-    @ViewBuilder
-    private var phaseTitle: some View {
-        switch phase {
-        case .focus: Text("Focus")
-        case .shortBreak: Text("Short break")
-        case .longBreak: Text("Long break")
-        }
-    }
+    private var phaseTitle: some View { Text(phase.displayName) }
 }
 
 #Preview("Paused focus ring") {

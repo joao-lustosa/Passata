@@ -3,59 +3,65 @@ import SwiftUI
 struct LockScreenView: View {
     let state: PassataActivityAttributes.ContentState
 
-    private var accent: Color { PassataPalette.accent(for: state.phase, theme: state.theme ?? .tomato) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(state.phase.displayName)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(accent)
+                    .foregroundStyle(.white)
                 Spacer(minLength: 6)
-                Text(state.phase.sessionCaption(
-                    sessionIndex: state.sessionIndex, sessionsPerCycle: state.sessionsPerCycle
-                ))
+                LiveActivityContextLabel(state: state)
                 .font(.system(size: 13))
-                .foregroundStyle(PassataPalette.ink2)
+                .foregroundStyle(.white.opacity(0.8))
             }
             .lineLimit(1)
             .minimumScaleFactor(0.7)
 
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center) {
                 LiveActivityTimeText(render: state.render)
-                    .font(.system(size: 52, weight: .light))
+                    .font(.system(size: 46, weight: .light))
                     .monospacedDigit()
                     .tracking(-1.5)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
-                Spacer(minLength: 4)
-                if case .paused = state.render {
-                    Text("Paused")
-                        .font(.subheadline.weight(.semibold))
-                        .fixedSize()
-                }
+                Spacer(minLength: 0)
+                Color.clear.frame(width: 104, height: 48)
             }
-            .foregroundStyle(PassataPalette.ink)
+            .frame(height: 48)
+            .foregroundStyle(.white)
 
-            LiveActivityLinearProgressBar(render: state.render, accent: accent, track: PassataPalette.activityTrack)
+            LiveActivityLinearProgressBar(render: state.render, accent: .white, track: .white.opacity(0.24))
         }
-        .padding(18)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 14)
     }
+
 }
 
 #Preview("Lock Screen progress states") {
     let now = Date()
-    let states = [
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .idle(phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200))),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .paused(remainingSeconds: 600, phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .complete)
+    let renders: [RenderState] = [
+        .idle(phaseDurationSeconds: 1500),
+        .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200)),
+        .paused(remainingSeconds: 600, phaseDurationSeconds: 1500),
+        .complete
     ]
+    let states = ColourTheme.allCases.flatMap { theme in
+        renders.map { render in
+            PassataActivityAttributes.ContentState(
+                phase: .focus,
+                sessionIndex: 1,
+                sessionsPerCycle: 4,
+                render: render,
+                theme: theme
+            )
+        }
+    }
 
     return VStack(spacing: 12) {
         ForEach(Array(states.enumerated()), id: \.offset) { _, state in
             LockScreenView(state: state)
-                .background(PassataPalette.activityBackground)
+                .background(PassataPalette.colours(for: state.phase, theme: state.theme ?? .tomato).background)
                 .environment(\.colorScheme, .dark)
         }
     }

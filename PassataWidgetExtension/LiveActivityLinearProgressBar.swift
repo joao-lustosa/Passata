@@ -9,7 +9,7 @@ struct LiveActivityLinearProgressBar: View {
     var body: some View {
         switch render {
         case let .running(phaseStart, phaseEnd):
-            ProgressView(timerInterval: phaseStart...phaseEnd, countsDown: false) {
+            ProgressView(timerInterval: phaseStart...phaseEnd, countsDown: true) {
                 EmptyView()
             } currentValueLabel: {
                 EmptyView()

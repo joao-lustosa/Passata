@@ -15,3 +15,21 @@ struct LiveActivityTimeText: View {
         }
     }
 }
+
+struct LiveActivityContextLabel: View {
+    let state: PassataActivityAttributes.ContentState
+
+    @ViewBuilder
+    var body: some View {
+        switch state.render {
+        case .running:
+            Text(state.phase.sessionCaption(sessionIndex: state.sessionIndex, sessionsPerCycle: state.sessionsPerCycle))
+        case .idle:
+            Text("Waiting")
+        case .paused:
+            Text("Paused")
+        case .complete:
+            Text("Complete")
+        }
+    }
+}

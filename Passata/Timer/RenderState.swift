@@ -8,10 +8,10 @@ nonisolated enum RenderState: Codable, Hashable {
 
     var staticProgress: Double {
         switch self {
-        case .complete: 1
-        case .idle: 0
+        case .complete: 0
+        case .idle: 1
         case let .paused(remaining, duration):
-            duration > 0 ? 1 - Double(remaining) / Double(duration) : 0
+            duration > 0 ? Double(remaining) / Double(duration) : 0
         case .running: 0
         }
     }

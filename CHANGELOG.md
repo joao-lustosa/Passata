@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Layered light, dark and tinted kitchen timer app icons for iOS and macOS.
 - Editable focus and break durations, sessions per cycle, and reset-to-default settings.
 - A completion chime with a setting to respect iPhone Silent Mode.
 - Restart Cycle from the Reset control, catch-up for phases missed while backgrounded, and chained completion notifications.

@@ -23,6 +23,8 @@ struct TimerScreen: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                     .accessibilityHidden(engine.status == .complete)
+                    .opacity(engine.status == .complete ? 0 : 1)
+                    .allowsHitTesting(engine.status != .complete)
 
                     if engine.status == .complete {
                         CompletionOverlayView(

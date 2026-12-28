@@ -26,6 +26,8 @@ func saveAndLoadRoundTripPreservesEverySnapshotField(snapshot: TimerSnapshot) th
     #expect(loaded.endDate == snapshot.endDate)
     #expect(loaded.pausedRemaining == snapshot.pausedRemaining)
     #expect(loaded.phaseDuration == snapshot.phaseDuration)
+}
+
 @Test
 @MainActor
 func missingKeyReturnsNilAndFallsBackToFreshTimer() throws {

@@ -1447,6 +1447,7 @@ final class LiveActivityControllerTests: XCTestCase {
             }
         }
     }
+}
 
 private extension LiveActivityController {
     nonisolated func submit(

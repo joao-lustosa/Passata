@@ -1,6 +1,13 @@
 # macOS
 .DS_Store
 
+# Signing credentials and environment files
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+.env*
+
 # Xcode
 xcuserdata/
 DerivedData/

@@ -111,10 +111,10 @@ func finalShortBreakShowsCycleCompleteWhenLongBreakIsDisabled() {
     #expect(CompletionCopy.showsDoneForNow(for: .shortBreak, sessionIndex: 4, cycleRules: rules))
 }
 
-@Test
+@Test(arguments: [CGFloat(800), CGFloat(812), CGFloat(844)])
 @MainActor
-func completionOverlayUsesMockupDimensionsWhenThereIsRoom() {
-    let metrics = CompletionOverlayLayout.metrics(forAvailableHeight: 812)
+func completionOverlayUsesMockupDimensionsWhenThereIsRoom(availableHeight: CGFloat) {
+    let metrics = CompletionOverlayLayout.metrics(forAvailableHeight: availableHeight)
 
     #expect(metrics.checkmarkDiameter == 208)
     #expect(metrics.middleHaloDiameter == 264)
@@ -122,6 +122,16 @@ func completionOverlayUsesMockupDimensionsWhenThereIsRoom() {
     #expect(metrics.stackSpacing == 24)
     #expect(metrics.verticalPadding == 24)
     #expect(metrics.titleGapAfterRings == 26)
+}
+
+@Test(arguments: [CGFloat(740), CGFloat(780)])
+@MainActor
+func completionOverlayShrinksForMidHeightPhones(availableHeight: CGFloat) {
+    let metrics = CompletionOverlayLayout.metrics(forAvailableHeight: availableHeight)
+
+    #expect(metrics.scale < 1)
+    #expect(metrics.scale > CompletionOverlayLayout.minimumScale)
+    #expect(metrics.outerHaloDiameter < CompletionOverlayLayout.outerHaloDiameter)
 }
 
 @Test(arguments: [CGFloat(620), CGFloat(667)])

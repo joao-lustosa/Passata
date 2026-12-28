@@ -160,7 +160,7 @@ enum CompletionOverlayLayout {
     static let contentSpacing: CGFloat = 16
     static let titleGapBelowCheckmark: CGFloat = 88
     static let compactHeight: CGFloat = 620
-    static let fullSizeHeight: CGFloat = 740
+    static let fullSizeHeight: CGFloat = 800
     static let minimumScale: CGFloat = 0.54
 
     static func metrics(forAvailableHeight height: CGFloat) -> Metrics {

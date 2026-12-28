@@ -1064,6 +1064,84 @@ final class PhaseCompletionControllerTests: XCTestCase {
         XCTAssertEqual(notifier.snapshot().cancelCount, 5)
     }
 
+    func testLiveAndCatchUpPassEveryNotificationChoiceCombinationToBookedChains() async {
+        let rules = CycleRules(sessionsPerCycle: 4)
+        let boundaries = [
+            PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: Date(timeIntervalSinceReferenceDate: 220)),
+            PhaseBoundary(phase: .shortBreak, sessionIndex: 1, phaseEnd: Date(timeIntervalSinceReferenceDate: 280)),
+            PhaseBoundary(phase: .longBreak, sessionIndex: 4, phaseEnd: Date(timeIntervalSinceReferenceDate: 340))
+        ]
+        let kinds: [PhaseNotificationKind] = [.focus, .breakCompletion, .cycle]
+        let running = RenderState.running(
+            phaseStart: Date(timeIntervalSinceReferenceDate: 100),
+            phaseEnd: Date(timeIntervalSinceReferenceDate: 220)
+        )
+
+        for kind: TimerEngine.TransitionKind in [.started, .reconciled] {
+            for mask in 0..<8 {
+                var choices = PhaseNotificationChoices()
+                for (index, category) in kinds.enumerated() {
+                    choices.setEnabled(mask & (1 << index) != 0, for: category)
+                }
+                let notifier = RecordingPhaseCompletionNotifier()
+                let controller = PhaseCompletionController(notifier: notifier)
+                controller.submit(
+                    phase: .focus,
+                    sessionIndex: 1,
+                    sessionsPerCycle: 4,
+                    render: running,
+                    kind: kind,
+                    continuesAutomatically: true,
+                    upcomingBoundaries: boundaries,
+                    cycleRules: rules,
+                    notificationChoices: choices
+                )
+                await controller.flush()
+
+                let chains = notifier.snapshot().scheduledChains
+                XCTAssertEqual(chains.count, 1, "kind=\(kind), mask=\(mask)")
+                XCTAssertEqual(chains[0].0, boundaries, "kind=\(kind), mask=\(mask)")
+                XCTAssertEqual(chains[0].1, rules, "kind=\(kind), mask=\(mask)")
+                XCTAssertEqual(chains[0].2, choices, "kind=\(kind), mask=\(mask)")
+            }
+        }
+    }
+
+    func testChangingNotificationChoicesReplacesTheExistingBookedChain() async {
+        let notifier = RecordingPhaseCompletionNotifier()
+        let controller = PhaseCompletionController(notifier: notifier)
+        let boundaries = [PhaseBoundary(
+            phase: .focus,
+            sessionIndex: 1,
+            phaseEnd: Date(timeIntervalSinceReferenceDate: 220)
+        )]
+        controller.submit(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(
+                phaseStart: Date(timeIntervalSinceReferenceDate: 100),
+                phaseEnd: Date(timeIntervalSinceReferenceDate: 220)
+            ),
+            kind: .started,
+            continuesAutomatically: true,
+            upcomingBoundaries: boundaries
+        )
+        await controller.flush()
+        var choices = PhaseNotificationChoices()
+        choices.focus = false
+        controller.updateNotificationChoices(choices)
+        await controller.flush()
+
+        let chains = notifier.snapshot().scheduledChains
+        XCTAssertEqual(chains.count, 2)
+        XCTAssertEqual(chains[0].0, boundaries)
+        XCTAssertEqual(chains[1].0, boundaries)
+        XCTAssertTrue(chains[0].2.focus)
+        XCTAssertFalse(chains[1].2.focus)
+        XCTAssertEqual(notifier.snapshot().cancelCount, 0)
+    }
+
     func testCardPauseCancelsBookedNotificationsAndResumeBooksThemAgain() async {
         let notifier = RecordingPhaseCompletionNotifier()
         let controller = PhaseCompletionController(notifier: notifier)
@@ -1451,6 +1529,7 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
         let scheduledPhases: [Phase]
         let scheduledDeadlines: [Date]
         let actions: [Action]
+        let scheduledChains: [([PhaseBoundary], CycleRules, PhaseNotificationChoices)]
     }
 
     private let lock = NSLock()
@@ -1459,6 +1538,7 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
     private var scheduledPhases: [Phase] = []
     private var scheduledDeadlines: [Date] = []
     private var actions: [Action] = []
+    private var scheduledChains: [([PhaseBoundary], CycleRules, PhaseNotificationChoices)] = []
     private var shouldSuspendNextSchedule = false
     private var scheduleSuspended = false
     private var suspendedSchedule: CheckedContinuation<Void, Never>?
@@ -1486,12 +1566,17 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
                 scheduleSuspended: scheduleSuspended,
                 scheduledPhases: scheduledPhases,
                 scheduledDeadlines: scheduledDeadlines,
-                actions: actions
+                actions: actions,
+                scheduledChains: scheduledChains
             )
         }
     }
 
-    func scheduleChain(_ boundaries: [PhaseBoundary]) async {
+    func scheduleChain(
+        _ boundaries: [PhaseBoundary],
+        cycleRules: CycleRules,
+        choices: PhaseNotificationChoices
+    ) async {
         let shouldSuspend = lock.withLock {
             let shouldSuspend = shouldSuspendNextSchedule
             shouldSuspendNextSchedule = false
@@ -1506,6 +1591,7 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
             }
         }
         lock.withLock {
+            scheduledChains.append((boundaries, cycleRules, choices))
             for boundary in boundaries {
                 scheduleCount += 1
                 scheduledPhases.append(boundary.phase)

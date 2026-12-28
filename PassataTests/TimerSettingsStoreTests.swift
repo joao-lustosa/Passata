@@ -4,6 +4,45 @@ import XCTest
 
 @MainActor
 final class TimerSettingsStoreTests: XCTestCase {
+    func testSettingsWithoutNotificationChoicesDecodeWithEveryChoiceEnabled() throws {
+        let encoded = try JSONEncoder().encode(TimerSettings())
+        var stored = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        stored.removeValue(forKey: "notificationChoices")
+        let preNotificationChoicesData = try JSONSerialization.data(withJSONObject: stored)
+
+        let decoded = try JSONDecoder().decode(TimerSettings.self, from: preNotificationChoicesData)
+
+        XCTAssertEqual(decoded.notificationChoices, PhaseNotificationChoices())
+        XCTAssertTrue(PhaseNotificationKind.allCases.allSatisfy(decoded.notificationChoices.isEnabled(for:)))
+
+        stored["notificationChoices"] = ["focus": false]
+        let partiallySavedData = try JSONSerialization.data(withJSONObject: stored)
+        let partiallySaved = try JSONDecoder().decode(TimerSettings.self, from: partiallySavedData)
+        XCTAssertFalse(partiallySaved.notificationChoices.focus)
+        XCTAssertTrue(partiallySaved.notificationChoices.breakCompletion)
+        XCTAssertTrue(partiallySaved.notificationChoices.cycle)
+    }
+
+    func testNotificationChoicesPersistAndNotifyTheRuntimeOnlyWhenChanged() {
+        let persister = SettingsSpy()
+        let store = TimerSettingsStore(persister: persister)
+        var updates: [PhaseNotificationChoices] = []
+        store.onNotificationChoicesChanged = { updates.append($0) }
+
+        store.setNotificationsEnabled(false, for: .focus)
+        store.setNotificationsEnabled(false, for: .focus)
+        store.setNotificationsEnabled(false, for: .breakCompletion)
+        store.setNotificationsEnabled(false, for: .cycle)
+
+        XCTAssertFalse(store.settings.notificationChoices.focus)
+        XCTAssertFalse(store.settings.notificationChoices.breakCompletion)
+        XCTAssertFalse(store.settings.notificationChoices.cycle)
+        XCTAssertEqual(persister.stored?.notificationChoices, store.settings.notificationChoices)
+        XCTAssertEqual(persister.saveCount, 3)
+        XCTAssertEqual(updates.count, 3)
+        XCTAssertEqual(updates.last, store.settings.notificationChoices)
+    }
+
     func testDurationParserAcceptsSupportedFormsAndBounds() {
         let validInputs: [(String, Int)] = [
             ("3:30", 210), ("3.5", 210), ("3,5", 210), ("25", 1_500),
@@ -403,6 +442,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         initialSettings.autoStartBreaks = false
         initialSettings.autoStartFocus = false
         initialSettings.respectSilentMode = false
+        initialSettings.notificationChoices = PhaseNotificationChoices(focus: false, breakCompletion: false, cycle: false)
         let persister = SettingsSpy(stored: initialSettings)
         let store = TimerSettingsStore(persister: persister)
         let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
@@ -429,6 +469,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertTrue(store.settings.autoStartFocus)
         XCTAssertTrue(store.settings.longBreakEnabled)
         XCTAssertTrue(store.settings.respectSilentMode)
+        XCTAssertEqual(store.settings.notificationChoices, PhaseNotificationChoices())
         XCTAssertEqual(engine.currentPhaseDuration, 1_800, "Apply Next Session retains the current captured duration")
         XCTAssertEqual(persister.saveCount, saveCountBeforeReset + 1)
     }

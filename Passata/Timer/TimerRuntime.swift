@@ -6,10 +6,10 @@ import UIKit
 final class TimerRuntime {
     let store: TimerSettingsStore
     let engine: TimerEngine
+    let phaseCompletionController: PhaseCompletionController
 
     #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
     let liveActivityController: LiveActivityController
-    let phaseCompletionController: PhaseCompletionController
 
     var liveActivityCommands: LiveActivityCommands {
         LiveActivityCommands { [weak self] command, phaseIdentifier, sessionIndex in
@@ -71,7 +71,9 @@ final class TimerRuntime {
             render: engine.currentRenderState,
             kind: .reconciled,
             continuesAutomatically: continuesAutomatically,
-            upcomingBoundaries: engine.upcomingBoundaries
+            upcomingBoundaries: engine.upcomingBoundaries,
+            cycleRules: engine.cycleRules,
+            notificationChoices: store.settings.notificationChoices
         )
         await liveActivityController.flush()
         await phaseCompletionController.flush()
@@ -92,12 +94,11 @@ final class TimerRuntime {
 
     init() {
         let store = TimerSettingsStore(persister: UserDefaultsSettingsStore())
+        let phaseCompletionController = PhaseCompletionController(notifier: SystemPhaseCompletionNotifier())
         let feedback = SystemCompletionFeedback()
         #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
         let liveActivityController = LiveActivityController(publisher: SystemLiveActivityPublisher())
-        let phaseCompletionController = PhaseCompletionController(notifier: SystemPhaseCompletionNotifier())
         self.liveActivityController = liveActivityController
-        self.phaseCompletionController = phaseCompletionController
         #endif
         let engine = TimerEngine(
             durationProvider: store,
@@ -113,15 +114,19 @@ final class TimerRuntime {
         )
         self.store = store
         self.engine = engine
+        self.phaseCompletionController = phaseCompletionController
         store.engine = engine
+        store.onNotificationChoicesChanged = { choices in
+            phaseCompletionController.updateNotificationChoices(choices)
+        }
 
-        #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
         engine.onStateChange = { [weak engine] phase, sessionIndex, render, kind in
             guard let engine else { return }
             let continuesAutomatically = engine.cycleRules.continuesAutomatically(
                 after: phase,
                 sessionIndex: sessionIndex
             )
+            #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
             liveActivityController.submit(
                 phase: phase,
                 sessionIndex: sessionIndex,
@@ -132,6 +137,7 @@ final class TimerRuntime {
                 cycleRules: engine.cycleRules,
                 upcomingBoundaries: engine.upcomingBoundaries
             )
+            #endif
             let upcomingBoundaries = engine.status == .running ? engine.upcomingBoundaries : []
             phaseCompletionController.submit(
                 phase: phase,
@@ -140,9 +146,11 @@ final class TimerRuntime {
                 render: render,
                 kind: kind,
                 continuesAutomatically: continuesAutomatically,
-                upcomingBoundaries: upcomingBoundaries
+                upcomingBoundaries: upcomingBoundaries,
+                cycleRules: engine.cycleRules,
+                notificationChoices: store.settings.notificationChoices
             )
-            #if os(iOS)
+            #if os(iOS) && canImport(ActivityKit) && !os(visionOS)
             Self.keepActivityUpdatesRunningUntilQueuesFlush(
                 liveActivityController: liveActivityController,
                 phaseCompletionController: phaseCompletionController
@@ -165,7 +173,9 @@ final class TimerRuntime {
                     after: engine.phase,
                     sessionIndex: engine.sessionIndex
                 ),
-                upcomingBoundaries: engine.upcomingBoundaries
+                upcomingBoundaries: engine.upcomingBoundaries,
+                cycleRules: engine.cycleRules,
+                notificationChoices: store.settings.notificationChoices
             )
         case .idle, .paused:
             phaseCompletionController.submit(
@@ -178,7 +188,9 @@ final class TimerRuntime {
                     after: engine.phase,
                     sessionIndex: engine.sessionIndex
                 ),
-                upcomingBoundaries: []
+                upcomingBoundaries: [],
+                cycleRules: engine.cycleRules,
+                notificationChoices: store.settings.notificationChoices
             )
         case .complete where !engine.cycleRules.continuesAutomatically(
             after: engine.phase,
@@ -191,12 +203,15 @@ final class TimerRuntime {
                 render: engine.currentRenderState,
                 kind: .reset,
                 continuesAutomatically: false,
-                upcomingBoundaries: []
+                upcomingBoundaries: [],
+                cycleRules: engine.cycleRules,
+                notificationChoices: store.settings.notificationChoices
             )
         case .complete:
             break
         }
 
+        #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
         liveActivityController.submitLaunchReconciliation(
             phase: engine.phase,
             sessionIndex: engine.sessionIndex,

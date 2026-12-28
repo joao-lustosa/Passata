@@ -83,7 +83,7 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         center.addResult = .success(())
         await schedule(notifier, at: deadline.addingTimeInterval(60), phase: .longBreak)
         XCTAssertEqual(center.addedRequests.count, 2)
-        XCTAssertEqual(center.addedRequests.last?.content.title, "Break complete")
+        XCTAssertEqual(center.addedRequests.last?.content.title, "Cycle complete")
         XCTAssertEqual(center.requestAuthorizationCallCount, 0)
     }
 
@@ -121,6 +121,86 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         XCTAssertEqual(center.addedRequests.map(\.content.title), Array(0..<16).map {
             $0.isMultiple(of: 2) ? "Focus session complete" : "Break complete"
         })
+    }
+
+    func testEveryNotificationChoiceCombinationFiltersLiveAndBookedBoundaries() async {
+        let rules = CycleRules(sessionsPerCycle: 4)
+        let boundaries = [
+            PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: deadline),
+            PhaseBoundary(phase: .shortBreak, sessionIndex: 1, phaseEnd: deadline.addingTimeInterval(60)),
+            PhaseBoundary(phase: .longBreak, sessionIndex: 4, phaseEnd: deadline.addingTimeInterval(120))
+        ]
+        let kinds: [PhaseNotificationKind] = [.focus, .breakCompletion, .cycle]
+        let titles: [PhaseNotificationKind: String] = [
+            .focus: "Focus session complete",
+            .breakCompletion: "Break complete",
+            .cycle: "Cycle complete"
+        ]
+
+        for mask in 0..<8 {
+            var choices = PhaseNotificationChoices()
+            for (index, kind) in kinds.enumerated() {
+                choices.setEnabled(mask & (1 << index) != 0, for: kind)
+            }
+            let center = FakeUserNotificationScheduling()
+            let notifier = SystemPhaseCompletionNotifier(center: center)
+
+            await notifier.scheduleChain(boundaries, cycleRules: rules, choices: choices)
+
+            let enabledKinds = kinds.filter(choices.isEnabled(for:))
+            XCTAssertEqual(center.addedRequests.count, enabledKinds.count, "mask=\(mask)")
+            XCTAssertEqual(center.addedRequests.map(\.content.title), enabledKinds.map { titles[$0, default: ""] },
+                           "mask=\(mask)")
+            XCTAssertEqual(center.addedRequests.map(\.identifier), enabledKinds.indices.map {
+                "phase-completion-\($0)"
+            }, "mask=\(mask)")
+            XCTAssertEqual(center.removedIdentifiers.count, 1, "mask=\(mask)")
+        }
+    }
+
+    func testFinalShortBreakUsesTheCycleChoiceWhenLongBreakIsDisabled() async throws {
+        let center = FakeUserNotificationScheduling()
+        let rules = CycleRules(sessionsPerCycle: 4, longBreakEnabled: false)
+        let boundaries = [
+            PhaseBoundary(phase: .shortBreak, sessionIndex: 3, phaseEnd: deadline),
+            PhaseBoundary(phase: .shortBreak, sessionIndex: 4, phaseEnd: deadline.addingTimeInterval(60))
+        ]
+        var choices = PhaseNotificationChoices()
+        choices.cycle = false
+
+        await SystemPhaseCompletionNotifier(center: center).scheduleChain(
+            boundaries,
+            cycleRules: rules,
+            choices: choices
+        )
+
+        XCTAssertEqual(center.addedRequests.count, 1)
+        let request = try XCTUnwrap(center.addedRequests.first)
+        XCTAssertEqual(request.content.title, "Break complete")
+        let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
+        XCTAssertEqual(trigger.dateComponents, Calendar.current.dateComponents(
+            [.year, .month, .day, .hour, .minute, .second], from: deadline))
+    }
+
+    func testDisablingAChoiceRemovesPreviouslyBookedRequestsBeforeReplacingTheChain() async {
+        let center = FakeUserNotificationScheduling()
+        let notifier = SystemPhaseCompletionNotifier(center: center)
+        let boundaries = [
+            PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: deadline),
+            PhaseBoundary(phase: .shortBreak, sessionIndex: 1, phaseEnd: deadline.addingTimeInterval(60))
+        ]
+        let rules = CycleRules(sessionsPerCycle: 4)
+
+        await notifier.scheduleChain(boundaries, cycleRules: rules, choices: PhaseNotificationChoices())
+        var choices = PhaseNotificationChoices()
+        choices.focus = false
+        await notifier.scheduleChain(boundaries, cycleRules: rules, choices: choices)
+
+        XCTAssertEqual(center.removedIdentifiers.count, 2)
+        XCTAssertEqual(center.addedRequests.map(\.identifier), [
+            "phase-completion-0", "phase-completion-1", "phase-completion-0"
+        ])
+        XCTAssertEqual(center.addedRequests.last?.content.title, "Break complete")
     }
 
     private func schedule(_ notifier: SystemPhaseCompletionNotifier, at deadline: Date, phase: Phase) async {

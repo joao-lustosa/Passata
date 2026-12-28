@@ -23,17 +23,16 @@ final class LiveActivityPlannerTests: XCTestCase {
                                 autoStartBreaks: autoStartBreaks,
                                 autoStartFocus: autoStartFocus
                             )
-                            let schedule = PhaseSchedule(
+                            let schedule = timerSyncSchedule(
                                 startingPhase: phase,
                                 sessionIndex: session,
                                 firstPhaseEnd: now.addingTimeInterval(120),
                                 rules: rules,
                                 durations: durations
                             )
-                            let plan = LiveActivityPlanner.plan(
+                            let plan = makePlan(
                                 phase: phase,
                                 sessionIndex: session,
-                                sessionsPerCycle: sessions,
                                 render: .running(phaseStart: now, phaseEnd: now.addingTimeInterval(120)),
                                 cycleRules: rules,
                                 upcomingBoundaries: schedule.boundaries,
@@ -70,7 +69,7 @@ final class LiveActivityPlannerTests: XCTestCase {
     func testPlannerKeepsMatchingCardsCancelsWrongBookingsAndUpdatesNewestVisibleCard() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let rules = CycleRules(sessionsPerCycle: 4)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -85,10 +84,9 @@ final class LiveActivityPlannerTests: XCTestCase {
             LiveActivityActivitySnapshot(id: "stale-booking", lifecycle: .pending, card: wrongBooked)
         ]
 
-        let plan = LiveActivityPlanner.plan(
+        let plan = makePlan(
             phase: .focus,
             sessionIndex: 1,
-            sessionsPerCycle: 4,
             render: current.render,
             cycleRules: rules,
             upcomingBoundaries: schedule.boundaries,
@@ -104,17 +102,16 @@ final class LiveActivityPlannerTests: XCTestCase {
     func testPlannerSelectsNewestRelevanceDateWhenMatchingVisibleCardsHaveEqualPriority() throws {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let rules = CycleRules(sessionsPerCycle: 4)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: now.addingTimeInterval(120),
             rules: rules,
             durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
         )
-        let initialPlan = LiveActivityPlanner.plan(
+        let initialPlan = makePlan(
             phase: .focus,
             sessionIndex: 1,
-            sessionsPerCycle: 4,
             render: .running(phaseStart: now, phaseEnd: now.addingTimeInterval(120)),
             cycleRules: rules,
             upcomingBoundaries: schedule.boundaries,
@@ -139,10 +136,9 @@ final class LiveActivityPlannerTests: XCTestCase {
             relevanceDate: now.addingTimeInterval(60)
         )
 
-        let plan = LiveActivityPlanner.plan(
+        let plan = makePlan(
             phase: .focus,
             sessionIndex: 1,
-            sessionsPerCycle: 4,
             render: current.render,
             cycleRules: rules,
             upcomingBoundaries: schedule.boundaries,
@@ -159,7 +155,7 @@ final class LiveActivityPlannerTests: XCTestCase {
     func testPlannerKeepsCurrentCardAndEndsAllCardsWhenIdle() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let rules = CycleRules(sessionsPerCycle: 4)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -170,20 +166,18 @@ final class LiveActivityPlannerTests: XCTestCase {
         let old = LiveActivityActivitySnapshot(id: "old", lifecycle: .active, card: current)
         let pending = LiveActivityActivitySnapshot(id: "pending", lifecycle: .pending, card: current)
 
-        let runningPlan = LiveActivityPlanner.plan(
+        let runningPlan = makePlan(
             phase: .focus,
             sessionIndex: 1,
-            sessionsPerCycle: 4,
             render: current.render,
             cycleRules: rules,
             upcomingBoundaries: schedule.boundaries,
             activities: [old, pending],
             now: now
         )
-        let idlePlan = LiveActivityPlanner.plan(
+        let idlePlan = makePlan(
             phase: .focus,
             sessionIndex: 1,
-            sessionsPerCycle: 4,
             render: .idle(phaseDurationSeconds: 120),
             cycleRules: rules,
             upcomingBoundaries: [],
@@ -209,7 +203,7 @@ final class LiveActivityPlannerTests: XCTestCase {
             autoStartBreaks: true,
             autoStartFocus: true
         )
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -217,10 +211,9 @@ final class LiveActivityPlannerTests: XCTestCase {
             durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
         )
 
-        let plan = LiveActivityPlanner.plan(
+        let plan = makePlan(
             phase: .focus,
             sessionIndex: 1,
-            sessionsPerCycle: 12,
             render: .running(phaseStart: now, phaseEnd: now.addingTimeInterval(120)),
             cycleRules: rules,
             upcomingBoundaries: schedule.boundaries,
@@ -245,17 +238,16 @@ final class LiveActivityPlannerTests: XCTestCase {
         for sessions in [2, 4] {
             for activityLimit in [1, 3, 5, 8] {
                 let rules = CycleRules(sessionsPerCycle: sessions, autoStartBreaks: true, autoStartFocus: true)
-                let schedule = PhaseSchedule(
+                let schedule = timerSyncSchedule(
                     startingPhase: .focus,
                     sessionIndex: 1,
                     firstPhaseEnd: now.addingTimeInterval(120),
                     rules: rules,
                     durations: durations
                 )
-                let plan = LiveActivityPlanner.plan(
+                let plan = makePlan(
                     phase: .focus,
                     sessionIndex: 1,
-                    sessionsPerCycle: sessions,
                     render: .running(phaseStart: now, phaseEnd: now.addingTimeInterval(120)),
                     cycleRules: rules,
                     upcomingBoundaries: schedule.boundaries,
@@ -283,17 +275,16 @@ final class LiveActivityPlannerTests: XCTestCase {
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
         let durations = PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
-        let initialSchedule = PhaseSchedule(
+        let initialSchedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: start.addingTimeInterval(120),
             rules: rules,
             durations: durations
         )
-        let initialPlan = LiveActivityPlanner.plan(
+        let initialPlan = makePlan(
             phase: .focus,
             sessionIndex: 1,
-            sessionsPerCycle: 4,
             render: .running(phaseStart: start, phaseEnd: initialSchedule.boundaries[0].phaseEnd),
             cycleRules: rules,
             upcomingBoundaries: initialSchedule.boundaries,
@@ -312,7 +303,7 @@ final class LiveActivityPlannerTests: XCTestCase {
         for currentIndex in 1..<initialSchedule.boundaries.count {
             let currentBoundary = initialSchedule.boundaries[currentIndex]
             let phaseStart = initialSchedule.boundaries[currentIndex - 1].phaseEnd
-            let wakeSchedule = PhaseSchedule(
+            let wakeSchedule = timerSyncSchedule(
                 startingPhase: currentBoundary.phase,
                 sessionIndex: currentBoundary.sessionIndex,
                 firstPhaseEnd: currentBoundary.phaseEnd,
@@ -326,10 +317,9 @@ final class LiveActivityPlannerTests: XCTestCase {
                     card: activity.card
                 )
             }
-            let plan = LiveActivityPlanner.plan(
+            let plan = makePlan(
                 phase: currentBoundary.phase,
                 sessionIndex: currentBoundary.sessionIndex,
-                sessionsPerCycle: 4,
                 render: .running(phaseStart: phaseStart, phaseEnd: currentBoundary.phaseEnd),
                 cycleRules: rules,
                 upcomingBoundaries: wakeSchedule.boundaries,
@@ -346,17 +336,16 @@ final class LiveActivityPlannerTests: XCTestCase {
     func testBookedCardAlertDescribesThePhaseThatJustEnded() throws {
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let rules = CycleRules(sessionsPerCycle: 2)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: start.addingTimeInterval(30),
             rules: rules,
             durations: PhaseDurations(focusSeconds: 30, shortBreakSeconds: 10, longBreakSeconds: 20)
         )
-        let plan = LiveActivityPlanner.plan(
+        let plan = makePlan(
             phase: .focus,
             sessionIndex: 1,
-            sessionsPerCycle: 2,
             render: .running(phaseStart: start, phaseEnd: start.addingTimeInterval(30)),
             cycleRules: rules,
             upcomingBoundaries: schedule.boundaries,
@@ -379,17 +368,16 @@ final class LiveActivityPlannerTests: XCTestCase {
         let now = breakStart.addingTimeInterval(10)
         let rules = CycleRules(sessionsPerCycle: 4)
         let durations = PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
-        let originalSchedule = PhaseSchedule(
+        let originalSchedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: breakStart,
             rules: rules,
             durations: durations
         )
-        let originalPlan = LiveActivityPlanner.plan(
+        let originalPlan = makePlan(
             phase: .focus,
             sessionIndex: 1,
-            sessionsPerCycle: 4,
             render: .running(phaseStart: focusStart, phaseEnd: breakStart),
             cycleRules: rules,
             upcomingBoundaries: originalSchedule.boundaries,
@@ -403,7 +391,7 @@ final class LiveActivityPlannerTests: XCTestCase {
         let activities = [
             LiveActivityActivitySnapshot(id: "visible-focus", lifecycle: .stale, card: visibleFocusCard)
         ] + previouslyBookedCards
-        let breakSchedule = PhaseSchedule(
+        let breakSchedule = timerSyncSchedule(
             startingPhase: .shortBreak,
             sessionIndex: 1,
             firstPhaseEnd: breakStart.addingTimeInterval(60),
@@ -411,10 +399,9 @@ final class LiveActivityPlannerTests: XCTestCase {
             durations: durations
         )
 
-        let plan = LiveActivityPlanner.plan(
+        let plan = makePlan(
             phase: .shortBreak,
             sessionIndex: 1,
-            sessionsPerCycle: 4,
             render: .running(phaseStart: breakStart, phaseEnd: breakStart.addingTimeInterval(60)),
             cycleRules: rules,
             upcomingBoundaries: breakSchedule.boundaries,
@@ -434,7 +421,7 @@ final class LiveActivityPlannerTests: XCTestCase {
     func testPlannerUpdatesLegacyTwoPhaseCardWithoutCancellingItsPhaseOccurrence() throws {
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
         let rules = CycleRules(sessionsPerCycle: 4)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .shortBreak,
             sessionIndex: 1,
             firstPhaseEnd: start.addingTimeInterval(60),
@@ -463,10 +450,9 @@ final class LiveActivityPlannerTests: XCTestCase {
             card: secondFocus
         )
 
-        let plan = LiveActivityPlanner.plan(
+        let plan = makePlan(
             phase: .shortBreak,
             sessionIndex: 1,
-            sessionsPerCycle: 4,
             render: .running(phaseStart: start, phaseEnd: schedule.boundaries[0].phaseEnd),
             cycleRules: rules,
             upcomingBoundaries: schedule.boundaries,
@@ -560,31 +546,28 @@ extension LiveActivityCardPlan {
     }
 }
 
-extension LiveActivityPlanner {
-    static func plan(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        render: RenderState,
-        cycleRules: CycleRules,
-        upcomingBoundaries: [PhaseBoundary],
-        activities: [LiveActivityActivitySnapshot],
-        now: Date,
-        mayBookMissingCards: Bool = true,
-        maximumBookedCards: Int = LiveActivityPlanner.maximumBookedCards
-    ) -> LiveActivityReconciliationPlan {
-        plan(
-            state: TimerSyncState(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                render: render,
-                cycleRules: cycleRules,
-                upcomingBoundaries: upcomingBoundaries
-            ),
-            activities: activities,
-            now: now,
-            mayBookMissingCards: mayBookMissingCards,
-            maximumBookedCards: maximumBookedCards
-        )
-    }
+private func makePlan(
+    phase: Phase,
+    sessionIndex: Int,
+    render: RenderState,
+    cycleRules: CycleRules,
+    upcomingBoundaries: [PhaseBoundary],
+    activities: [LiveActivityActivitySnapshot],
+    now: Date,
+    mayBookMissingCards: Bool = true,
+    maximumBookedCards: Int = LiveActivityPlanner.maximumBookedCards
+) -> LiveActivityReconciliationPlan {
+    LiveActivityPlanner.plan(
+        state: timerSyncState(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            render: render,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries
+        ),
+        activities: activities,
+        now: now,
+        mayBookMissingCards: mayBookMissingCards,
+        maximumBookedCards: maximumBookedCards
+    )
 }

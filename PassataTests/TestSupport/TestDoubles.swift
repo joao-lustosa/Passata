@@ -70,3 +70,55 @@ final class TestTimerStateStore {
 }
 
 extension TestTimerStateStore: @MainActor ValuePersisting<TimerSnapshot> {}
+
+@MainActor
+func timerSnapshot(
+    phase: Phase,
+    status: RunStatus,
+    sessionIndex: Int,
+    endDate: Date?,
+    pausedRemaining: TimeInterval?,
+    phaseDuration: Int? = nil
+) -> TimerSnapshot {
+    TimerSnapshot(
+        phase: phase,
+        status: status,
+        sessionIndex: sessionIndex,
+        endDate: endDate,
+        pausedRemaining: pausedRemaining,
+        phaseDuration: phaseDuration
+    )
+}
+
+func timerSyncState(
+    phase: Phase,
+    sessionIndex: Int,
+    render: RenderState,
+    cycleRules: CycleRules = CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle),
+    upcomingBoundaries: [PhaseBoundary] = []
+) -> TimerSyncState {
+    TimerSyncState(
+        phase: phase,
+        sessionIndex: sessionIndex,
+        render: render,
+        cycleRules: cycleRules,
+        upcomingBoundaries: upcomingBoundaries
+    )
+}
+
+@MainActor
+func timerSyncSchedule(
+    startingPhase: Phase,
+    sessionIndex: Int,
+    firstPhaseEnd: Date,
+    rules: CycleRules = CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle),
+    durations: PhaseDurations = .classic
+) -> PhaseSchedule {
+    PhaseSchedule(
+        startingPhase: startingPhase,
+        sessionIndex: sessionIndex,
+        firstPhaseEnd: firstPhaseEnd,
+        rules: rules,
+        durations: durations
+    )
+}

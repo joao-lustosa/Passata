@@ -1,10 +1,3 @@
-//
-//  PassataUITests.swift
-//  PassataUITests
-//
-//  Created by João Vitor Leão Lustosa de Souza on 08/09/26.
-//
-
 import XCTest
 
 final class PassataUITests: XCTestCase {

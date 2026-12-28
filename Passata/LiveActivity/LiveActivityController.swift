@@ -25,7 +25,6 @@ actor LiveActivityController {
     private let logger = Logger(subsystem: "app.passata.Passata", category: "live-activity")
     private let relay = StateChangeRelay<LiveActivityControllerEvent>()
     private var launchVisibleCardRequestWasRefused = false
-    private var pairedCoverageCapacityRefusal: LiveActivityPhaseKey?
 
     init(
         publisher: any LiveActivityPublishing = SystemLiveActivityPublisher(),
@@ -97,14 +96,8 @@ actor LiveActivityController {
             launchVisibleCardRequestWasRefused = false
         }
         if case .transition(.completed) = policy, state.continuesAutomatically { return }
-        let phaseKey = LiveActivityPhaseKey(state: state)
-        let pairedCoverageWasRefusedForCurrentPhase = phaseKey != nil
-            && pairedCoverageCapacityRefusal == phaseKey
-        if !pairedCoverageWasRefusedForCurrentPhase {
-            pairedCoverageCapacityRefusal = nil
-        }
         let mayCreateVisibleCard = policy.mayCreateVisibleCard
-        let mayBookMissingCards = policy.mayBookMissingCards && !pairedCoverageWasRefusedForCurrentPhase
+        let mayBookMissingCards = policy.mayBookMissingCards
         let isInitialLaunch = policy.isInitialLaunch
         let phase = state.phase
         let sessionIndex = state.sessionIndex
@@ -112,12 +105,9 @@ actor LiveActivityController {
         let startsWithPairedCoverage = policy.mayBookMissingCards
             && state.upcomingBoundaries.count > 1
             && !hasUpcomingPhaseCard(in: activities, boundaries: state.upcomingBoundaries)
-        let usesPairedCoverage = startsWithPairedCoverage || pairedCoverageWasRefusedForCurrentPhase
         let maximumBookedCards = startsWithPairedCoverage
             ? Self.pairedStartFutureCardLimit
-            : pairedCoverageWasRefusedForCurrentPhase
-                ? Self.pairedStartFutureCardLimit
-                : LiveActivityPlanner.maximumBookedCards
+            : LiveActivityPlanner.maximumBookedCards
         var currentActivities = activities
         log(activities: activities, context: "observed")
         var plan = makePlan(
@@ -226,11 +216,9 @@ actor LiveActivityController {
                 bookingWasRefused = true
                 logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
                 logger.error("activity booking stopped after refusal code=\((error as NSError).code, privacy: .public)")
-                if error is LiveActivityBookingRefusal, usesPairedCoverage {
-                    pairedCoverageCapacityRefusal = phaseKey
-                } else if error is LiveActivityBookingRefusal {
+                if error is LiveActivityBookingRefusal {
                     await recoverAfterCapacityRefusal(state: state)
-                } else if !(error is LiveActivityBookingRefusal) {
+                } else {
                     await reconcileWithoutBooking(state: state)
                 }
                 break
@@ -355,8 +343,10 @@ actor LiveActivityController {
                 _ = try publisher.request(futureCard)
                 log(action: futureCard.relevanceDate > .now ? "booked" : "requested", card: futureCard)
             } catch {
-                pairedCoverageCapacityRefusal = LiveActivityPhaseKey(state: state)
                 logger.error("activity expansion stopped after refusal code=\((error as NSError).code, privacy: .public)")
+                if error is LiveActivityBookingRefusal {
+                    await recoverAfterCapacityRefusal(state: state)
+                }
                 return
             }
         }
@@ -565,21 +555,6 @@ nonisolated private struct LiveActivityReconciliationRequest: Sendable {
     let policy: LiveActivityReconciliationPolicy
 }
 
-nonisolated private struct LiveActivityPhaseKey: Equatable, Sendable {
-    let phase: Phase
-    let sessionIndex: Int
-    let cycleRules: CycleRules
-    let upcomingBoundaries: [PhaseBoundary]
-
-    init?(state: TimerSyncState) {
-        guard !state.upcomingBoundaries.isEmpty else { return nil }
-        self.phase = state.phase
-        self.sessionIndex = state.sessionIndex
-        self.cycleRules = state.cycleRules
-        self.upcomingBoundaries = state.upcomingBoundaries
-    }
-}
-
 nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
     case transition(TimerEngine.TransitionKind)
     case launch
@@ -613,7 +588,6 @@ nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
         if case .launch = self { return true }
         return false
     }
-
 }
 
 nonisolated private enum LiveActivityControllerEvent: Sendable {

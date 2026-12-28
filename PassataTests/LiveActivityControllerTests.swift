@@ -628,39 +628,132 @@ final class LiveActivityControllerTests: XCTestCase {
         }
 
         for sessionsPerCycle in 1...12 {
-            let activityLimit = 5
-            let start = Date.now.addingTimeInterval(-1)
-            let schedule = timerSyncSchedule(
-                startingPhase: .focus,
-                sessionIndex: 1,
-                firstPhaseEnd: start.addingTimeInterval(TimeInterval(durations.focusSeconds)),
-                rules: rulesFor(sessionsPerCycle),
-                durations: durations
-            )
-            let publisher = RecordingLiveActivityPublisher(maximumActivityCount: activityLimit)
-            let controller = LiveActivityController(
-                publisher: publisher,
-                cancellationWaiter: RecordingLiveActivityCancellationWaiter()
-            )
-            let state = timerSyncState(
-                phase: .focus,
-                sessionIndex: 1,
-                render: .running(phaseStart: start, phaseEnd: schedule.boundaries[0].phaseEnd),
-                cycleRules: rulesFor(sessionsPerCycle),
-                upcomingBoundaries: schedule.boundaries
-            )
+            for activityLimit in 2...8 {
+                let start = Date.now.addingTimeInterval(-1)
+                let schedule = timerSyncSchedule(
+                    startingPhase: .focus,
+                    sessionIndex: 1,
+                    firstPhaseEnd: start.addingTimeInterval(TimeInterval(durations.focusSeconds)),
+                    rules: rulesFor(sessionsPerCycle),
+                    durations: durations
+                )
+                let publisher = RecordingLiveActivityPublisher(maximumActivityCount: activityLimit)
+                let controller = LiveActivityController(
+                    publisher: publisher,
+                    cancellationWaiter: RecordingLiveActivityCancellationWaiter()
+                )
+                let state = timerSyncState(
+                    phase: .focus,
+                    sessionIndex: 1,
+                    render: .running(phaseStart: start, phaseEnd: schedule.boundaries[0].phaseEnd),
+                    cycleRules: rulesFor(sessionsPerCycle),
+                    upcomingBoundaries: schedule.boundaries
+                )
 
-            controller.submit(state: state, kind: .started)
-            await controller.flush()
+                controller.submit(state: state, kind: .started)
+                await controller.flush()
 
-            let baselineCoverageCount = min(schedule.boundaries.count, activityLimit * 2)
-            assertDevelopCoverage(
-                in: publisher.snapshot().activities,
-                upcomingBoundaries: schedule.boundaries,
-                baselineOccurrences: Set(schedule.boundaries.prefix(baselineCoverageCount).map(PhaseOccurrence.init)),
-                context: "after Start, \(sessionsPerCycle) sessions, real limit \(activityLimit)"
-            )
+                let baselineCoverageCount = min(schedule.boundaries.count, activityLimit * 2)
+                assertDevelopCoverage(
+                    in: publisher.snapshot().activities,
+                    upcomingBoundaries: schedule.boundaries,
+                    baselineOccurrences: Set(schedule.boundaries.prefix(baselineCoverageCount).map(PhaseOccurrence.init)),
+                    context: "after Start, \(sessionsPerCycle) sessions, real limit \(activityLimit)"
+                )
+            }
         }
+    }
+
+    func testVisibilityRefusalCanRecoverOnReopen() async throws {
+        let start = Date.now.addingTimeInterval(-1)
+        let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
+        let durations = PhaseDurations(focusSeconds: 60, shortBreakSeconds: 30, longBreakSeconds: 60)
+        let schedule = timerSyncSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: start.addingTimeInterval(TimeInterval(durations.focusSeconds)),
+            rules: rules,
+            durations: durations
+        )
+        let state = timerSyncState(
+            phase: .focus,
+            sessionIndex: 1,
+            render: .running(phaseStart: start, phaseEnd: schedule.boundaries[0].phaseEnd),
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries
+        )
+        let initialCard = try XCTUnwrap(LiveActivityPlanner.plan(state: state, activities: [], now: start).currentCard)
+        let publisher = RecordingLiveActivityPublisher()
+        publisher.setActivities([.init(id: "current", lifecycle: .active, card: initialCard)])
+        publisher.refuseNextRequestForVisibility()
+        let controller = LiveActivityController(
+            publisher: publisher,
+            cancellationWaiter: RecordingLiveActivityCancellationWaiter()
+        )
+
+        controller.submit(state: state, kind: .started)
+        await controller.flush()
+        let afterRefusal = publisher.snapshot()
+        XCTAssertEqual(afterRefusal.visibilityRefusalCount, 1)
+        XCTAssertEqual(afterRefusal.activities.count, 1)
+
+        await controller.reconcileWhenAppBecomesActive(state: state)
+
+        let afterReopen = publisher.snapshot()
+        XCTAssertGreaterThan(afterReopen.requestCount, 1, "Reopening may retry phase bookings refused only because the app was out of view.")
+        XCTAssertEqual(afterReopen.endCount, 0)
+        assertDevelopCoverage(
+            in: afterReopen.activities,
+            upcomingBoundaries: schedule.boundaries,
+            baselineOccurrences: Set(schedule.boundaries.map(PhaseOccurrence.init)),
+            context: "after reopening following a visibility refusal"
+        )
+    }
+
+    func testCapacityRefusalCanRecoverAfterReopenWhenActivityCapacityIncreases() async {
+        let start = Date.now.addingTimeInterval(-1)
+        let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
+        let durations = PhaseDurations(focusSeconds: 60, shortBreakSeconds: 30, longBreakSeconds: 60)
+        let schedule = timerSyncSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: start.addingTimeInterval(TimeInterval(durations.focusSeconds)),
+            rules: rules,
+            durations: durations
+        )
+        let state = timerSyncState(
+            phase: .focus,
+            sessionIndex: 1,
+            render: .running(phaseStart: start, phaseEnd: schedule.boundaries[0].phaseEnd),
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries
+        )
+        let publisher = RecordingLiveActivityPublisher(maximumActivityCount: 3)
+        let controller = LiveActivityController(
+            publisher: publisher,
+            cancellationWaiter: RecordingLiveActivityCancellationWaiter()
+        )
+
+        controller.submit(state: state, kind: .started)
+        await controller.flush()
+        assertDevelopCoverage(
+            in: publisher.snapshot().activities,
+            upcomingBoundaries: schedule.boundaries,
+            baselineOccurrences: Set(schedule.boundaries.prefix(6).map(PhaseOccurrence.init)),
+            context: "after Start at an initial limit of three activities"
+        )
+
+        publisher.setMaximumActivityCount(5)
+        await controller.reconcileWhenAppBecomesActive(state: state)
+
+        let afterReopen = publisher.snapshot()
+        XCTAssertGreaterThan(afterReopen.requestCount, 4)
+        assertDevelopCoverage(
+            in: afterReopen.activities,
+            upcomingBoundaries: schedule.boundaries,
+            baselineOccurrences: Set(schedule.boundaries.map(PhaseOccurrence.init)),
+            context: "after reopening when capacity freed following a refusal"
+        )
     }
 
     func testStartBooksPairedCoverageBeforeExpansionAtRealLimitFive() async {
@@ -705,8 +798,8 @@ final class LiveActivityControllerTests: XCTestCase {
         await controller.flush()
 
         let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.requestCount, 6, "Five paired-coverage requests should be accepted before the first expansion request is refused.")
-        XCTAssertEqual(snapshot.requestFailureCount, 1)
+        XCTAssertEqual(snapshot.requestCount, 7, "The second reconciliation should retry one request after the first expansion refusal.")
+        XCTAssertEqual(snapshot.requestFailureCount, 2)
         XCTAssertEqual(snapshot.activityCount, 5)
         XCTAssertEqual(snapshot.endCount, 0, "An expansion refusal must preserve the already-booked paired cards.")
         assertDevelopCoverage(
@@ -1249,7 +1342,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     private var failNextRequest: Bool
     private let refusingRequestNumbers: Set<Int>
     private let capacityRefusingRequestNumbers: Set<Int>
-    private let maximumActivityCount: Int?
+    private var maximumActivityCount: Int?
     private var requestFailureCount = 0
     private var visibilityRefusalCount = 0
     private var shouldRefuseNextRequestForVisibility = false
@@ -1280,6 +1373,10 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
 
     func refuseNextRequestForVisibility() {
         lock.withLock { shouldRefuseNextRequestForVisibility = true }
+    }
+
+    func setMaximumActivityCount(_ count: Int) {
+        lock.withLock { maximumActivityCount = count }
     }
 
     func setActivityLifecycle(_ id: String, lifecycle: PlannedActivityLifecycle) {

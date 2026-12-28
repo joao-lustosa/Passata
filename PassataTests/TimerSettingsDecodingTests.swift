@@ -57,7 +57,7 @@ func preEditableSettingsBlobLoadsThroughUserDefaultsStore() throws {
         forKey: key
     )
 
-    let store = TimerSettingsStore(persister: UserDefaultsSettingsStore(defaults: defaults, key: key))
+    let store = TimerSettingsStore(persister: UserDefaultsJSONStore<TimerSettings>(defaults: defaults, key: key))
 
     #expect(store.settings.durations == PhaseDurations(focusSeconds: 2_520, shortBreakSeconds: 420, longBreakSeconds: 1_200))
     #expect(store.settings.sessionsPerCycle == TimerSettings.classicSessionsPerCycle)
@@ -85,7 +85,7 @@ func legacyColourThemeIsIgnoredWhileOtherSettingsArePreserved(_ legacyTheme: Str
     ])
     defaults.set(data, forKey: key)
 
-    let store = TimerSettingsStore(persister: UserDefaultsSettingsStore(defaults: defaults, key: key))
+    let store = TimerSettingsStore(persister: UserDefaultsJSONStore<TimerSettings>(defaults: defaults, key: key))
 
     #expect(store.settings.durations == PhaseDurations(focusSeconds: 2_520, shortBreakSeconds: 480, longBreakSeconds: 1_200))
     #expect(store.settings.sessionsPerCycle == 5)
@@ -217,7 +217,7 @@ func malformedSettingsArePreservedAndCanBeReplacedByAnOrdinarySave(_ value: any 
     defer { defaults.removePersistentDomain(forName: suite) }
     let key = "timer-settings"
     defaults.set(value, forKey: key)
-    let persister = UserDefaultsSettingsStore(defaults: defaults, key: key)
+    let persister = UserDefaultsJSONStore<TimerSettings>(defaults: defaults, key: key)
     let store = TimerSettingsStore(persister: persister)
 
     store.setSoundOn(false)

@@ -3,11 +3,8 @@ import SwiftUI
 struct DynamicIslandCompactLeadingView: View {
     let state: PassataActivityDisplayState
 
-    private var accent: Color { PassataPalette.colours(for: state.phase).onBlack }
-
     var body: some View {
-        ActivityProgressView(render: state.render, accent: accent)
-            .frame(width: 19, height: 19)
+        LiveActivitySmallProgressRing(state: state)
             .padding(.leading, 4)
             .padding(.trailing, 2)
     }
@@ -51,16 +48,8 @@ struct DeterminateCircularProgressView: View {
 }
 
 #Preview("Compact progress states") {
-    let now = Date()
-    let states = [
-        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .idle(phaseDurationSeconds: 1500)),
-        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200))),
-        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .paused(remainingSeconds: 600, phaseDurationSeconds: 1500)),
-        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .complete)
-    ]
-
     return VStack(spacing: 12) {
-        ForEach(Array(states.enumerated()), id: \.offset) { _, state in
+        ForEach(Array(LiveActivityPreviewStates.all.enumerated()), id: \.offset) { _, state in
             DynamicIslandCompactLeadingView(state: state)
                 .background(.black)
         }
@@ -84,11 +73,12 @@ struct DynamicIslandCompactTrailingView: View {
 
     @ViewBuilder
     private var timeText: some View {
-        if isDynamicIslandLimitedInWidth {
-            LiveActivityLimitedWidthCountdown(render: state.render)
-        } else if case let .running(phaseStart, phaseEnd) = state.render {
+        if case let .running(phaseStart, phaseEnd) = state.render {
             // The host updates this discrete format; it also stops at zero after expiry.
             Text(.currentDate, format: CompactCountdownFormat.timerStyle(countingDownIn: phaseStart..<phaseEnd))
+        } else if isDynamicIslandLimitedInWidth,
+                  let label = CompactCountdownFormat.limitedWidthStaticLabel(for: state.render) {
+            Text(label)
         } else {
             LiveActivityTimeText(render: state.render)
         }

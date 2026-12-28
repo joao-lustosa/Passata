@@ -3,7 +3,7 @@ import SwiftUI
 struct TimerScreen: View {
     let engine: TimerEngine
     let store: TimerSettingsStore
-    let screenAwakeController: any ScreenAwakeControlling
+    let setScreenAwake: (Bool) -> Void
     var onSceneBecameActive: (() -> Void)?
 
     @State private var settingsOpen = false
@@ -54,8 +54,7 @@ struct TimerScreen: View {
                 .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.status == .complete)
                 .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
                 .onChange(of: context.date) { _, _ in
-                    engine.recomputeRemaining()
-                    engine.checkForCompletion()
+                    engine.refresh()
                 }
             }
         }
@@ -73,22 +72,20 @@ struct TimerScreen: View {
         .onAppear {
             updateScreenAwakeState()
             if scenePhase == .active {
-                engine.recomputeRemaining()
-                engine.checkForCompletion()
+                engine.refresh()
                 onSceneBecameActive?()
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
             updateScreenAwakeState()
             if newPhase == .active {
-                engine.recomputeRemaining()
-                engine.checkForCompletion()
+                engine.refresh()
                 onSceneBecameActive?()
             }
         }
         .onChange(of: engine.status) { _, _ in updateScreenAwakeState() }
         .onChange(of: store.settings.keepScreenAwake) { _, _ in updateScreenAwakeState() }
-        .onDisappear { screenAwakeController.setScreenAwake(false) }
+        .onDisappear { setScreenAwake(false) }
         #if os(iOS)
         .sensoryFeedback(.impact(weight: .light), trigger: engine.controlFeedbackToken) { _, _ in
             store.settings.hapticsOn
@@ -110,7 +107,7 @@ struct TimerScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private func updateScreenAwakeState() {
-        screenAwakeController.setScreenAwake(
+        setScreenAwake(
             ScreenAwakeRule.shouldKeepAwake(
                 settingEnabled: store.settings.keepScreenAwake,
                 status: engine.status,
@@ -147,22 +144,32 @@ struct TimerScreen: View {
                 Spacer(minLength: 0)
             }
             VStack(spacing: 12) {
-                TimerPhaseHeaderView(
-                    phase: engine.phase,
-                    sessionIndex: engine.sessionIndex,
-                    sessionsPerCycle: engine.sessionsPerCycle
-                )
+                VStack(spacing: 4) {
+                    Text(engine.phase.displayName)
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(engine.phase.sessionCaption(
+                        sessionIndex: engine.sessionIndex,
+                        sessionsPerCycle: engine.sessionsPerCycle
+                    ))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                }
+                .multilineTextAlignment(.center)
                 ProgressRingView(
                     engine: engine,
                     showsHintInsideRing: !dynamicTypeSize.isAccessibilitySize
                 )
                 .frame(minWidth: 160, maxWidth: maximumRingDiameter, minHeight: 160, idealHeight: 160, maxHeight: maximumRingDiameter)
                 if dynamicTypeSize.isAccessibilitySize {
-                    TimerHintView(phase: engine.phase, status: engine.status)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.center)
+                    if let hint = TimerHintCopy.text(phase: engine.phase, status: engine.status) {
+                        Text(hint)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.center)
+                    }
                 }
             }
             if !landscape {

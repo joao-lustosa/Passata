@@ -5,12 +5,7 @@ import AppKit
 #endif
 
 @MainActor
-protocol ScreenAwakeControlling: AnyObject {
-    func setScreenAwake(_ awake: Bool)
-}
-
-@MainActor
-final class SystemScreenAwakeController: ScreenAwakeControlling {
+final class SystemScreenAwakeController {
     #if os(macOS)
     private var displaySleepActivity: NSObjectProtocol?
     #endif

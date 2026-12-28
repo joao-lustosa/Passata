@@ -15,24 +15,6 @@ nonisolated struct LiveActivityCardPlan: Equatable, Sendable {
     let relevanceDate: Date
     let alertPhase: Phase?
 
-    init(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        render: RenderState,
-        followUp: PassataActivityFollowUp?,
-        relevanceDate: Date,
-        alertPhase: Phase? = nil
-    ) {
-        self.phase = phase
-        self.sessionIndex = sessionIndex
-        self.sessionsPerCycle = sessionsPerCycle
-        self.render = render
-        self.followUp = followUp
-        self.relevanceDate = relevanceDate
-        self.alertPhase = alertPhase
-    }
-
     var staleDate: Date? {
         guard case .running(_, let phaseEnd) = render else { return nil }
         return phaseEnd
@@ -77,24 +59,24 @@ nonisolated struct LiveActivityReconciliationPlan: Equatable, Sendable {
     let activeCardsToEnd: [String]
     let bookedCardsToUpdate: [LiveActivityCardUpdate]
     let futureCardsToBook: [LiveActivityCardPlan]
-
 }
 
 nonisolated enum LiveActivityPlanner {
     static let maximumBookedCards = 7
 
     static func plan(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        render: RenderState,
-        cycleRules: CycleRules,
-        upcomingBoundaries: [PhaseBoundary],
+        state: TimerSyncState,
         activities: [LiveActivityActivitySnapshot],
         now: Date,
         mayBookMissingCards: Bool = true,
         maximumBookedCards: Int = maximumBookedCards
     ) -> LiveActivityReconciliationPlan {
+        let phase = state.phase
+        let sessionIndex = state.sessionIndex
+        let sessionsPerCycle = state.sessionsPerCycle
+        let render = state.render
+        let cycleRules = state.cycleRules
+        let upcomingBoundaries = state.upcomingBoundaries
         let futureCards = currentCardIsPossible(render: render)
             ? futureCards(
                 sessionsPerCycle: sessionsPerCycle,
@@ -229,7 +211,8 @@ nonisolated enum LiveActivityPlanner {
             sessionsPerCycle: sessionsPerCycle,
             render: render,
             followUp: followUp,
-            relevanceDate: relevanceDate
+            relevanceDate: relevanceDate,
+            alertPhase: nil
         )
     }
 
@@ -273,26 +256,26 @@ nonisolated enum LiveActivityPlanner {
             coveredPhaseCount,
             max(0, availableCardCount * 2 - coveredPhaseCount)
         )
-        var groups = (0..<singlePhaseCount).map { [$0] }
-        var nextIndex = singlePhaseCount
-        while nextIndex < coveredPhaseCount {
-            groups.append([nextIndex, nextIndex + 1])
-            nextIndex += 2
-        }
+        let firstFuturePairedBoundaryIndex = singlePhaseCount == 0 ? 2 : singlePhaseCount
+        let pairedBoundaryIndices = stride(
+            from: firstFuturePairedBoundaryIndex,
+            to: coveredPhaseCount,
+            by: 2
+        )
+        let singleBoundaryIndices = singlePhaseCount > 1 ? Array(1..<singlePhaseCount) : []
+        let boundaryIndicesToBook = singleBoundaryIndices + Array(pairedBoundaryIndices)
+        let dedicatedBoundaryIndices = Set(boundaryIndicesToBook)
 
-        return groups.dropFirst().map { group in
-            let firstIndex = group[0]
-            let followUp: PassataActivityFollowUp?
-            if group.count > 1 {
-                followUp = phaseFollowUp(at: group[1], boundaries: upcomingBoundaries)
-            } else {
-                followUp = followUpAfter(
+        return boundaryIndicesToBook.map { firstIndex in
+            let isPaired = firstIndex >= singlePhaseCount
+            let followUp = isPaired
+                ? phaseFollowUp(at: firstIndex + 1, boundaries: upcomingBoundaries)
+                : followUpAfter(
                     after: firstIndex,
-                    dedicatedBoundaryIndices: Set(groups.dropFirst().map { $0[0] }),
+                    dedicatedBoundaryIndices: dedicatedBoundaryIndices,
                     rules: cycleRules,
                     boundaries: upcomingBoundaries
                 )
-            }
             return phaseCard(
                 at: firstIndex,
                 sessionsPerCycle: sessionsPerCycle,

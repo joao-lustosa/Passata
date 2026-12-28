@@ -32,8 +32,7 @@ enum BackgroundRefreshScheduler {
     }
 
     static func reconcile(_ engine: TimerEngine) {
-        engine.recomputeRemaining()
-        engine.checkForCompletion()
+        engine.refresh()
         schedule(for: engine)
     }
 }

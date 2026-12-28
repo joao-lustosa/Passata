@@ -10,62 +10,52 @@ struct SessionSettingsView: View {
                 durationRow(
                     label: "Focus",
                     value: store.settings.durations.focusSeconds,
-                    range: DurationBounds.focus,
-                    phase: .focus,
-                    keyPath: \.focusSeconds
+                    phase: .focus
                 )
                 SettingsRowDivider()
                 durationRow(
                     label: "Short Break",
                     value: store.settings.durations.shortBreakSeconds,
-                    range: DurationBounds.shortBreak,
-                    phase: .shortBreak,
-                    keyPath: \.shortBreakSeconds
+                    phase: .shortBreak
                 )
                 SettingsRowDivider()
                 SessionsPerCycleRow(store: store)
                 SettingsRowDivider()
                 ToggleRowView(
                     label: "Long break enabled",
-                    isOn: longBreakBinding
+                    isOn: store.binding(\.longBreakEnabled, set: { store.setLongBreakEnabled($0) })
                 )
                 if store.settings.longBreakEnabled {
                     SettingsRowDivider()
                     durationRow(
                         label: "Long Break Duration",
                         value: store.settings.durations.longBreakSeconds,
-                        range: DurationBounds.longBreak,
-                        phase: .longBreak,
-                        keyPath: \.longBreakSeconds
+                        phase: .longBreak
                     )
                 }
                 SettingsRowDivider()
                 ToggleRowView(
                     label: "Start breaks automatically",
-                    isOn: autoStartBreaksBinding
+                    isOn: store.binding(\.autoStartBreaks, set: { store.setAutoStartBreaks($0) })
                 )
                 SettingsRowDivider()
                 ToggleRowView(
                     label: "Start focus automatically",
-                    isOn: autoStartFocusBinding
+                    isOn: store.binding(\.autoStartFocus, set: { store.setAutoStartFocus($0) })
                 )
             }
             Text("Changes to a running phase ask whether to restart it or apply next session.")
-                .font(.footnote)
-                .foregroundStyle(.white.opacity(0.7))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+                .settingsFootnote()
         }
     }
 
     private func durationRow(
         label: LocalizedStringKey,
         value: Int,
-        range: ClosedRange<Int>,
-        phase: Phase,
-        keyPath: WritableKeyPath<PhaseDurations, Int>
+        phase: Phase
     ) -> some View {
-        DurationStepperRowView(
+        let range = DurationBounds.range(for: phase)
+        return DurationStepperRowView(
             label: label,
             valueLabel: value.asDurationStepperLabel,
             entryValue: value.asDurationInputString,
@@ -74,22 +64,10 @@ struct SessionSettingsView: View {
                 : "Enter minutes or m:ss, from 0:30 to 60:00.",
             canDecrease: value > range.lowerBound,
             canIncrease: value < range.upperBound,
-            onMinus: { store.adjustDuration(keyPath, delta: -DurationBounds.stepSeconds, in: range, affecting: phase) },
-            onPlus: { store.adjustDuration(keyPath, delta: DurationBounds.stepSeconds, in: range, affecting: phase) },
+            onMinus: { store.adjustDuration(by: -DurationBounds.stepSeconds, affecting: phase) },
+            onPlus: { store.adjustDuration(by: DurationBounds.stepSeconds, affecting: phase) },
             onValueSubmit: { store.typeDuration($0, affecting: phase) }
         )
-    }
-
-    private var longBreakBinding: Binding<Bool> {
-        Binding(get: { store.settings.longBreakEnabled }, set: { store.setLongBreakEnabled($0) })
-    }
-
-    private var autoStartBreaksBinding: Binding<Bool> {
-        Binding(get: { store.settings.autoStartBreaks }, set: { store.setAutoStartBreaks($0) })
-    }
-
-    private var autoStartFocusBinding: Binding<Bool> {
-        Binding(get: { store.settings.autoStartFocus }, set: { store.setAutoStartFocus($0) })
     }
 }
 
@@ -121,7 +99,10 @@ struct LookSettingsView: View {
                     Text("Background motion")
                         .font(.body.weight(.semibold))
                         .foregroundStyle(.white)
-                    Picker("Background motion", selection: backgroundMotionBinding) {
+                    Picker(
+                        "Background motion",
+                        selection: store.binding(\.backgroundMotion, set: { store.setBackgroundMotion($0) })
+                    ) {
                         ForEach(BackgroundMotion.allCases, id: \.self) { motion in
                             localizedMotionName(motion).tag(motion)
                         }
@@ -134,10 +115,7 @@ struct LookSettingsView: View {
                 .padding(.vertical, 12)
             }
             Text("Reduce Motion and Reduce Transparency always take priority.")
-                .font(.footnote)
-                .foregroundStyle(.white.opacity(0.7))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+                .settingsFootnote()
         }
     }
 
@@ -149,9 +127,6 @@ struct LookSettingsView: View {
         }
     }
 
-    private var backgroundMotionBinding: Binding<BackgroundMotion> {
-        Binding(get: { store.settings.backgroundMotion }, set: { store.setBackgroundMotion($0) })
-    }
 }
 
 struct SoundSettingsView: View {
@@ -160,37 +135,23 @@ struct SoundSettingsView: View {
     var body: some View {
         SettingsDetailPage(title: "Sound", store: store) {
             SettingsCard {
-                ToggleRowView(label: "Sound", isOn: soundBinding)
+                ToggleRowView(label: "Sound", isOn: store.binding(\.soundOn, set: { store.setSoundOn($0) }))
                 SettingsRowDivider()
-                ToggleRowView(label: "Haptics", isOn: hapticsBinding)
+                ToggleRowView(label: "Haptics", isOn: store.binding(\.hapticsOn, set: { store.setHapticsOn($0) }))
                 #if os(iOS)
                 SettingsRowDivider()
-                ToggleRowView(label: "Respect Silent Mode", isOn: respectSilentModeBinding)
+                ToggleRowView(
+                    label: "Respect Silent Mode",
+                    isOn: store.binding(\.respectSilentMode, set: { store.setRespectSilentMode($0) })
+                )
                 #endif
             }
             #if os(iOS)
             Text("Notifications always follow your iPhone's silent setting")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.7))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+                .settingsFootnote(font: .caption)
             #endif
         }
     }
-
-    private var soundBinding: Binding<Bool> {
-        Binding(get: { store.settings.soundOn }, set: { store.setSoundOn($0) })
-    }
-
-    private var hapticsBinding: Binding<Bool> {
-        Binding(get: { store.settings.hapticsOn }, set: { store.setHapticsOn($0) })
-    }
-
-    #if os(iOS)
-    private var respectSilentModeBinding: Binding<Bool> {
-        Binding(get: { store.settings.respectSilentMode }, set: { store.setRespectSilentMode($0) })
-    }
-    #endif
 }
 
 struct NotificationSettingsView: View {
@@ -199,46 +160,31 @@ struct NotificationSettingsView: View {
     var body: some View {
         SettingsDetailPage(title: "Notifications", store: store) {
             SettingsCard {
-                ToggleRowView(label: "End of focus", isOn: focusBinding)
+                ToggleRowView(
+                    label: "End of focus",
+                    isOn: store.binding(\.notificationChoices.focus, set: { store.setNotificationsEnabled($0, for: .focus) })
+                )
                 SettingsRowDivider()
-                ToggleRowView(label: "End of break", isOn: breakBinding)
+                ToggleRowView(
+                    label: "End of break",
+                    isOn: store.binding(
+                        \.notificationChoices.breakCompletion,
+                        set: { store.setNotificationsEnabled($0, for: .breakCompletion) }
+                    )
+                )
                 SettingsRowDivider()
-                ToggleRowView(label: "End of cycle", isOn: cycleBinding)
+                ToggleRowView(
+                    label: "End of cycle",
+                    isOn: store.binding(\.notificationChoices.cycle, set: { store.setNotificationsEnabled($0, for: .cycle) })
+                )
             }
             Text("Choose which phase completions can notify you")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.7))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+                .settingsFootnote(font: .caption)
             #if os(iOS)
             Text("The Live Activity still updates silently when a phase changes.")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.7))
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 4)
+                .settingsFootnote(font: .caption)
             #endif
         }
-    }
-
-    private var focusBinding: Binding<Bool> {
-        Binding(
-            get: { store.settings.notificationChoices.focus },
-            set: { store.setNotificationsEnabled($0, for: .focus) }
-        )
-    }
-
-    private var breakBinding: Binding<Bool> {
-        Binding(
-            get: { store.settings.notificationChoices.breakCompletion },
-            set: { store.setNotificationsEnabled($0, for: .breakCompletion) }
-        )
-    }
-
-    private var cycleBinding: Binding<Bool> {
-        Binding(
-            get: { store.settings.notificationChoices.cycle },
-            set: { store.setNotificationsEnabled($0, for: .cycle) }
-        )
     }
 }
 
@@ -248,12 +194,11 @@ struct FocusSettingsView: View {
     var body: some View {
         SettingsDetailPage(title: "While you focus", store: store) {
             SettingsCard {
-                ToggleRowView(label: "Keep screen awake", isOn: keepAwakeBinding)
+                ToggleRowView(
+                    label: "Keep screen awake",
+                    isOn: store.binding(\.keepScreenAwake, set: { store.setKeepScreenAwake($0) })
+                )
             }
         }
-    }
-
-    private var keepAwakeBinding: Binding<Bool> {
-        Binding(get: { store.settings.keepScreenAwake }, set: { store.setKeepScreenAwake($0) })
     }
 }

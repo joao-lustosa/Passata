@@ -341,7 +341,7 @@ final class TimerSettingsStoreTests: XCTestCase {
 
         let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 2_500))
         let settingsStore = TimerSettingsStore(persister: SettingsSpy())
-        let stateStore = UserDefaultsTimerStateStore(defaults: defaults, key: "timer-state")
+        let stateStore = UserDefaultsJSONStore<TimerSnapshot>(defaults: defaults, key: "timer-state")
         let engine = TimerEngine(durationProvider: settingsStore, dateProvider: clock, persister: stateStore)
         settingsStore.engine = engine
         engine.start()
@@ -637,10 +637,23 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 }
 
-private final class SettingsSpy: SettingsPersisting {
+@MainActor private final class SettingsSpy {
     var stored: TimerSettings?
     var saveCount = 0
     init(stored: TimerSettings? = nil) { self.stored = stored }
     func load() -> TimerSettings? { stored }
     func save(_ settings: TimerSettings) { stored = settings; saveCount += 1 }
+}
+
+extension SettingsSpy: @MainActor ValuePersisting<TimerSettings> {}
+
+extension TimerSettingsStore {
+    func adjustDuration(
+        _ keyPath: WritableKeyPath<PhaseDurations, Int>,
+        delta: Int,
+        in range: ClosedRange<Int>,
+        affecting phase: Phase
+    ) {
+        adjustDuration(by: delta, affecting: phase)
+    }
 }

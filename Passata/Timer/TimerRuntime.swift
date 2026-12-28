@@ -1,6 +1,8 @@
 #if os(iOS)
+import AVFoundation
 import UIKit
 #endif
+import Foundation
 
 @MainActor
 final class TimerRuntime {
@@ -35,8 +37,7 @@ final class TimerRuntime {
     }
 
     func reconcileActivitiesWhenAppBecomesActive() async {
-        engine.recomputeRemaining()
-        engine.checkForCompletion()
+        engine.refresh()
         let state = engine.syncState
         if engine.status == .complete, state.continuesAutomatically {
             await liveActivityController.flush()
@@ -68,9 +69,23 @@ final class TimerRuntime {
     #endif
 
     init() {
-        let store = TimerSettingsStore(persister: UserDefaultsSettingsStore())
+        let store = TimerSettingsStore(
+            persister: UserDefaultsJSONStore<TimerSettings>(defaults: .standard, key: "app.passata.timer-settings")
+        )
         let phaseCompletionController = PhaseCompletionController(notifier: SystemPhaseCompletionNotifier())
+        #if os(iOS)
+        let chimePlayer = SystemCompletionChimePlayer()
+        let feedback = SystemCompletionFeedback { category in
+            do {
+                try AVAudioSession.sharedInstance().setCategory(category)
+                chimePlayer.play()
+            } catch {
+                // Audio-session failures must not interrupt timer completion.
+            }
+        }
+        #else
         let feedback = SystemCompletionFeedback()
+        #endif
         #if canImport(ActivityKit) && !os(macOS)
         let liveActivityController = LiveActivityController(publisher: SystemLiveActivityPublisher())
         self.liveActivityController = liveActivityController
@@ -78,7 +93,7 @@ final class TimerRuntime {
         let engine = TimerEngine(
             durationProvider: store,
             dateProvider: SystemDateProvider(),
-            persister: UserDefaultsTimerStateStore(),
+            persister: UserDefaultsJSONStore<TimerSnapshot>(defaults: .standard, key: "app.passata.timer-state"),
             onPhaseCompleted: { [store] in
                 feedback.play(
                     soundOn: store.settings.soundOn,
@@ -117,30 +132,22 @@ final class TimerRuntime {
         }
 
         let state = engine.syncState
-        switch engine.status {
+        let launchKind: TimerEngine.TransitionKind? = switch engine.status {
         case .running:
-            phaseCompletionController.submit(
-                state: state,
-                kind: .started,
-                notificationChoices: store.settings.notificationChoices
-            )
+            .started
         case .idle, .paused:
-            phaseCompletionController.submit(
-                state: state,
-                kind: .reset,
-                notificationChoices: store.settings.notificationChoices
-            )
-        case .complete where !engine.cycleRules.continuesAutomatically(
-            after: engine.phase,
-            sessionIndex: engine.sessionIndex
-        ):
-            phaseCompletionController.submit(
-                state: state,
-                kind: .reset,
-                notificationChoices: store.settings.notificationChoices
-            )
+            .reset
+        case .complete where !state.continuesAutomatically:
+            .reset
         case .complete:
-            break
+            nil
+        }
+        if let launchKind {
+            phaseCompletionController.submit(
+                state: state,
+                kind: launchKind,
+                notificationChoices: store.settings.notificationChoices
+            )
         }
 
         #if canImport(ActivityKit) && !os(macOS)

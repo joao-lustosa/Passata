@@ -73,13 +73,9 @@ extension Phase {
 extension Phase {
     func sessionCaption(sessionIndex: Int, sessionsPerCycle: Int) -> String {
         let total = Phase.displayedSessionCount(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle)
-        if self == .focus {
-            return String(localized: "Session {current} of {total}")
-                .replacingOccurrences(of: "{current}", with: String(sessionIndex))
-                .replacingOccurrences(of: "{total}", with: String(total))
-        }
+        let displayedCurrentSession = self == .focus ? sessionIndex : filledSessionCount(sessionIndex: sessionIndex)
         return String(localized: "Session {current} of {total}")
-            .replacingOccurrences(of: "{current}", with: String(filledSessionCount(sessionIndex: sessionIndex)))
+            .replacingOccurrences(of: "{current}", with: String(displayedCurrentSession))
             .replacingOccurrences(of: "{total}", with: String(total))
     }
 }

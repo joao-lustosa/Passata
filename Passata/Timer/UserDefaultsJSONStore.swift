@@ -1,6 +1,13 @@
 import Foundation
 
-struct UserDefaultsJSONStore<Value: Codable> {
+@MainActor protocol ValuePersisting<Value> {
+    associatedtype Value: Codable
+
+    func load() -> Value?
+    func save(_ value: Value)
+}
+
+struct UserDefaultsJSONStore<Value: Codable>: ValuePersisting {
     private let defaults: UserDefaults
     private let key: String
 

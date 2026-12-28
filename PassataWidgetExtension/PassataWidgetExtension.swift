@@ -53,21 +53,9 @@ struct PassataWidgetExtension: Widget {
 }
 
 #Preview("Minimal progress states") {
-    let now = Date()
-    let states = [
-        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .idle(phaseDurationSeconds: 1500)),
-        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200))),
-        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .paused(remainingSeconds: 600, phaseDurationSeconds: 1500)),
-        PassataActivityDisplayState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .complete)
-    ]
-
     return HStack(spacing: 12) {
-        ForEach(Array(states.enumerated()), id: \.offset) { _, state in
-            ActivityProgressView(
-                render: state.render,
-                accent: PassataPalette.accent(for: state.phase)
-            )
-            .frame(width: 19, height: 19)
+        ForEach(Array(LiveActivityPreviewStates.all.enumerated()), id: \.offset) { _, state in
+            LiveActivitySmallProgressRing(state: state)
             .padding(8)
             .background(.black)
         }

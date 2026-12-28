@@ -116,7 +116,8 @@ nonisolated final class SystemLiveActivityPublisher: LiveActivityPublishing {
             sessionsPerCycle: content.state.sessionsPerCycle,
             render: content.state.render,
             followUp: content.state.followUp,
-            relevanceDate: Date(timeIntervalSince1970: content.relevanceScore)
+            relevanceDate: Date(timeIntervalSince1970: content.relevanceScore),
+            alertPhase: nil
         )
     }
 }

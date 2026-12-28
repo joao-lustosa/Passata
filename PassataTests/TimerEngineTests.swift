@@ -5,13 +5,13 @@ import XCTest
 @MainActor
 final class TimerEngineTests: XCTestCase {
     func testCompletionCallbackAndTransitionAreEmittedExactlyOnce() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         var completions = 0
         var completedEvents = 0
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(autoStartNext: false),
             dateProvider: clock,
-            persister: RecordingTimerStateStore(),
+            persister: TestTimerStateStore(),
             onPhaseCompleted: { completions += 1 },
             onStateChange: { _, _, _, kind in
                 if case .completed = kind { completedEvents += 1 }
@@ -32,7 +32,7 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testControlFeedbackTokenTracksManualActionsButNotTimerCompletion() async {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let delay = ManualAutoAdvanceDelay()
         let engine = makeEngine(clock: clock, autoAdvanceDelay: delay)
 
@@ -72,7 +72,7 @@ final class TimerEngineTests: XCTestCase {
             ("start next", { $0.onStartNext() }, .shortBreak)
         ]
         for (name, action, expectedPhase) in actions {
-            let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+            let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
             let delay = ManualAutoAdvanceDelay()
             let durationProvider = TestDurationProvider()
             let engine = makeEngine(clock: clock, autoAdvanceDelay: delay, durationProvider: durationProvider)
@@ -103,7 +103,7 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testEngineTraversesAFullFourSessionCycle() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let engine = makeEngine(clock: clock)
         let expected: [(Phase, Int, Int)] = [
             (.shortBreak, 1, 60), (.focus, 2, 120),
@@ -124,40 +124,40 @@ final class TimerEngineTests: XCTestCase {
     func testSkipStartsNextPhaseOnlyWhenAutoStartIsEnabledForAnActivePhase() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
 
-        let running = makeEngine(clock: FakeDateProvider(now: now))
+        let running = makeEngine(clock: TestDateProvider(now: now))
         running.start()
         running.onSkip()
         XCTAssertEqual(running.phase, .shortBreak)
         XCTAssertEqual(running.status, .running)
 
-        let paused = makeEngine(clock: FakeDateProvider(now: now))
+        let paused = makeEngine(clock: TestDateProvider(now: now))
         paused.start()
         paused.pause()
         paused.onSkip()
         XCTAssertEqual(paused.phase, .shortBreak)
         XCTAssertEqual(paused.status, .running)
 
-        let disabled = makeEngine(clock: FakeDateProvider(now: now), autoStartNext: false)
+        let disabled = makeEngine(clock: TestDateProvider(now: now), autoStartNext: false)
         disabled.start()
         disabled.onSkip()
         XCTAssertEqual(disabled.phase, .shortBreak)
         XCTAssertEqual(disabled.status, .idle)
 
-        let pausedDisabled = makeEngine(clock: FakeDateProvider(now: now), autoStartNext: false)
+        let pausedDisabled = makeEngine(clock: TestDateProvider(now: now), autoStartNext: false)
         pausedDisabled.start()
         pausedDisabled.pause()
         pausedDisabled.onSkip()
         XCTAssertEqual(pausedDisabled.phase, .shortBreak)
         XCTAssertEqual(pausedDisabled.status, .idle)
 
-        let waiting = makeEngine(clock: FakeDateProvider(now: now))
+        let waiting = makeEngine(clock: TestDateProvider(now: now))
         waiting.onSkip()
         XCTAssertEqual(waiting.phase, .shortBreak)
         XCTAssertEqual(waiting.status, .idle)
 
         let completed = makeEngine(
-            clock: FakeDateProvider(now: now),
-            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            clock: TestDateProvider(now: now),
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .complete,
                 sessionIndex: 1,
@@ -170,8 +170,8 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(completed.status, .idle)
 
         let longBreak = makeEngine(
-            clock: FakeDateProvider(now: now),
-            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            clock: TestDateProvider(now: now),
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .longBreak,
                 status: .idle,
                 sessionIndex: 4,
@@ -185,8 +185,8 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(longBreak.status, .idle)
 
         let cycleComplete = makeEngine(
-            clock: FakeDateProvider(now: now),
-            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            clock: TestDateProvider(now: now),
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .longBreak,
                 status: .complete,
                 sessionIndex: 4,
@@ -202,12 +202,12 @@ final class TimerEngineTests: XCTestCase {
 
     func testCardPauseAndResumeApplyOnceWithoutRecordingControlFeedback() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
+        let clock = TestDateProvider(now: now)
         var events: [TimerEngine.TransitionKind] = []
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(),
             dateProvider: clock,
-            persister: RecordingTimerStateStore(),
+            persister: TestTimerStateStore(),
             onStateChange: { _, _, _, kind in events.append(kind) }
         )
 
@@ -238,7 +238,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testCardSkipStartsNextPhaseOrWaitsAccordingToCycleRules() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let running = makeEngine(clock: FakeDateProvider(now: now))
+        let running = makeEngine(clock: TestDateProvider(now: now))
         running.start()
         let feedbackToken = running.controlFeedbackToken
         var runningEvents: [TimerEngine.TransitionKind] = []
@@ -252,7 +252,7 @@ final class TimerEngineTests: XCTestCase {
         if case .reanchored = runningEvents[0] {} else { XCTFail("Started next phase should emit one reanchored state") }
         XCTAssertEqual(running.controlFeedbackToken, feedbackToken)
 
-        let waiting = makeEngine(clock: FakeDateProvider(now: now), autoStartNext: false)
+        let waiting = makeEngine(clock: TestDateProvider(now: now), autoStartNext: false)
         waiting.start()
         var waitingEvents: [TimerEngine.TransitionKind] = []
         waiting.onStateChange = { _, _, _, kind in waitingEvents.append(kind) }
@@ -267,7 +267,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testStaleCardCommandOnlyReconcilesAndCannotSkipTwice() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let engine = makeEngine(clock: FakeDateProvider(now: now))
+        let engine = makeEngine(clock: TestDateProvider(now: now))
         engine.start()
         var events: [TimerEngine.TransitionKind] = []
         engine.onStateChange = { _, _, _, kind in events.append(kind) }
@@ -285,7 +285,7 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testCardCommandCatchesUpAndReanchorsAfterSuspendedFinishAnimation() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let engine = makeEngine(clock: clock)
         engine.start()
         let originalEndDate: Date
@@ -317,7 +317,7 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testCardCommandDuringFinishAnimationUsesVisibleNextPhaseAndCancelsAutoAdvance() async {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let delay = ManualAutoAdvanceDelay()
         let engine = makeEngine(clock: clock, autoAdvanceDelay: delay)
         engine.start()
@@ -349,7 +349,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testCardCommandRejectsACommandForAnotherPhaseOccurrence() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let engine = makeEngine(clock: FakeDateProvider(now: now))
+        let engine = makeEngine(clock: TestDateProvider(now: now))
         engine.start()
         var events: [TimerEngine.TransitionKind] = []
         engine.onStateChange = { _, _, _, kind in events.append(kind) }
@@ -367,8 +367,8 @@ final class TimerEngineTests: XCTestCase {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
 
         let middle = makeEngine(
-            clock: FakeDateProvider(now: now),
-            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            clock: TestDateProvider(now: now),
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .complete,
                 sessionIndex: 2,
@@ -382,8 +382,8 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(middle.status, .running)
 
         let last = makeEngine(
-            clock: FakeDateProvider(now: now),
-            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            clock: TestDateProvider(now: now),
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .complete,
                 sessionIndex: 4,
@@ -397,8 +397,8 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(last.status, .running)
 
         let waiting = makeEngine(
-            clock: FakeDateProvider(now: now),
-            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            clock: TestDateProvider(now: now),
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .complete,
                 sessionIndex: 2,
@@ -413,8 +413,8 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(waiting.status, .idle)
 
         let notFocus = makeEngine(
-            clock: FakeDateProvider(now: now),
-            store: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            clock: TestDateProvider(now: now),
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .shortBreak,
                 status: .complete,
                 sessionIndex: 2,
@@ -428,7 +428,7 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testFractionalRemainingRoundsUpConsistentlyEverywhere() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let durationProvider = TestDurationProvider()
         let engine = makeEngine(clock: clock, durationProvider: durationProvider)
         engine.start()
@@ -506,7 +506,7 @@ final class TimerEngineTests: XCTestCase {
                         autoStartFocus: autoStartFocus
                     )
                     let engine = makeEngine(
-                        clock: FakeDateProvider(now: now),
+                        clock: TestDateProvider(now: now),
                         durationProvider: TestDurationProvider(cycleRules: rules)
                     )
                     engine.start()
@@ -541,8 +541,8 @@ final class TimerEngineTests: XCTestCase {
                     )
                     let engine = TimerEngine(
                         durationProvider: TestDurationProvider(cycleRules: rules),
-                        dateProvider: FakeDateProvider(now: boundary.addingTimeInterval(10_000)),
-                        persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+                        dateProvider: TestDateProvider(now: boundary.addingTimeInterval(10_000)),
+                        persister: TestTimerStateStore(snapshot: TimerSnapshot(
                             phase: .focus,
                             status: .running,
                             sessionIndex: 1,
@@ -569,8 +569,8 @@ final class TimerEngineTests: XCTestCase {
         let boundary = Date(timeIntervalSinceReferenceDate: 20_000)
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(cycleRules: CycleRules(sessionsPerCycle: 12)),
-            dateProvider: FakeDateProvider(now: boundary.addingTimeInterval(1_380)),
-            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            dateProvider: TestDateProvider(now: boundary.addingTimeInterval(1_380)),
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 1,
@@ -601,7 +601,7 @@ final class TimerEngineTests: XCTestCase {
         for longBreakEnabled in [false, true] {
             for autoStartBreaks in [false, true] {
                 for autoStartFocus in [false, true] {
-                    let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 30_000))
+                    let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 30_000))
                     let delay = ManualAutoAdvanceDelay()
                     let rules = CycleRules(
                         sessionsPerCycle: 4,
@@ -655,7 +655,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testEngineUsesDifferentAutoStartSettingsForBreaksAndFocus() async {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
+        let clock = TestDateProvider(now: now)
         let delay = ManualAutoAdvanceDelay()
         let rules = CycleRules(
             sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
@@ -688,7 +688,7 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testDisablingNextPhaseAutoStartDuringFinishReschedulesExternalState() async {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let delay = ManualAutoAdvanceDelay()
         let durationProvider = TestDurationProvider()
         let engine = makeEngine(
@@ -720,7 +720,7 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testLongBreakDisabledStopsAfterTheFinalShortBreakAndCanStartAnotherCycle() async {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let delay = ManualAutoAdvanceDelay()
         let rules = CycleRules(sessionsPerCycle: 4, longBreakEnabled: false)
         let engine = makeEngine(
@@ -773,8 +773,8 @@ final class TimerEngineTests: XCTestCase {
         let rules = CycleRules(sessionsPerCycle: 4, longBreakEnabled: false)
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(cycleRules: rules),
-            dateProvider: FakeDateProvider(now: now),
-            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            dateProvider: TestDateProvider(now: now),
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 4,
@@ -793,8 +793,8 @@ final class TimerEngineTests: XCTestCase {
         let rules = CycleRules(sessionsPerCycle: 4, longBreakEnabled: false)
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(cycleRules: rules),
-            dateProvider: FakeDateProvider(now: now),
-            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            dateProvider: TestDateProvider(now: now),
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 1,
@@ -811,8 +811,8 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testStartPauseAndResumeUseTheInjectedClock() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let store = RecordingTimerStateStore()
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let store = TestTimerStateStore()
         let engine = makeEngine(clock: clock, store: store)
 
         engine.start()
@@ -831,8 +831,8 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testResetIsIdleNoOpAndOtherwiseKeepsPhaseAndSession() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let store = RecordingTimerStateStore()
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let store = TestTimerStateStore()
         let engine = makeEngine(clock: clock, store: store)
 
         engine.onReset()
@@ -854,8 +854,8 @@ final class TimerEngineTests: XCTestCase {
 
     func testPhaseResetRestoresFullDurationFromRunningAndPausedProgress() {
         for shouldPause in [false, true] {
-            let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-            let store = RecordingTimerStateStore()
+            let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+            let store = TestTimerStateStore()
             var resetWasEmitted = false
             let engine = TimerEngine(
                 durationProvider: TestDurationProvider(autoStartNext: false),
@@ -889,8 +889,8 @@ final class TimerEngineTests: XCTestCase {
     func testRestartCycleReturnsEveryPhaseAndSessionToStoppedFocusOneAndPersists() {
         for phase in Phase.allCases {
             for sessionIndex in 1...TimerSettings.classicSessionsPerCycle {
-                let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-                let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+                let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+                let store = TestTimerStateStore(snapshot: TimerSnapshot(
                     phase: phase,
                     status: .paused,
                     sessionIndex: sessionIndex,
@@ -915,7 +915,7 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testCompletionIsDetectedWithoutSleeping() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let engine = makeEngine(clock: clock)
         var completionCount = 0
         engine.onPhaseCompleted = { completionCount += 1 }
@@ -932,7 +932,7 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testSkipWaitsWhenNoPhaseIsActiveButStartNextStartsTheNextPhase() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let engine = makeEngine(clock: clock)
 
         engine.onSkip()
@@ -948,8 +948,8 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testInitRestoresRunningSnapshotWithoutDeadlineAsIdle() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .shortBreak,
             status: .running,
             sessionIndex: 2,
@@ -973,8 +973,8 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testInitRestoresIdleDurationFromProviderIgnoringStaleSnapshotFields() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .longBreak,
             status: .idle,
             sessionIndex: 4,
@@ -994,8 +994,8 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testInitRestoresPausedSnapshotWithoutRemainingTimeAsIdle() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .focus,
             status: .paused,
             sessionIndex: 3,
@@ -1012,8 +1012,8 @@ final class TimerEngineTests: XCTestCase {
 
     func testInitRestoresExpiredRunningSnapshotAsComplete() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
-        let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let clock = TestDateProvider(now: now)
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .focus,
             status: .running,
             sessionIndex: 2,
@@ -1031,8 +1031,8 @@ final class TimerEngineTests: XCTestCase {
 
     func testInitExpiredSnapshotInvokesCompletionCallback() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
-        let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let clock = TestDateProvider(now: now)
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .focus,
             status: .running,
             sessionIndex: 2,
@@ -1058,8 +1058,8 @@ final class TimerEngineTests: XCTestCase {
 
     func testInitExpiredSnapshotPublishesCompletedStateChange() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
-        let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let clock = TestDateProvider(now: now)
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .focus,
             status: .running,
             sessionIndex: 2,
@@ -1094,12 +1094,12 @@ final class TimerEngineTests: XCTestCase {
 
     func testStateChangeHookPublishesEachTransitionRenderState() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
+        let clock = TestDateProvider(now: now)
         var events: [(TimerEngine.TransitionKind, Phase, Int, RenderState)] = []
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(autoStartNext: false),
             dateProvider: clock,
-            persister: RecordingTimerStateStore(),
+            persister: TestTimerStateStore(),
             onStateChange: { phase, sessionIndex, render, kind in
                 events.append((kind, phase, sessionIndex, render))
             }
@@ -1170,8 +1170,8 @@ final class TimerEngineTests: XCTestCase {
 
     func testInitExpiredSnapshotRespectsDisabledAutoAdvance() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
-        let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let clock = TestDateProvider(now: now)
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .shortBreak,
             status: .running,
             sessionIndex: 2,
@@ -1192,8 +1192,8 @@ final class TimerEngineTests: XCTestCase {
     }
 
     func testInitRestoresPausedAndIdleSnapshots() {
-        let clock = FakeDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let pausedStore = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let pausedStore = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .shortBreak,
             status: .paused,
             sessionIndex: 3,
@@ -1206,7 +1206,7 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(pausedEngine.sessionIndex, 3)
         XCTAssertEqual(pausedEngine.remainingSeconds, 42)
 
-        let idleStore = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let idleStore = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .longBreak,
             status: .idle,
             sessionIndex: 4,
@@ -1223,7 +1223,7 @@ final class TimerEngineTests: XCTestCase {
     func testAutoAdvanceGuardsAndSuccessPath() async {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
 
-        let disabledClock = FakeDateProvider(now: now)
+        let disabledClock = TestDateProvider(now: now)
         let disabledDelay = ManualAutoAdvanceDelay()
         let disabledEngine = makeEngine(clock: disabledClock, autoAdvanceDelay: disabledDelay, autoStartNext: false)
         disabledEngine.start()
@@ -1234,8 +1234,8 @@ final class TimerEngineTests: XCTestCase {
         let disabledCallCount = disabledDelay.currentCallCount()
         XCTAssertEqual(disabledCallCount, 0)
 
-        let longBreakClock = FakeDateProvider(now: now)
-        let longBreakStore = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let longBreakClock = TestDateProvider(now: now)
+        let longBreakStore = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .longBreak,
             status: .running,
             sessionIndex: 4,
@@ -1250,13 +1250,13 @@ final class TimerEngineTests: XCTestCase {
         let longBreakCallCount = longBreakDelay.currentCallCount()
         XCTAssertEqual(longBreakCallCount, 0)
 
-        let enabledClock = FakeDateProvider(now: now)
+        let enabledClock = TestDateProvider(now: now)
         let enabledDelay = ManualAutoAdvanceDelay()
         let startedNext = expectation(description: "the injected delay releases the next phase")
         let enabledEngine = TimerEngine(
             durationProvider: TestDurationProvider(),
             dateProvider: enabledClock,
-            persister: RecordingTimerStateStore(),
+            persister: TestTimerStateStore(),
             autoAdvanceDelay: enabledDelay,
             onStateChange: { _, _, _, kind in
                 if case .startedNext = kind { startedNext.fulfill() }
@@ -1282,8 +1282,8 @@ final class TimerEngineTests: XCTestCase {
 
     func testAutomaticAdvancePersistsPreviousEndDateAndKeepsTheNextPhaseAnchored() async {
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: start)
-        let store = RecordingTimerStateStore()
+        let clock = TestDateProvider(now: start)
+        let store = TestTimerStateStore()
         let delay = ManualAutoAdvanceDelay()
         let engine = makeEngine(clock: clock, store: store, autoAdvanceDelay: delay)
         engine.start()
@@ -1311,8 +1311,8 @@ final class TimerEngineTests: XCTestCase {
 
     func testRestoredPendingAutomaticAdvanceContinuesFromSavedEndDate() {
         let phaseEnd = Date(timeIntervalSinceReferenceDate: 1_120)
-        let clock = FakeDateProvider(now: phaseEnd.addingTimeInterval(10))
-        let store = RecordingTimerStateStore(snapshot: TimerSnapshot(
+        let clock = TestDateProvider(now: phaseEnd.addingTimeInterval(10))
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .focus,
             status: .complete,
             sessionIndex: 1,
@@ -1333,7 +1333,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testMissedBoundaryWalkLandsInCurrentPhaseWithOriginalDeadline() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
+        let clock = TestDateProvider(now: now)
         let snapshot = TimerSnapshot(
             phase: .focus,
             status: .running,
@@ -1346,7 +1346,7 @@ final class TimerEngineTests: XCTestCase {
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(),
             dateProvider: clock,
-            persister: RecordingTimerStateStore(snapshot: snapshot),
+            persister: TestTimerStateStore(snapshot: snapshot),
             onPhaseCompleted: { completionCount += 1 },
             onStateChange: { _, _, _, kind in events.append(kind) }
         )
@@ -1366,11 +1366,11 @@ final class TimerEngineTests: XCTestCase {
 
     func testMissedBoundariesWalkAcrossSessionsAndStopAtLongBreak() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
+        let clock = TestDateProvider(now: now)
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(),
             dateProvider: clock,
-            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 1,
@@ -1385,8 +1385,8 @@ final class TimerEngineTests: XCTestCase {
         let longBreakNow = now.addingTimeInterval(600)
         let longBreakEngine = TimerEngine(
             durationProvider: TestDurationProvider(),
-            dateProvider: FakeDateProvider(now: longBreakNow),
-            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            dateProvider: TestDateProvider(now: longBreakNow),
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 4,
@@ -1403,8 +1403,8 @@ final class TimerEngineTests: XCTestCase {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(autoStartNext: false),
-            dateProvider: FakeDateProvider(now: now),
-            persister: RecordingTimerStateStore(snapshot: TimerSnapshot(
+            dateProvider: TestDateProvider(now: now),
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 2,
@@ -1420,7 +1420,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testLateCompletionWithinToleranceUsesTheLiveCompletionPath() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
+        let clock = TestDateProvider(now: now)
         var events: [TimerEngine.TransitionKind] = []
         let engine = makeEngine(clock: clock, autoStartNext: false)
         engine.onStateChange = { _, _, _, kind in events.append(kind) }
@@ -1437,7 +1437,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testUpcomingBoundariesStopAfterLongBreakOrWhenAutoStartDisabled() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: now)
+        let clock = TestDateProvider(now: now)
         let durationProvider = TestDurationProvider()
         let engine = makeEngine(clock: clock, durationProvider: durationProvider)
         engine.start()
@@ -1460,7 +1460,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testCatchUpLandsOnTheSameScheduleBoundaryUsedForNotifications() {
         let start = Date(timeIntervalSinceReferenceDate: 1_000)
-        let clock = FakeDateProvider(now: start)
+        let clock = TestDateProvider(now: start)
         let engine = makeEngine(clock: clock)
         engine.start()
         let schedule = engine.upcomingBoundaries
@@ -1476,8 +1476,8 @@ final class TimerEngineTests: XCTestCase {
     }
 
     private func makeEngine(
-        clock: FakeDateProvider,
-        store: RecordingTimerStateStore = RecordingTimerStateStore(),
+        clock: TestDateProvider,
+        store: TestTimerStateStore = TestTimerStateStore(),
         autoAdvanceDelay: any AutoAdvanceDelaying = SystemAutoAdvanceDelay(),
         autoStartNext: Bool = true,
         durationProvider: TestDurationProvider? = nil
@@ -1489,52 +1489,6 @@ final class TimerEngineTests: XCTestCase {
             autoAdvanceDelay: autoAdvanceDelay
         )
     }
-}
-
-private final class FakeDateProvider: DateProviding {
-    var now: Date
-    init(now: Date) { self.now = now }
-}
-
-@MainActor
-private final class TestDurationProvider: DurationProviding {
-    var cycleRules: CycleRules
-
-    var autoStartNext: Bool {
-        get { cycleRules.autoStartBreaks && cycleRules.autoStartFocus }
-        set {
-            cycleRules = CycleRules(
-                sessionsPerCycle: cycleRules.sessionsPerCycle,
-                longBreakEnabled: cycleRules.longBreakEnabled,
-                autoStartBreaks: newValue,
-                autoStartFocus: newValue
-            )
-        }
-    }
-
-    init(autoStartNext: Bool = true) {
-        cycleRules = CycleRules(
-            sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
-            autoStartBreaks: autoStartNext,
-            autoStartFocus: autoStartNext
-        )
-    }
-
-    init(cycleRules: CycleRules) {
-        self.cycleRules = cycleRules
-    }
-
-    func duration(for phase: Phase) -> Int {
-        switch phase { case .focus: 120; case .shortBreak: 60; case .longBreak: 180 }
-    }
-}
-
-private final class RecordingTimerStateStore: TimerStatePersisting {
-    var snapshot: TimerSnapshot?
-    var latest: TimerSnapshot? { snapshot }
-    init(snapshot: TimerSnapshot? = nil) { self.snapshot = snapshot }
-    func load() -> TimerSnapshot? { snapshot }
-    func save(_ snapshot: TimerSnapshot) { self.snapshot = snapshot }
 }
 
 nonisolated private final class ManualAutoAdvanceDelay: AutoAdvanceDelaying, @unchecked Sendable {

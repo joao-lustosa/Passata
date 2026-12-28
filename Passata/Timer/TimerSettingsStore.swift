@@ -158,18 +158,21 @@ enum DurationChangeRule {
         pendingDurationChange = nil
     }
 
-    func toggleSound() {
-        settings.soundOn.toggle()
+    func setSoundOn(_ enabled: Bool) {
+        guard settings.soundOn != enabled else { return }
+        settings.soundOn = enabled
         persister.save(settings)
     }
 
-    func toggleHaptics() {
-        settings.hapticsOn.toggle()
+    func setHapticsOn(_ enabled: Bool) {
+        guard settings.hapticsOn != enabled else { return }
+        settings.hapticsOn = enabled
         persister.save(settings)
     }
 
-    func toggleRespectSilentMode() {
-        settings.respectSilentMode.toggle()
+    func setRespectSilentMode(_ enabled: Bool) {
+        guard settings.respectSilentMode != enabled else { return }
+        settings.respectSilentMode = enabled
         persister.save(settings)
     }
 
@@ -181,18 +184,21 @@ enum DurationChangeRule {
         notifyIfNotificationChoicesChanged(from: previousChoices)
     }
 
-    func toggleAutoStartBreaks() {
-        settings.autoStartBreaks.toggle()
+    func setAutoStartBreaks(_ enabled: Bool) {
+        guard settings.autoStartBreaks != enabled else { return }
+        settings.autoStartBreaks = enabled
         persistCycleRuleChange()
     }
 
-    func toggleAutoStartFocus() {
-        settings.autoStartFocus.toggle()
+    func setAutoStartFocus(_ enabled: Bool) {
+        guard settings.autoStartFocus != enabled else { return }
+        settings.autoStartFocus = enabled
         persistCycleRuleChange()
     }
 
-    func toggleLongBreakEnabled() {
-        settings.longBreakEnabled.toggle()
+    func setLongBreakEnabled(_ enabled: Bool) {
+        guard settings.longBreakEnabled != enabled else { return }
+        settings.longBreakEnabled = enabled
         persistCycleRuleChange()
     }
 

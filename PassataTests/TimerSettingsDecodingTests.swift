@@ -220,7 +220,7 @@ func malformedSettingsArePreservedAndCanBeReplacedByAnOrdinarySave(_ value: any 
     let persister = UserDefaultsSettingsStore(defaults: defaults, key: key)
     let store = TimerSettingsStore(persister: persister)
 
-    store.toggleSound()
+    store.setSoundOn(false)
 
     let archived = try #require(defaults.object(forKey: key + ".unreadable"))
     #expect((archived as? Data) == (value as? Data))

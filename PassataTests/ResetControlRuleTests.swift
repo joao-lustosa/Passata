@@ -3,6 +3,25 @@ import XCTest
 
 @MainActor
 final class ResetControlRuleTests: XCTestCase {
+    func testOnlyStartShowsBeforeTheFirstFocusSessionBegins() {
+        XCTAssertFalse(ResetControlRule.showsResetAndSkip(phase: .focus, sessionIndex: 1, status: .idle))
+    }
+
+    func testResetAndSkipShowAfterTheFirstFocusSessionBegins() {
+        let visibleStates: [(Phase, Int, RunStatus)] = [
+            (.focus, 1, .running),
+            (.focus, 1, .paused),
+            (.focus, 2, .idle),
+            (.shortBreak, 1, .idle),
+            (.longBreak, 4, .idle)
+        ]
+        for (phase, sessionIndex, status) in visibleStates {
+            XCTAssertTrue(
+                ResetControlRule.showsResetAndSkip(phase: phase, sessionIndex: sessionIndex, status: status)
+            )
+        }
+    }
+
     func testResetIsDisabledOnlyAtTheStartOfFocusOne() {
         for phase in Phase.allCases {
             for sessionIndex in 1...TimerSettings.classicSessionsPerCycle {

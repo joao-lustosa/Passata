@@ -407,7 +407,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         let engine = TimerEngine(
             durationProvider: store,
             persister: TestTimerStateStore(),
-            onStateChange: { phase, _, render, kind in transitions.append((kind, phase, render)) }
+            onStateChange: { state, kind in transitions.append((kind, state.phase, state.render)) }
         )
         store.engine = engine
         engine.start()
@@ -561,8 +561,8 @@ final class TimerSettingsStoreTests: XCTestCase {
         engine.start()
 
         var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
-        engine.onStateChange = { phase, _, render, kind in
-            stateChanges.append((phase, render, kind))
+        engine.onStateChange = { state, kind in
+            stateChanges.append((state.phase, state.render, kind))
         }
 
         store.setAutoStartBreaks(false)
@@ -586,8 +586,8 @@ final class TimerSettingsStoreTests: XCTestCase {
         engine.start()
 
         var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
-        engine.onStateChange = { phase, _, render, kind in
-            stateChanges.append((phase, render, kind))
+        engine.onStateChange = { state, kind in
+            stateChanges.append((state.phase, state.render, kind))
         }
 
         store.setAutoStartFocus(false)
@@ -610,8 +610,8 @@ final class TimerSettingsStoreTests: XCTestCase {
         engine.start()
 
         var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
-        engine.onStateChange = { phase, _, render, kind in
-            stateChanges.append((phase, render, kind))
+        engine.onStateChange = { state, kind in
+            stateChanges.append((state.phase, state.render, kind))
         }
 
         store.setLongBreakEnabled(false)

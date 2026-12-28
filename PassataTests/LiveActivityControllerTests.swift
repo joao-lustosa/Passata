@@ -244,8 +244,8 @@ final class LiveActivityControllerTests: XCTestCase {
             durationProvider: TestDurationProvider(autoStartNext: false, durations: .classic),
             dateProvider: clock,
             persister: TestTimerStateStore(),
-            onStateChange: { phase, sessionIndex, render, kind in
-                controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
+            onStateChange: { state, kind in
+                controller.submit(state: state, kind: kind)
             }
         )
 
@@ -344,8 +344,8 @@ final class LiveActivityControllerTests: XCTestCase {
             durationProvider: TestDurationProvider(autoStartNext: false, durations: .classic),
             dateProvider: clock,
             persister: TestTimerStateStore(snapshot: initialState),
-            onStateChange: { phase, sessionIndex, render, kind in
-                controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
+            onStateChange: { state, kind in
+                controller.submit(state: state, kind: kind)
             }
         )
 
@@ -702,21 +702,8 @@ final class LiveActivityControllerTests: XCTestCase {
                 phaseDuration: 60
             ))
         )
-        engine.onStateChange = { [weak engine] phase, sessionIndex, render, kind in
-            guard let engine else { return }
-            controller.submit(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                render: render,
-                kind: kind,
-                continuesAutomatically: engine.cycleRules.continuesAutomatically(
-                    after: phase,
-                    sessionIndex: sessionIndex
-                ),
-                cycleRules: engine.cycleRules,
-                upcomingBoundaries: engine.upcomingBoundaries
-            )
+        engine.onStateChange = { state, kind in
+            controller.submit(state: state, kind: kind)
         }
 
         engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
@@ -1453,18 +1440,93 @@ private extension LiveActivityController {
     nonisolated func submit(
         phase: Phase,
         sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        kind: TimerEngine.TransitionKind,
+        continuesAutomatically: Bool,
+        cycleRules: CycleRules? = nil,
+        upcomingBoundaries: [PhaseBoundary] = []
+    ) {
+        let rules = cycleRules ?? CycleRules(
+            sessionsPerCycle: sessionsPerCycle,
+            autoStartBreaks: continuesAutomatically,
+            autoStartFocus: continuesAutomatically
+        )
+        submit(
+            state: TimerSyncState(
+                phase: phase,
+                sessionIndex: sessionIndex,
+                render: render,
+                cycleRules: rules,
+                upcomingBoundaries: upcomingBoundaries
+            ),
+            kind: kind
+        )
+    }
+
+    nonisolated func submitLaunchReconciliation(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        status: RunStatus,
+        render: RenderState,
+        cycleRules: CycleRules? = nil,
+        upcomingBoundaries: [PhaseBoundary] = []
+    ) {
+        let rules = cycleRules ?? CycleRules(sessionsPerCycle: sessionsPerCycle)
+        submitLaunchReconciliation(state: TimerSyncState(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            render: render,
+            cycleRules: rules,
+            upcomingBoundaries: upcomingBoundaries
+        ))
+    }
+
+    func reconcileForBackgroundRefresh(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        cycleRules: CycleRules,
+        upcomingBoundaries: [PhaseBoundary]
+    ) async {
+        await reconcileForBackgroundRefresh(state: TimerSyncState(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            render: render,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries
+        ))
+    }
+
+    func reconcileWhenAppBecomesActive(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        cycleRules: CycleRules,
+        upcomingBoundaries: [PhaseBoundary]
+    ) async {
+        await reconcileWhenAppBecomesActive(state: TimerSyncState(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            render: render,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries
+        ))
+    }
+
+    nonisolated func submit(
+        phase: Phase,
+        sessionIndex: Int,
         render: RenderState,
         kind: TimerEngine.TransitionKind,
         continuesAutomatically: Bool = true
     ) {
-        submit(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
-            render: render,
-            kind: kind,
-            continuesAutomatically: continuesAutomatically
-        )
+        submit(phase: phase, sessionIndex: sessionIndex,
+               sessionsPerCycle: TimerSettings.classicSessionsPerCycle, render: render,
+               kind: kind, continuesAutomatically: continuesAutomatically)
     }
 
     func reconcileForTesting(
@@ -1540,8 +1602,8 @@ final class PhaseCompletionControllerTests: XCTestCase {
             durationProvider: TestDurationProvider(durations: .classic),
             dateProvider: TestDateProvider(),
             persister: TestTimerStateStore(snapshot: initialState),
-            onStateChange: { phase, sessionIndex, render, kind in
-                controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
+            onStateChange: { state, kind in
+                controller.submit(state: state, kind: kind)
             }
         )
 
@@ -1711,20 +1773,8 @@ final class PhaseCompletionControllerTests: XCTestCase {
             dateProvider: clock,
             persister: TestTimerStateStore()
         )
-        engine.onStateChange = { [weak engine] phase, sessionIndex, render, kind in
-            guard let engine else { return }
-            controller.submit(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                render: render,
-                kind: kind,
-                continuesAutomatically: engine.cycleRules.continuesAutomatically(
-                    after: phase,
-                    sessionIndex: sessionIndex
-                ),
-                upcomingBoundaries: engine.status == .running ? engine.upcomingBoundaries : []
-            )
+        engine.onStateChange = { state, kind in
+            controller.submit(state: state, kind: kind)
         }
 
         engine.start()
@@ -2192,5 +2242,36 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
             cancelCount += 1
             actions.append(.cancel)
         }
+    }
+}
+
+private extension PhaseCompletionController {
+    nonisolated func submit(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        kind: TimerEngine.TransitionKind,
+        continuesAutomatically: Bool,
+        upcomingBoundaries: [PhaseBoundary],
+        cycleRules: CycleRules? = nil,
+        notificationChoices: PhaseNotificationChoices = PhaseNotificationChoices()
+    ) {
+        let rules = cycleRules ?? CycleRules(
+            sessionsPerCycle: sessionsPerCycle,
+            autoStartBreaks: continuesAutomatically,
+            autoStartFocus: continuesAutomatically
+        )
+        submit(
+            state: TimerSyncState(
+                phase: phase,
+                sessionIndex: sessionIndex,
+                render: render,
+                cycleRules: rules,
+                upcomingBoundaries: upcomingBoundaries
+            ),
+            kind: kind,
+            notificationChoices: notificationChoices
+        )
     }
 }

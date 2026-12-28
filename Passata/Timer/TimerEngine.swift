@@ -23,7 +23,7 @@ import Observation
     @ObservationIgnored private var pendingAutoAdvanceEndDate: Date?
     var onPhaseCompleted: (() -> Void)?
     enum TransitionKind { case started, resumed, paused, completed, skipped, startedNext, reset, reconciled, reanchored }
-    var onStateChange: ((_ phase: Phase, _ sessionIndex: Int, _ render: RenderState, _ kind: TransitionKind) -> Void)?
+    var onStateChange: ((_ state: TimerSyncState, _ kind: TransitionKind) -> Void)?
 
     @ObservationIgnored
     private var autoAdvanceTask: Task<Void, Never>?
@@ -39,7 +39,7 @@ import Observation
         persister: any TimerStatePersisting = UserDefaultsTimerStateStore(),
         autoAdvanceDelay: any AutoAdvanceDelaying = SystemAutoAdvanceDelay(),
         onPhaseCompleted: (() -> Void)? = nil,
-        onStateChange: ((_ phase: Phase, _ sessionIndex: Int, _ render: RenderState, _ kind: TransitionKind) -> Void)? = nil
+        onStateChange: ((_ state: TimerSyncState, _ kind: TransitionKind) -> Void)? = nil
     ) {
         self.durationProvider = durationProvider
         self.dateProvider = dateProvider
@@ -380,7 +380,17 @@ import Observation
     }
 
     private func emitStateChange(_ kind: TransitionKind) {
-        onStateChange?(phase, sessionIndex, currentRenderState, kind)
+        onStateChange?(syncState, kind)
+    }
+
+    var syncState: TimerSyncState {
+        TimerSyncState(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            render: currentRenderState,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries
+        )
     }
 
     private func advancePhaseOccurrence() {

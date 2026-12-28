@@ -224,7 +224,8 @@ actor LiveActivityController {
             render: render,
             cycleRules: cycleRules,
             upcomingBoundaries: upcomingBoundaries,
-            activities: activities
+            activities: activities,
+            mayBookMissingCards: mayBookMissingCards
         )
         log(plan: plan, phase: phase, sessionIndex: sessionIndex)
 
@@ -258,7 +259,8 @@ actor LiveActivityController {
                 render: render,
                 cycleRules: cycleRules,
                 upcomingBoundaries: upcomingBoundaries,
-                activities: currentActivities
+                activities: currentActivities,
+                mayBookMissingCards: mayBookMissingCards
             )
         }
 
@@ -271,7 +273,8 @@ actor LiveActivityController {
                 render: render,
                 cycleRules: cycleRules,
                 upcomingBoundaries: upcomingBoundaries,
-                activities: currentActivities
+                activities: currentActivities,
+                mayBookMissingCards: mayBookMissingCards
             )
         }
 
@@ -380,6 +383,7 @@ actor LiveActivityController {
         cycleRules: CycleRules,
         upcomingBoundaries: [PhaseBoundary],
         activities: [LiveActivityActivitySnapshot],
+        mayBookMissingCards: Bool = true,
         maximumBookedCards: Int = LiveActivityPlanner.maximumBookedCards
     ) -> LiveActivityReconciliationPlan {
         LiveActivityPlanner.plan(
@@ -391,6 +395,7 @@ actor LiveActivityController {
             upcomingBoundaries: upcomingBoundaries,
             activities: activities,
             now: .now,
+            mayBookMissingCards: mayBookMissingCards,
             maximumBookedCards: maximumBookedCards
         )
     }
@@ -530,6 +535,11 @@ actor LiveActivityController {
                 if await updateBookedCard(update, among: activities) {
                     log(action: "updated booked after capacity refusal", card: update.card)
                 }
+            }
+
+            if !plan.bookedCardsToCancel.isEmpty {
+                await cancelBookedCards(plan.bookedCardsToCancel, from: activities)
+                activities = await waitForCancelledCardsToDisappear(plan.bookedCardsToCancel)
             }
 
             var capacityWasRefusedAgain = false

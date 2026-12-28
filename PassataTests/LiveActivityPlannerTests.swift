@@ -54,7 +54,11 @@ final class LiveActivityPlannerTests: XCTestCase {
                                 phase: phase,
                                 session: session,
                                 rules: rules,
-                                boundaries: schedule.boundaries
+                                boundaries: schedule.boundaries,
+                                hasDedicatedNextPhase: plan.futureCardsToBook.contains {
+                                    $0.phase == schedule.boundaries.dropFirst().first?.phase
+                                        && $0.sessionIndex == schedule.boundaries.dropFirst().first?.sessionIndex
+                                }
                             ))
                         }
                     }
@@ -171,7 +175,7 @@ final class LiveActivityPlannerTests: XCTestCase {
         )
 
         XCTAssertEqual(plan.futureCardsToBook.count, 7)
-        let bookedBoundaries = [schedule.boundaries[1]] + stride(from: 2, to: 14, by: 2).map {
+        let bookedBoundaries = stride(from: 2, to: 16, by: 2).map {
             schedule.boundaries[$0]
         }
         XCTAssertEqual(plan.futureCardsToBook.map(\.phase), bookedBoundaries.map(\.phase))
@@ -212,21 +216,11 @@ final class LiveActivityPlannerTests: XCTestCase {
                     representedPhases.append("\(card.phase.rawValue)-\(card.sessionIndex)")
                     appendFollowUpPhase(card.followUp, to: &representedPhases)
                 }
-                let expectedCoverage = min(schedule.boundaries.count, max(2, 2 * (activityLimit - 1)))
+                let expectedCoverage = min(schedule.boundaries.count, activityLimit * 2)
 
                 XCTAssertLessThanOrEqual(plan.futureCardsToBook.count, activityLimit - 1)
                 XCTAssertEqual(representedPhases.count, Set(representedPhases).count, "Duplicate phase in cap \(activityLimit), sessions \(sessions).")
                 XCTAssertEqual(representedPhases.count, expectedCoverage, "Unexpected coverage at cap \(activityLimit), sessions \(sessions).")
-                if activityLimit > 1 {
-                    XCTAssertEqual(plan.futureCardsToBook.first?.phase, .shortBreak)
-                } else {
-                    XCTAssertEqual(currentCard.followUp, .phase(
-                        phase: .shortBreak,
-                        sessionIndex: 1,
-                        phaseStart: schedule.boundaries[0].phaseEnd,
-                        phaseEnd: schedule.boundaries[1].phaseEnd
-                    ))
-                }
             }
         }
     }
@@ -465,9 +459,20 @@ final class LiveActivityPlannerTests: XCTestCase {
         phase: Phase,
         session: Int,
         rules: CycleRules,
-        boundaries: [PhaseBoundary]
+        boundaries: [PhaseBoundary],
+        hasDedicatedNextPhase: Bool
     ) -> PassataActivityFollowUp {
-        boundaries.count > 1 || rules.endsCycle(after: phase, sessionIndex: session) ? .complete : .waiting
+        guard boundaries.count > 1 else {
+            return rules.endsCycle(after: phase, sessionIndex: session) ? .complete : .waiting
+        }
+        guard !hasDedicatedNextPhase else { return .complete }
+        let next = boundaries[1]
+        return .phase(
+            phase: next.phase,
+            sessionIndex: next.sessionIndex,
+            phaseStart: boundaries[0].phaseEnd,
+            phaseEnd: next.phaseEnd
+        )
     }
 
     private func appendFollowUpPhase(_ followUp: PassataActivityFollowUp?, to phases: inout [String]) {

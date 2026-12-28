@@ -29,10 +29,8 @@ actor LiveActivityController {
             for await event in relay.events {
                 guard let self else { return }
                 switch event {
-                case .stateChange(let stateChange):
-                    await self.handle(stateChange)
-                case .launchReconciliation(let launch, let completion):
-                    await self.reconcileOnLaunch(launch)
+                case .reconcile(let reconciliation, let completion):
+                    await self.reconcile(reconciliation)
                     completion?.resume()
                 case .flush(let completion):
                     completion.resume()
@@ -42,21 +40,16 @@ actor LiveActivityController {
     }
 
     nonisolated func submit(state: TimerSyncState, kind: TimerEngine.TransitionKind) {
-        relay.submit(.stateChange(LiveActivitySyncStateChange(state: state, kind: kind)))
+        relay.submit(.reconcile(LiveActivityReconciliationRequest(
+            state: state,
+            policy: .transition(kind)
+        ), nil))
     }
 
     nonisolated func submitLaunchReconciliation(
         state: TimerSyncState
     ) {
-        relay.submit(.launchReconciliation(
-            LiveActivityLaunchState(
-                state: state,
-                mayCreateVisibleCard: true,
-                mayBookMissingCards: false,
-                isInitialLaunch: true
-            ),
-            nil
-        ))
+        relay.submit(.reconcile(LiveActivityReconciliationRequest(state: state, policy: .launch), nil))
     }
 
     func flush() async {
@@ -68,57 +61,33 @@ actor LiveActivityController {
     func reconcileForBackgroundRefresh(
         state: TimerSyncState
     ) async {
-        let refresh = LiveActivityLaunchState(
-            state: state,
-            mayCreateVisibleCard: false,
-            mayBookMissingCards: false,
-            isInitialLaunch: false
-        )
         await withCheckedContinuation { continuation in
-            relay.submit(.launchReconciliation(refresh, continuation))
+            relay.submit(.reconcile(LiveActivityReconciliationRequest(
+                state: state,
+                policy: .backgroundRefresh
+            ), continuation))
         }
-    }
-
-    private func handle(_ event: LiveActivitySyncStateChange) async {
-        if case .completed = event.kind, event.continuesAutomatically { return }
-        await reconcile(
-            state: event.state,
-            mayCreateVisibleCard: event.mayCreateVisibleCard,
-            mayBookMissingCards: event.mayBookMissingCards,
-            isInitialLaunch: false
-        )
-    }
-
-    private func reconcileOnLaunch(_ launch: LiveActivityLaunchState) async {
-        await reconcile(
-            state: launch.state,
-            mayCreateVisibleCard: launch.mayCreateVisibleCard,
-            mayBookMissingCards: launch.mayBookMissingCards,
-            isInitialLaunch: launch.isInitialLaunch
-        )
     }
 
     func reconcileWhenAppBecomesActive(
         state: TimerSyncState
     ) async {
         logger.info("activity app became active")
-        let activeState = LiveActivityLaunchState(
-            state: state,
-            mayCreateVisibleCard: launchVisibleCardRequestWasRefused,
-            mayBookMissingCards: true,
-            isInitialLaunch: false
-        )
         await withCheckedContinuation { continuation in
-            relay.submit(.launchReconciliation(activeState, continuation))
+            relay.submit(.reconcile(LiveActivityReconciliationRequest(
+                state: state,
+                policy: .active(launchVisibleCardRequestWasRefused: launchVisibleCardRequestWasRefused)
+            ), continuation))
         }
     }
 
-    private func reconcile(
-        state: TimerSyncState,
-        mayCreateVisibleCard: Bool,
-        mayBookMissingCards: Bool,
-        isInitialLaunch: Bool
-    ) async {
+    private func reconcile(_ reconciliation: LiveActivityReconciliationRequest) async {
+        let state = reconciliation.state
+        let policy = reconciliation.policy
+        if case .transition(.completed) = policy, state.continuesAutomatically { return }
+        let mayCreateVisibleCard = policy.mayCreateVisibleCard
+        let mayBookMissingCards = policy.mayBookMissingCards
+        let isInitialLaunch = policy.isInitialLaunch
         let phase = state.phase
         let sessionIndex = state.sessionIndex
         let sessionsPerCycle = state.sessionsPerCycle
@@ -144,17 +113,14 @@ actor LiveActivityController {
         if plan.pendingCurrentActivityID == nil,
            let currentCard = plan.currentCard,
            let visibleActivityID = plan.visibleActivityID {
-            if visibleActivityIsInSync(
+            if await updateVisibleCardIfNeeded(
                 activityID: visibleActivityID,
                 card: currentCard,
-                activities: currentActivities
+                activities: currentActivities,
+                action: "updated visible"
             ) {
                 readyVisibleActivityID = visibleActivityID
                 launchVisibleCardRequestWasRefused = false
-            } else if await publisher.update(activityID: visibleActivityID, card: currentCard, alertPhase: nil) {
-                readyVisibleActivityID = visibleActivityID
-                launchVisibleCardRequestWasRefused = false
-                log(action: "updated visible", card: currentCard)
             } else if isInitialLaunch {
                 launchVisibleCardRequestWasRefused = true
             }
@@ -205,25 +171,14 @@ actor LiveActivityController {
         if readyVisibleActivityID == plan.visibleActivityID, readyVisibleActivityID != nil {
             visibleCardIsReady = true
         } else if let visibleActivityID = plan.visibleActivityID {
-            if visibleActivityIsInSync(
+            visibleCardIsReady = await updateVisibleCardIfNeeded(
                 activityID: visibleActivityID,
                 card: currentCard,
-                activities: currentActivities
-            ) {
-                visibleCardIsReady = true
-                launchVisibleCardRequestWasRefused = false
-            } else {
-                visibleCardIsReady = await publisher.update(
-                    activityID: visibleActivityID,
-                    card: currentCard,
-                    alertPhase: nil
-                )
-            }
+                activities: currentActivities,
+                action: "updated visible"
+            )
             if visibleCardIsReady {
                 launchVisibleCardRequestWasRefused = false
-                if readyVisibleActivityID != visibleActivityID {
-                    log(action: "updated visible", card: currentCard)
-                }
             } else if isInitialLaunch {
                 launchVisibleCardRequestWasRefused = true
             }
@@ -257,20 +212,26 @@ actor LiveActivityController {
     }
 
     private func reconcileWithoutBooking(state: TimerSyncState) async {
-        await reconcile(
+        await reconcile(LiveActivityReconciliationRequest(
             state: state,
-            mayCreateVisibleCard: false,
-            mayBookMissingCards: false,
-            isInitialLaunch: false
-        )
+            policy: .noBooking
+        ))
     }
 
-    private func visibleActivityIsInSync(
+    private func updateVisibleCardIfNeeded(
         activityID: String,
         card: LiveActivityCardPlan,
-        activities: [LiveActivityActivitySnapshot]
-    ) -> Bool {
-        activities.first(where: { $0.id == activityID })?.card.matches(card) == true
+        activities: [LiveActivityActivitySnapshot],
+        action: String
+    ) async -> Bool {
+        if activities.first(where: { $0.id == activityID })?.card.matches(card) == true {
+            return true
+        }
+        guard await publisher.update(activityID: activityID, card: card, alertPhase: nil) else {
+            return false
+        }
+        log(action: action, card: card)
+        return true
     }
 
     private func updateBookedCard(
@@ -407,14 +368,13 @@ actor LiveActivityController {
             )
 
             if let currentCard = plan.currentCard,
-               let visibleActivityID = plan.visibleActivityID,
-               !visibleActivityIsInSync(
-                   activityID: visibleActivityID,
-                   card: currentCard,
-                   activities: activities
-               ),
-               await publisher.update(activityID: visibleActivityID, card: currentCard, alertPhase: nil) {
-                log(action: "updated visible after capacity refusal", card: currentCard)
+               let visibleActivityID = plan.visibleActivityID {
+                _ = await updateVisibleCardIfNeeded(
+                    activityID: visibleActivityID,
+                    card: currentCard,
+                    activities: activities,
+                    action: "updated visible after capacity refusal"
+                )
             }
             for update in plan.bookedCardsToUpdate {
                 if await updateBookedCard(update, among: activities) {
@@ -499,34 +459,48 @@ actor LiveActivityController {
     }
 }
 
-nonisolated private struct LiveActivitySyncStateChange: Sendable {
+nonisolated private struct LiveActivityReconciliationRequest: Sendable {
     let state: TimerSyncState
-    let kind: TimerEngine.TransitionKind
+    let policy: LiveActivityReconciliationPolicy
+}
+
+nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
+    case transition(TimerEngine.TransitionKind)
+    case launch
+    case active(launchVisibleCardRequestWasRefused: Bool)
+    case backgroundRefresh
+    case noBooking
 
     var mayCreateVisibleCard: Bool {
-        switch kind {
+        switch self {
+        case .launch: true
+        case .active(let wasRefused): wasRefused
+        case .backgroundRefresh, .noBooking: false
+        case .transition(let kind): switch kind {
         case .started, .startedNext, .reconciled: true
         case .resumed, .paused, .completed, .skipped, .reset, .reanchored: false
+        }
         }
     }
 
     var mayBookMissingCards: Bool {
-        switch kind {
+        switch self {
+        case .active: true
+        case .launch, .backgroundRefresh, .noBooking: false
+        case .transition(let kind): switch kind {
         case .started, .resumed, .startedNext, .reconciled, .reanchored: true
         case .paused, .completed, .skipped, .reset: false
         }
+        }
+    }
+
+    var isInitialLaunch: Bool {
+        if case .launch = self { return true }
+        return false
     }
 }
 
-nonisolated private struct LiveActivityLaunchState: Sendable {
-    let state: TimerSyncState
-    let mayCreateVisibleCard: Bool
-    let mayBookMissingCards: Bool
-    let isInitialLaunch: Bool
-}
-
 nonisolated private enum LiveActivityControllerEvent: Sendable {
-    case stateChange(LiveActivitySyncStateChange)
-    case launchReconciliation(LiveActivityLaunchState, CheckedContinuation<Void, Never>?)
+    case reconcile(LiveActivityReconciliationRequest, CheckedContinuation<Void, Never>?)
     case flush(CheckedContinuation<Void, Never>)
 }

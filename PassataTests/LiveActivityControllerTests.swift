@@ -239,11 +239,11 @@ final class LiveActivityControllerTests: XCTestCase {
     func testSkipEndsActivityAndStartRequestsANewOne() async {
         let publisher = RecordingLiveActivityPublisher()
         let controller = LiveActivityController(publisher: publisher)
-        let clock = LiveActivityTestClock()
+        let clock = TestDateProvider()
         let engine = TimerEngine(
-            durationProvider: LiveActivityTestDurations(),
+            durationProvider: TestDurationProvider(autoStartNext: false, durations: .classic),
             dateProvider: clock,
-            persister: LiveActivityTestStateStore(),
+            persister: TestTimerStateStore(),
             onStateChange: { phase, sessionIndex, render, kind in
                 controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
             }
@@ -332,7 +332,7 @@ final class LiveActivityControllerTests: XCTestCase {
     func testRestartCycleEndsTheLiveActivity() async {
         let publisher = RecordingLiveActivityPublisher()
         let controller = LiveActivityController(publisher: publisher)
-        let clock = LiveActivityTestClock()
+        let clock = TestDateProvider()
         let initialState = TimerSnapshot(
             phase: .longBreak,
             status: .idle,
@@ -341,9 +341,9 @@ final class LiveActivityControllerTests: XCTestCase {
             pausedRemaining: nil
         )
         let engine = TimerEngine(
-            durationProvider: LiveActivityTestDurations(),
+            durationProvider: TestDurationProvider(autoStartNext: false, durations: .classic),
             dateProvider: clock,
-            persister: LiveActivityTestStateStore(snapshot: initialState),
+            persister: TestTimerStateStore(snapshot: initialState),
             onStateChange: { phase, sessionIndex, render, kind in
                 controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
             }
@@ -688,12 +688,12 @@ final class LiveActivityControllerTests: XCTestCase {
         let publisher = RecordingLiveActivityPublisher()
         publisher.setActivities(fixture.activities)
         let controller = LiveActivityController(publisher: publisher)
-        let clock = LiveActivityTestClock()
+        let clock = TestDateProvider()
         clock.now = fixture.breakStart.addingTimeInterval(10)
         let engine = TimerEngine(
             durationProvider: ShortBreakTestDurations(),
             dateProvider: clock,
-            persister: LiveActivityTestStateStore(snapshot: TimerSnapshot(
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .shortBreak,
                 status: .running,
                 sessionIndex: 1,
@@ -1448,8 +1448,6 @@ final class LiveActivityControllerTests: XCTestCase {
         }
     }
 
-}
-
 private extension LiveActivityController {
     nonisolated func submit(
         phase: Phase,
@@ -1538,9 +1536,9 @@ final class PhaseCompletionControllerTests: XCTestCase {
             pausedRemaining: nil
         )
         let engine = TimerEngine(
-            durationProvider: PhaseCompletionTestDurations(),
-            dateProvider: PhaseCompletionTestClock(),
-            persister: RecordingPhaseCompletionStateStore(snapshot: initialState),
+            durationProvider: TestDurationProvider(durations: .classic),
+            dateProvider: TestDateProvider(),
+            persister: TestTimerStateStore(snapshot: initialState),
             onStateChange: { phase, sessionIndex, render, kind in
                 controller.submit(phase: phase, sessionIndex: sessionIndex, render: render, kind: kind)
             }
@@ -1706,11 +1704,11 @@ final class PhaseCompletionControllerTests: XCTestCase {
     func testCardPauseCancelsBookedNotificationsAndResumeBooksThemAgain() async {
         let notifier = RecordingPhaseCompletionNotifier()
         let controller = PhaseCompletionController(notifier: notifier)
-        let clock = PhaseCompletionTestClock()
+        let clock = TestDateProvider()
         let engine = TimerEngine(
-            durationProvider: PhaseCompletionTestDurations(),
+            durationProvider: TestDurationProvider(durations: .classic),
             dateProvider: clock,
-            persister: RecordingPhaseCompletionStateStore()
+            persister: TestTimerStateStore()
         )
         engine.onStateChange = { [weak engine] phase, sessionIndex, render, kind in
             guard let engine else { return }
@@ -1785,34 +1783,6 @@ private func waitForSuspendedFakeOperation(_ condition: @escaping () -> Bool) as
 }
 
 #if canImport(ActivityKit) && !os(macOS)
-@MainActor
-private final class LiveActivityTestClock: DateProviding {
-    var now = Date(timeIntervalSinceReferenceDate: 100)
-}
-
-@MainActor
-private struct LiveActivityTestDurations: DurationProviding {
-    let cycleRules = CycleRules(
-        sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
-        autoStartBreaks: false,
-        autoStartFocus: false
-    )
-
-    func duration(for phase: Phase) -> Int { PhaseDurations.classic.seconds(for: phase) }
-}
-
-@MainActor
-private final class LiveActivityTestStateStore: TimerStatePersisting {
-    private let snapshot: TimerSnapshot?
-
-    init(snapshot: TimerSnapshot? = nil) {
-        self.snapshot = snapshot
-    }
-
-    func load() -> TimerSnapshot? { snapshot }
-    func save(_ snapshot: TimerSnapshot) {}
-}
-
 nonisolated private final class RecordingLiveActivityCancellationWaiter: LiveActivityCancellationWaiting, @unchecked Sendable {
     private let lock = NSLock()
     private let onWait: @Sendable () -> Void
@@ -2222,26 +2192,4 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
             actions.append(.cancel)
         }
     }
-}
-
-@MainActor
-private final class PhaseCompletionTestClock: DateProviding {
-    var now = Date(timeIntervalSinceReferenceDate: 100)
-}
-
-@MainActor
-private struct PhaseCompletionTestDurations: DurationProviding {
-    func duration(for phase: Phase) -> Int { PhaseDurations.classic.seconds(for: phase) }
-}
-
-@MainActor
-private final class RecordingPhaseCompletionStateStore: TimerStatePersisting {
-    private let snapshot: TimerSnapshot?
-
-    init(snapshot: TimerSnapshot? = nil) {
-        self.snapshot = snapshot
-    }
-
-    func load() -> TimerSnapshot? { snapshot }
-    func save(_ snapshot: TimerSnapshot) {}
 }

@@ -93,12 +93,12 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 
     func testTypedFocusDurationRunsForTheParsedNumberOfSeconds() {
-        let clock = SettingsTestClock(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let store = TimerSettingsStore(persister: SettingsSpy())
         let engine = TimerEngine(
             durationProvider: store,
             dateProvider: clock,
-            persister: SettingsTestTimerStateStore()
+            persister: TestTimerStateStore()
         )
         store.engine = engine
 
@@ -172,9 +172,9 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 
     func testRestartChoiceIsRememberedForTheCurrentPhaseOccurrence() {
-        let clock = SettingsTestClock(now: Date(timeIntervalSinceReferenceDate: 2_000))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 2_000))
         let store = TimerSettingsStore(persister: SettingsSpy())
-        let statePersister = SettingsTestTimerStateStore()
+        let statePersister = TestTimerStateStore()
         let engine = TimerEngine(durationProvider: store, dateProvider: clock, persister: statePersister)
         store.engine = engine
         engine.start()
@@ -212,9 +212,9 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 
     func testApplyNextChoiceIsRememberedForTheCurrentPausedOccurrence() {
-        let clock = SettingsTestClock(now: Date(timeIntervalSinceReferenceDate: 2_100))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 2_100))
         let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, dateProvider: clock, persister: SettingsTestTimerStateStore())
+        let engine = TimerEngine(durationProvider: store, dateProvider: clock, persister: TestTimerStateStore())
         store.engine = engine
         engine.start()
         clock.now = clock.now.addingTimeInterval(30)
@@ -236,7 +236,7 @@ final class TimerSettingsStoreTests: XCTestCase {
 
     func testCancellingDurationChangeDoesNotRememberAnAnswer() {
         let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
         store.engine = engine
         engine.start()
 
@@ -250,7 +250,7 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 
     func testEachPhaseOccurrenceBoundaryRequiresAConfirmationAgain() {
-        let actions: [(String, (TimerEngine, SettingsTestClock) -> Phase)] = [
+        let actions: [(String, (TimerEngine, TestDateProvider) -> Phase)] = [
             ("completion and next phase", { engine, clock in
                 clock.now = clock.now.addingTimeInterval(TimeInterval(engine.currentPhaseDuration))
                 engine.checkForCompletion()
@@ -280,12 +280,12 @@ final class TimerSettingsStoreTests: XCTestCase {
         ]
 
         for (name, action) in actions {
-            let clock = SettingsTestClock(now: Date(timeIntervalSinceReferenceDate: 2_200))
+            let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 2_200))
             let store = TimerSettingsStore(persister: SettingsSpy())
             let engine = TimerEngine(
                 durationProvider: store,
                 dateProvider: clock,
-                persister: SettingsTestTimerStateStore()
+                persister: TestTimerStateStore()
             )
             store.engine = engine
             engine.start()
@@ -308,12 +308,12 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 
     func testBackgroundCatchUpStartsANewOccurrenceAndAsksForItsDurationChange() {
-        let clock = SettingsTestClock(now: Date(timeIntervalSinceReferenceDate: 2_300))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 2_300))
         let store = TimerSettingsStore(persister: SettingsSpy())
         let engine = TimerEngine(
             durationProvider: store,
             dateProvider: clock,
-            persister: SettingsTestTimerStateStore()
+            persister: TestTimerStateStore()
         )
         store.engine = engine
         engine.start()
@@ -339,7 +339,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
 
-        let clock = SettingsTestClock(now: Date(timeIntervalSinceReferenceDate: 2_500))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 2_500))
         let settingsStore = TimerSettingsStore(persister: SettingsSpy())
         let stateStore = UserDefaultsTimerStateStore(defaults: defaults, key: "timer-state")
         let engine = TimerEngine(durationProvider: settingsStore, dateProvider: clock, persister: stateStore)
@@ -364,8 +364,8 @@ final class TimerSettingsStoreTests: XCTestCase {
         let store = TimerSettingsStore(persister: SettingsSpy(stored: persistedSettings))
         let engine = TimerEngine(
             durationProvider: store,
-            dateProvider: SettingsTestClock(now: Date(timeIntervalSinceReferenceDate: 3_000)),
-            persister: SettingsTestTimerStateStore()
+            dateProvider: TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 3_000)),
+            persister: TestTimerStateStore()
         )
         store.engine = engine
         engine.start()
@@ -381,9 +381,9 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 
     func testApplyingPausedDurationNextSessionKeepsCurrentRenderUnchanged() {
-        let clock = SettingsTestClock(now: Date(timeIntervalSinceReferenceDate: 3_500))
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 3_500))
         let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, dateProvider: clock, persister: SettingsTestTimerStateStore())
+        let engine = TimerEngine(durationProvider: store, dateProvider: clock, persister: TestTimerStateStore())
         store.engine = engine
         engine.start()
         clock.now = clock.now.addingTimeInterval(30)
@@ -406,7 +406,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         var transitions: [(TimerEngine.TransitionKind, Phase, RenderState)] = []
         let engine = TimerEngine(
             durationProvider: store,
-            persister: SettingsTestTimerStateStore(),
+            persister: TestTimerStateStore(),
             onStateChange: { phase, _, render, kind in transitions.append((kind, phase, render)) }
         )
         store.engine = engine
@@ -445,7 +445,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         initialSettings.notificationChoices = PhaseNotificationChoices(focus: false, breakCompletion: false, cycle: false)
         let persister = SettingsSpy(stored: initialSettings)
         let store = TimerSettingsStore(persister: persister)
-        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
         store.engine = engine
         engine.start()
 
@@ -480,8 +480,8 @@ final class TimerSettingsStoreTests: XCTestCase {
         let store = TimerSettingsStore(persister: SettingsSpy(stored: initialSettings))
         let engine = TimerEngine(
             durationProvider: store,
-            dateProvider: SettingsTestClock(now: Date(timeIntervalSinceReferenceDate: 4_000)),
-            persister: SettingsTestTimerStateStore()
+            dateProvider: TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 4_000)),
+            persister: TestTimerStateStore()
         )
         store.engine = engine
         engine.start()
@@ -499,7 +499,7 @@ final class TimerSettingsStoreTests: XCTestCase {
 
     func testSessionsPerCycleSettingDrivesEngineProgression() {
         let store = TimerSettingsStore(persister: SettingsSpy())
-        let statePersister = SettingsTestTimerStateStore(snapshot: TimerSnapshot(
+        let statePersister = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .focus, status: .idle, sessionIndex: 2, endDate: nil, pausedRemaining: nil
         ))
         let engine = TimerEngine(durationProvider: store, persister: statePersister)
@@ -517,7 +517,7 @@ final class TimerSettingsStoreTests: XCTestCase {
         var settings = TimerSettings()
         settings.durations.focusSeconds = 1_800
         let store = TimerSettingsStore(persister: SettingsSpy(stored: settings))
-        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
         store.engine = engine
 
         store.resetToDefaults()
@@ -531,7 +531,7 @@ final class TimerSettingsStoreTests: XCTestCase {
     func testTogglesPersistTheirNewValues() {
         let persister = SettingsSpy()
         let store = TimerSettingsStore(persister: persister)
-        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
         store.engine = engine
 
         store.toggleSound()
@@ -556,7 +556,7 @@ final class TimerSettingsStoreTests: XCTestCase {
 
     func testChangingAutoStartWhileRunningReanchorsTheNotificationSchedule() {
         let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
         store.engine = engine
         engine.start()
 
@@ -581,7 +581,7 @@ final class TimerSettingsStoreTests: XCTestCase {
 
     func testChangingAutoStartFocusWhileRunningReanchorsTheNotificationSchedule() {
         let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
         store.engine = engine
         engine.start()
 
@@ -605,7 +605,7 @@ final class TimerSettingsStoreTests: XCTestCase {
 
     func testChangingLongBreakRuleWhileRunningReanchorsTheNotificationSchedule() {
         let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, persister: SettingsTestTimerStateStore())
+        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
         store.engine = engine
         engine.start()
 
@@ -628,25 +628,13 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 
     private func makeEngine() -> TimerEngine {
-        TimerEngine(durationProvider: FixedDurationProvider(), persister: SettingsTestTimerStateStore())
+        TimerEngine(
+            durationProvider: TestDurationProvider(
+                durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 120, longBreakSeconds: 120)
+            ),
+            persister: TestTimerStateStore()
+        )
     }
-}
-
-private final class SettingsTestClock: DateProviding {
-    var now: Date
-    init(now: Date) { self.now = now }
-}
-
-private struct FixedDurationProvider: DurationProviding {
-    func duration(for phase: Phase) -> Int { 120 }
-}
-
-private final class SettingsTestTimerStateStore: TimerStatePersisting {
-    private var snapshot: TimerSnapshot?
-    var latest: TimerSnapshot? { snapshot }
-    init(snapshot: TimerSnapshot? = nil) { self.snapshot = snapshot }
-    func load() -> TimerSnapshot? { snapshot }
-    func save(_ snapshot: TimerSnapshot) { self.snapshot = snapshot }
 }
 
 private final class SettingsSpy: SettingsPersisting {

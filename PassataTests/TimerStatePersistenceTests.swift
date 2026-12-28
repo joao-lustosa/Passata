@@ -26,8 +26,6 @@ func saveAndLoadRoundTripPreservesEverySnapshotField(snapshot: TimerSnapshot) th
     #expect(loaded.endDate == snapshot.endDate)
     #expect(loaded.pausedRemaining == snapshot.pausedRemaining)
     #expect(loaded.phaseDuration == snapshot.phaseDuration)
-}
-
 @Test
 @MainActor
 func missingKeyReturnsNilAndFallsBackToFreshTimer() throws {
@@ -53,7 +51,7 @@ func malformedDataFallsBackToFreshTimer(_ value: any Sendable) throws {
     let store = UserDefaultsTimerStateStore(defaults: defaults, key: key)
     defaults.set(value, forKey: key)
     #expect(store.load() == nil)
-    let engine = TimerEngine(durationProvider: PersistenceDurationProvider(), persister: store)
+    let engine = TimerEngine(durationProvider: TestDurationProvider(durations: .classic), persister: store)
     #expect(engine.phase == .focus)
     #expect(engine.status == .idle)
     #expect(engine.sessionIndex == 1)
@@ -122,8 +120,8 @@ func preEditableRunningAndPausedSnapshotsRestoreWithSafeDurationFallback() throw
     defaults.set(try JSONEncoder().encode(legacyRunningSnapshot), forKey: key)
     let timerStateStore = UserDefaultsTimerStateStore(defaults: defaults, key: key)
     let runningEngine = TimerEngine(
-        durationProvider: PersistenceDurationProvider(),
-        dateProvider: PersistenceTestClock(now: now),
+        durationProvider: TestDurationProvider(durations: .classic),
+        dateProvider: TestDateProvider(now: now),
         persister: timerStateStore
     )
     #expect(runningEngine.status == .running)
@@ -141,8 +139,8 @@ func preEditableRunningAndPausedSnapshotsRestoreWithSafeDurationFallback() throw
     )
     defaults.set(try JSONEncoder().encode(legacyPausedSnapshot), forKey: key)
     let pausedEngine = TimerEngine(
-        durationProvider: PersistenceDurationProvider(),
-        dateProvider: PersistenceTestClock(now: now),
+        durationProvider: TestDurationProvider(durations: .classic),
+        dateProvider: TestDateProvider(now: now),
         persister: timerStateStore
     )
     #expect(pausedEngine.status == .paused)
@@ -166,7 +164,7 @@ func malformedTimerStateIsPreservedBeforeAnOrdinarySave(_ value: any Sendable) t
     defaults.set(value, forKey: key)
     let store = UserDefaultsTimerStateStore(defaults: defaults, key: key)
 
-    let engine = TimerEngine(durationProvider: PersistenceDurationProvider(), persister: store)
+    let engine = TimerEngine(durationProvider: TestDurationProvider(durations: .classic), persister: store)
     engine.start()
 
     let archived = try #require(defaults.object(forKey: key + ".unreadable"))
@@ -177,15 +175,4 @@ func malformedTimerStateIsPreservedBeforeAnOrdinarySave(_ value: any Sendable) t
     #expect(decoded.phase == .focus)
     #expect(decoded.status == .running)
     #expect(decoded.sessionIndex == 1)
-}
-
-private struct PersistenceDurationProvider: DurationProviding {
-    func duration(for phase: Phase) -> Int {
-        PhaseDurations.classic.seconds(for: phase)
-    }
-}
-
-private final class PersistenceTestClock: DateProviding {
-    var now: Date
-    init(now: Date) { self.now = now }
 }

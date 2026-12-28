@@ -44,8 +44,9 @@ final class TimerRuntime {
             return
         }
         await liveActivityController.reconcileWhenAppBecomesActive(state: state)
+        // TimerRuntime owns concrete controllers, so testing this interleaving needs a broader injection seam.
         phaseCompletionController.submit(
-            state: state,
+            state: engine.syncState,
             kind: .reconciled,
             notificationChoices: store.settings.notificationChoices
         )

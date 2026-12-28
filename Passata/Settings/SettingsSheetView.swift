@@ -60,7 +60,7 @@ struct SettingsSheetView: View {
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
             }
-            .background(Color(SettingsPageBackgroundRule.assetName(for: store.engine?.phase)))
+            .background(Color(PassataPalette.backgroundAssetName(for: store.engine?.phase ?? .focus)))
             #if os(iOS)
             .toolbar(.hidden, for: .navigationBar)
             #endif
@@ -180,7 +180,7 @@ struct SettingsSheetView: View {
         Binding(
             get: { store.pendingDurationChange != nil },
             set: { isPresented in
-                if isPresented { return }
+                if !isPresented { store.cancelPendingDurationChange() }
             }
         )
     }

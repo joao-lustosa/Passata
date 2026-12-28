@@ -16,3 +16,10 @@ func settingsPageBackgroundTracksTheCurrentPhase(phase: Phase, assetName: String
 func settingsPageBackgroundUsesTheFocusSurfaceWhenTheEngineHasNoPhase() {
     #expect(SettingsPageBackgroundRule.assetName(for: nil) == "TomatoPureeBase")
 }
+
+@MainActor
+private enum SettingsPageBackgroundRule {
+    static func assetName(for phase: Phase?) -> String {
+        PassataPalette.backgroundAssetName(for: phase ?? .focus)
+    }
+}

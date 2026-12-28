@@ -1,4 +1,5 @@
 import Observation
+import SwiftUI
 
 struct PendingDurationChange {
     let phase: Phase
@@ -58,6 +59,16 @@ enum DurationChangeRule {
 
     var sessionsPerCycle: Int { settings.sessionsPerCycle }
 
+    func binding<Value>(
+        _ keyPath: KeyPath<TimerSettings, Value>,
+        set: @escaping @MainActor @Sendable (Value) -> Void
+    ) -> Binding<Value> {
+        Binding(
+            get: { self.settings[keyPath: keyPath] },
+            set: set
+        )
+    }
+
     var cycleRules: CycleRules {
         CycleRules(
             sessionsPerCycle: settings.sessionsPerCycle,
@@ -67,16 +78,11 @@ enum DurationChangeRule {
         )
     }
 
-    func adjustDuration(
-        _ keyPath: WritableKeyPath<PhaseDurations, Int>,
-        delta: Int,
-        in range: ClosedRange<Int>,
-        affecting phase: Phase
-    ) {
+    func adjustDuration(by delta: Int, affecting phase: Phase) {
+        let keyPath = phase.durationsKeyPath
+        let range = DurationBounds.range(for: phase)
         let currentValue = settings.durations[keyPath: keyPath]
-        let adjustment = currentValue.addingReportingOverflow(delta)
-        let adjustedValue = adjustment.overflow ? (delta < 0 ? Int.min : Int.max) : adjustment.partialValue
-        let value = adjustedValue.clamped(to: range)
+        let value = (currentValue + delta).clamped(to: range)
         requestDurationChange(affecting: phase, newSeconds: value) { settings in
             settings.durations[keyPath: keyPath] = value
         }
@@ -84,7 +90,9 @@ enum DurationChangeRule {
 
     @discardableResult
     func typeDuration(_ text: String, affecting phase: Phase) -> Bool {
-        guard let seconds = DurationInputParsing.seconds(from: text, bounds: bounds(for: phase)) else { return false }
+        guard let seconds = DurationInputParsing.seconds(from: text, bounds: DurationBounds.range(for: phase)) else {
+            return false
+        }
         requestDurationChange(affecting: phase, newSeconds: seconds) { settings in
             settings.durations[keyPath: phase.durationsKeyPath] = seconds
         }
@@ -92,9 +100,7 @@ enum DurationChangeRule {
     }
 
     func adjustSessionsPerCycle(by delta: Int) {
-        let adjustment = settings.sessionsPerCycle.addingReportingOverflow(delta)
-        settings.sessionsPerCycle = (adjustment.overflow ? (delta < 0 ? Int.min : Int.max) : adjustment.partialValue)
-            .clamped(to: DurationBounds.sessionsPerCycle)
+        settings.sessionsPerCycle = (settings.sessionsPerCycle + delta).clamped(to: DurationBounds.sessionsPerCycle)
         persistAndReanchor()
     }
 
@@ -159,21 +165,15 @@ enum DurationChangeRule {
     }
 
     func setSoundOn(_ enabled: Bool) {
-        guard settings.soundOn != enabled else { return }
-        settings.soundOn = enabled
-        persister.save(settings)
+        update(\.soundOn, to: enabled)
     }
 
     func setHapticsOn(_ enabled: Bool) {
-        guard settings.hapticsOn != enabled else { return }
-        settings.hapticsOn = enabled
-        persister.save(settings)
+        update(\.hapticsOn, to: enabled)
     }
 
     func setRespectSilentMode(_ enabled: Bool) {
-        guard settings.respectSilentMode != enabled else { return }
-        settings.respectSilentMode = enabled
-        persister.save(settings)
+        update(\.respectSilentMode, to: enabled)
     }
 
     func setNotificationsEnabled(_ enabled: Bool, for kind: PhaseNotificationKind) {
@@ -203,20 +203,22 @@ enum DurationChangeRule {
     }
 
     func setBackgroundMotion(_ motion: BackgroundMotion) {
-        guard settings.backgroundMotion != motion else { return }
-        settings.backgroundMotion = motion
-        persister.save(settings)
+        update(\.backgroundMotion, to: motion)
     }
 
     func setKeepScreenAwake(_ enabled: Bool) {
-        guard settings.keepScreenAwake != enabled else { return }
-        settings.keepScreenAwake = enabled
-        persister.save(settings)
+        update(\.keepScreenAwake, to: enabled)
     }
 
     private func notifyIfNotificationChoicesChanged(from previousChoices: PhaseNotificationChoices) {
         guard settings.notificationChoices != previousChoices else { return }
         onNotificationChoicesChanged?(settings.notificationChoices)
+    }
+
+    private func update<Value: Equatable>(_ keyPath: WritableKeyPath<TimerSettings, Value>, to value: Value) {
+        guard settings[keyPath: keyPath] != value else { return }
+        settings[keyPath: keyPath] = value
+        persister.save(settings)
     }
 
     private func persistCycleRuleChange() {
@@ -303,11 +305,4 @@ enum DurationChangeRule {
         }
     }
 
-    private func bounds(for phase: Phase) -> ClosedRange<Int> {
-        switch phase {
-        case .focus: DurationBounds.focus
-        case .shortBreak: DurationBounds.shortBreak
-        case .longBreak: DurationBounds.longBreak
-        }
-    }
 }

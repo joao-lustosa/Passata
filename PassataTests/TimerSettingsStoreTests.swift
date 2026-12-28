@@ -644,3 +644,14 @@ private final class SettingsSpy: SettingsPersisting {
     func load() -> TimerSettings? { stored }
     func save(_ settings: TimerSettings) { stored = settings; saveCount += 1 }
 }
+
+extension TimerSettingsStore {
+    func adjustDuration(
+        _ keyPath: WritableKeyPath<PhaseDurations, Int>,
+        delta: Int,
+        in range: ClosedRange<Int>,
+        affecting phase: Phase
+    ) {
+        adjustDuration(by: delta, affecting: phase)
+    }
+}

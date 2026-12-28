@@ -29,6 +29,16 @@ struct SettingsRowDivider: View {
     }
 }
 
+extension Text {
+    func settingsFootnote(font: Font = .footnote) -> some View {
+        self
+            .font(font)
+            .foregroundStyle(.white.opacity(0.7))
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 4)
+    }
+}
+
 struct SettingsGroupLink<Destination: View>: View {
     let title: LocalizedStringKey
     let summary: Text
@@ -74,7 +84,7 @@ struct SettingsDetailPage<Content: View>: View {
     @ViewBuilder let content: Content
 
     private var backgroundAssetName: String {
-        SettingsPageBackgroundRule.assetName(for: store.engine?.phase)
+        PassataPalette.backgroundAssetName(for: store.engine?.phase ?? .focus)
     }
 
     var body: some View {
@@ -97,11 +107,5 @@ struct SettingsDetailPage<Content: View>: View {
         .toolbarBackground(.visible, for: .windowToolbar)
         #endif
         .tint(.white)
-    }
-}
-
-enum SettingsPageBackgroundRule {
-    static func assetName(for phase: Phase?) -> String {
-        PassataPalette.backgroundAssetName(for: phase ?? .focus)
     }
 }

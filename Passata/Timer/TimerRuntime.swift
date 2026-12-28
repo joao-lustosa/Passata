@@ -4,6 +4,27 @@ import UIKit
 #endif
 import Foundation
 
+#if os(iOS)
+@MainActor
+private final class ActivityFlushBackgroundTask {
+    private var identifier: UIBackgroundTaskIdentifier = .invalid
+
+    func begin() {
+        // UIKit may expire the task before the event queues finish flushing.
+        identifier = UIApplication.shared.beginBackgroundTask(withName: "Finish Passata activity updates") { [weak self] in
+            self?.end()
+        }
+    }
+
+    func end() {
+        guard identifier != .invalid else { return }
+        let identifierToEnd = identifier
+        identifier = .invalid
+        UIApplication.shared.endBackgroundTask(identifierToEnd)
+    }
+}
+#endif
+
 @MainActor
 final class TimerRuntime {
     let store: TimerSettingsStore
@@ -58,11 +79,12 @@ final class TimerRuntime {
         liveActivityController: LiveActivityController,
         phaseCompletionController: PhaseCompletionController
     ) {
-        let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Finish Passata activity updates")
+        let backgroundTask = ActivityFlushBackgroundTask()
+        backgroundTask.begin()
         Task { @MainActor in
             await liveActivityController.flush()
             await phaseCompletionController.flush()
-            UIApplication.shared.endBackgroundTask(backgroundTask)
+            backgroundTask.end()
         }
     }
     #endif

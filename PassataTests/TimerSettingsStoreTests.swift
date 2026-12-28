@@ -528,18 +528,18 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.settings.durations, .classic)
     }
 
-    func testTogglesPersistTheirNewValues() {
+    func testSettersPersistTheirNewValues() {
         let persister = SettingsSpy()
         let store = TimerSettingsStore(persister: persister)
         let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
         store.engine = engine
 
-        store.toggleSound()
-        store.toggleHaptics()
-        store.toggleAutoStartBreaks()
-        store.toggleAutoStartFocus()
-        store.toggleLongBreakEnabled()
-        store.toggleRespectSilentMode()
+        store.setSoundOn(false)
+        store.setHapticsOn(false)
+        store.setAutoStartBreaks(false)
+        store.setAutoStartFocus(false)
+        store.setLongBreakEnabled(false)
+        store.setRespectSilentMode(false)
 
         XCTAssertFalse(store.settings.soundOn)
         XCTAssertFalse(store.settings.hapticsOn)
@@ -565,7 +565,7 @@ final class TimerSettingsStoreTests: XCTestCase {
             stateChanges.append((phase, render, kind))
         }
 
-        store.toggleAutoStartBreaks()
+        store.setAutoStartBreaks(false)
 
         XCTAssertFalse(store.settings.autoStartBreaks)
         XCTAssertTrue(store.settings.autoStartFocus)
@@ -590,7 +590,7 @@ final class TimerSettingsStoreTests: XCTestCase {
             stateChanges.append((phase, render, kind))
         }
 
-        store.toggleAutoStartFocus()
+        store.setAutoStartFocus(false)
 
         XCTAssertTrue(store.settings.autoStartBreaks)
         XCTAssertFalse(store.settings.autoStartFocus)
@@ -614,7 +614,7 @@ final class TimerSettingsStoreTests: XCTestCase {
             stateChanges.append((phase, render, kind))
         }
 
-        store.toggleLongBreakEnabled()
+        store.setLongBreakEnabled(false)
 
         XCTAssertFalse(store.settings.longBreakEnabled)
         XCTAssertFalse(engine.cycleRules.longBreakEnabled)

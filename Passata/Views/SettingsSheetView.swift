@@ -379,15 +379,15 @@ private struct SessionSettingsView: View {
     }
 
     private var longBreakBinding: Binding<Bool> {
-        Binding(get: { store.settings.longBreakEnabled }, set: { _ in store.toggleLongBreakEnabled() })
+        Binding(get: { store.settings.longBreakEnabled }, set: { store.setLongBreakEnabled($0) })
     }
 
     private var autoStartBreaksBinding: Binding<Bool> {
-        Binding(get: { store.settings.autoStartBreaks }, set: { _ in store.toggleAutoStartBreaks() })
+        Binding(get: { store.settings.autoStartBreaks }, set: { store.setAutoStartBreaks($0) })
     }
 
     private var autoStartFocusBinding: Binding<Bool> {
-        Binding(get: { store.settings.autoStartFocus }, set: { _ in store.toggleAutoStartFocus() })
+        Binding(get: { store.settings.autoStartFocus }, set: { store.setAutoStartFocus($0) })
     }
 }
 
@@ -477,16 +477,16 @@ private struct SoundSettingsView: View {
     }
 
     private var soundBinding: Binding<Bool> {
-        Binding(get: { store.settings.soundOn }, set: { _ in store.toggleSound() })
+        Binding(get: { store.settings.soundOn }, set: { store.setSoundOn($0) })
     }
 
     private var hapticsBinding: Binding<Bool> {
-        Binding(get: { store.settings.hapticsOn }, set: { _ in store.toggleHaptics() })
+        Binding(get: { store.settings.hapticsOn }, set: { store.setHapticsOn($0) })
     }
 
     #if os(iOS)
     private var respectSilentModeBinding: Binding<Bool> {
-        Binding(get: { store.settings.respectSilentMode }, set: { _ in store.toggleRespectSilentMode() })
+        Binding(get: { store.settings.respectSilentMode }, set: { store.setRespectSilentMode($0) })
     }
     #endif
 }

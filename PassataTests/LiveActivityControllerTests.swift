@@ -258,7 +258,11 @@ final class LiveActivityControllerTests: XCTestCase {
             await liveActivityController.flush()
             await notificationController.flush()
 
-            XCTAssertEqual(publisher.snapshot().requestedAlertPhases, [nil, .shortBreak], "mask=\(mask)")
+            XCTAssertEqual(
+                publisher.snapshot().requestedAlertPhases,
+                [nil, .focus, .shortBreak, .focus],
+                "mask=\(mask)"
+            )
             XCTAssertEqual(notifier.snapshot().scheduledChains.first?.2, choices, "mask=\(mask)")
         }
     }
@@ -366,19 +370,17 @@ final class LiveActivityControllerTests: XCTestCase {
 
         await controller.flush()
         XCTAssertEqual(publisher.snapshot().requestCount, 2)
-        XCTAssertEqual(publisher.snapshot().updateCount, 3)
+        XCTAssertEqual(publisher.snapshot().updateCount, 1)
         XCTAssertEqual(publisher.snapshot().endCount, 2)
         XCTAssertEqual(
             publisher.snapshot().actions,
-            ["request", "update", "update", "update", "end", "request", "end"]
+            ["request", "update", "end", "request", "end"]
         )
         let focusRunning = PassataActivityAttributes.ContentState(
             phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: running, followUp: .waiting)
         let deadline = Date(timeIntervalSinceReferenceDate: 220)
         XCTAssertEqual(publisher.snapshot().publications, [
             .init(action: "request", content: focusRunning, staleDate: deadline),
-            .init(action: "update", content: focusRunning, staleDate: deadline),
-            .init(action: "update", content: focusRunning, staleDate: deadline),
             .init(action: "update", content: .init(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: paused), staleDate: nil),
             .init(action: "end", content: .init(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: paused), staleDate: nil),
             .init(action: "request", content: .init(phase: .shortBreak, sessionIndex: 1, sessionsPerCycle: 4, render: running,
@@ -422,7 +424,7 @@ final class LiveActivityControllerTests: XCTestCase {
         ])
     }
 
-    func testLaunchReconciliationDuringShortBreakKeepsPreviouslyBookedPairings() async throws {
+    func testLaunchReconciliationDuringShortBreakUsesPreviouslyBookedPhaseCards() async throws {
         let fixture = try shortBreakFixture()
         let publisher = RecordingLiveActivityPublisher()
         publisher.setActivities(fixture.activities)
@@ -439,19 +441,13 @@ final class LiveActivityControllerTests: XCTestCase {
         )
 
         let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.endCount, 0)
-        XCTAssertEqual(snapshot.updateCount, 1)
-        XCTAssertEqual(snapshot.activityIDs, fixture.activityIDs)
-        XCTAssertEqual(snapshot.publications.first?.content?.phase, .shortBreak)
-        XCTAssertEqual(snapshot.publications.first?.content?.followUp, .phase(
-            phase: .focus,
-            sessionIndex: 2,
-            phaseStart: fixture.breakEnd,
-            phaseEnd: fixture.breakEnd.addingTimeInterval(120)
-        ))
+        XCTAssertEqual(snapshot.endCount, 1, "The stale Focus card is ended after the pre-booked break becomes visible.")
+        XCTAssertEqual(snapshot.updateCount, 0)
+        XCTAssertEqual(snapshot.activityIDs, Array(fixture.activityIDs.dropFirst()))
+        XCTAssertEqual(snapshot.activityIDs.first, "booked-0")
     }
 
-    func testAppActivationDuringShortBreakKeepsPreviouslyBookedPairings() async throws {
+    func testAppActivationDuringShortBreakUsesPreviouslyBookedPhaseCards() async throws {
         let fixture = try shortBreakFixture()
         let publisher = RecordingLiveActivityPublisher()
         publisher.setActivities(fixture.activities)
@@ -467,13 +463,13 @@ final class LiveActivityControllerTests: XCTestCase {
         )
 
         let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.endCount, 0)
-        XCTAssertEqual(snapshot.updateCount, 1)
-        XCTAssertEqual(snapshot.activityIDs, fixture.activityIDs)
-        XCTAssertEqual(snapshot.publications.first?.content?.phase, .shortBreak)
+        XCTAssertEqual(snapshot.endCount, 1)
+        XCTAssertEqual(snapshot.updateCount, 0)
+        XCTAssertEqual(snapshot.activityIDs, Array(fixture.activityIDs.dropFirst()))
+        XCTAssertEqual(snapshot.activityIDs.first, "booked-0")
     }
 
-    func testOutdatedCardCommandDuringShortBreakKeepsPreviouslyBookedPairings() async throws {
+    func testOutdatedCardCommandDuringShortBreakKeepsPreviouslyBookedPhaseCards() async throws {
         let fixture = try shortBreakFixture()
         let publisher = RecordingLiveActivityPublisher()
         publisher.setActivities(fixture.activities)
@@ -515,13 +511,12 @@ final class LiveActivityControllerTests: XCTestCase {
         let snapshot = publisher.snapshot()
         XCTAssertEqual(engine.phase, .shortBreak)
         XCTAssertEqual(engine.status, .running, "An out-of-date Focus button must not pause the current break.")
-        XCTAssertEqual(snapshot.endCount, 0)
-        XCTAssertEqual(snapshot.updateCount, 1)
-        XCTAssertEqual(snapshot.activityIDs, fixture.activityIDs)
-        XCTAssertEqual(snapshot.publications.first?.content?.phase, .shortBreak)
+        XCTAssertEqual(snapshot.endCount, 1)
+        XCTAssertEqual(snapshot.updateCount, 0)
+        XCTAssertEqual(snapshot.activityIDs, Array(fixture.activityIDs.dropFirst()))
     }
 
-    func testLaunchCreatesCurrentRunningCardAndActivationUpdatesInsteadOfDuplicating() async {
+    func testLaunchCreatesCurrentRunningCardAndActivationSkipsMatchingUpdate() async {
         let publisher = RecordingLiveActivityPublisher()
         let controller = LiveActivityController(publisher: publisher)
         await controller.reconcileOnLaunch(phase: .focus, sessionIndex: 1, status: .idle,
@@ -543,13 +538,10 @@ final class LiveActivityControllerTests: XCTestCase {
         )
 
         XCTAssertEqual(publisher.snapshot().requestCount, 1, "Activation must update a successful launch request, not create a duplicate.")
-        XCTAssertEqual(publisher.snapshot().updateCount, 1)
+        XCTAssertEqual(publisher.snapshot().updateCount, 0)
         XCTAssertEqual(publisher.snapshot().publications, [
             .init(action: "request", content: .init(phase: .longBreak, sessionIndex: 4, sessionsPerCycle: 4, render: render,
                                                       followUp: .complete),
-                  staleDate: Date(timeIntervalSinceReferenceDate: 480.25)),
-            .init(action: "update", content: .init(phase: .longBreak, sessionIndex: 4, sessionsPerCycle: 4, render: render,
-                                                     followUp: .complete),
                   staleDate: Date(timeIntervalSinceReferenceDate: 480.25))
         ])
     }
@@ -586,10 +578,10 @@ final class LiveActivityControllerTests: XCTestCase {
 
         XCTAssertEqual(publisher.snapshot().requestCount, 2, "A launch refusal may be retried once on activation, then the accepted card is updated.")
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
-        XCTAssertEqual(publisher.snapshot().updateCount, 1)
+        XCTAssertEqual(publisher.snapshot().updateCount, 0)
     }
 
-    func testBackgroundRefreshDuringBreakKeepsPreviouslyBookedPairings() async throws {
+    func testBackgroundRefreshDuringBreakKeepsPreviouslyBookedPhaseCards() async throws {
         let fixture = try shortBreakFixture()
         let publisher = RecordingLiveActivityPublisher()
         publisher.setActivities(fixture.activities)
@@ -605,11 +597,10 @@ final class LiveActivityControllerTests: XCTestCase {
         )
 
         let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.endCount, 0)
+        XCTAssertEqual(snapshot.endCount, 1)
         XCTAssertEqual(snapshot.requestCount, 0)
-        XCTAssertEqual(snapshot.updateCount, 1)
-        XCTAssertEqual(snapshot.activityIDs, fixture.activityIDs)
-        XCTAssertEqual(snapshot.publications.first?.content?.phase, .shortBreak)
+        XCTAssertEqual(snapshot.updateCount, 0)
+        XCTAssertEqual(snapshot.activityIDs, Array(fixture.activityIDs.dropFirst()))
     }
 
     func testActivationDoesNotRestoreSwipedAwayPausedCardAfterSuccessfulLaunch() async {
@@ -699,25 +690,18 @@ final class LiveActivityControllerTests: XCTestCase {
         )
 
         XCTAssertEqual(publisher.snapshot().requestCount, 8)
-        XCTAssertEqual(publisher.snapshot().publications.count, 9, "Launch requests the visible card; activation updates it and books seven future cards.")
+        XCTAssertEqual(publisher.snapshot().publications.count, 8, "Launch requests the visible card and activation books seven future cards without refreshing the visible card.")
         XCTAssertEqual(publisher.snapshot().publications.first?.content?.phase, .focus)
-        XCTAssertEqual(publisher.snapshot().publications.first?.content?.followUp, .phase(
-            phase: .shortBreak,
-            sessionIndex: 1,
-            phaseStart: schedule.boundaries[0].phaseEnd,
-            phaseEnd: schedule.boundaries[1].phaseEnd
-        ))
+        XCTAssertEqual(publisher.snapshot().publications.first?.content?.followUp, .complete)
         XCTAssertEqual(
-            publisher.snapshot().publications.dropFirst(2).compactMap { $0.content?.phase },
-            Array(stride(from: 2, to: schedule.boundaries.count, by: 2)
-                .map { schedule.boundaries[$0].phase }
-                .prefix(7))
+            publisher.snapshot().publications.dropFirst().compactMap { $0.content?.phase },
+            Array(schedule.boundaries.dropFirst().prefix(7).map(\.phase))
         )
     }
 
-    func testBookingRefusalRetriesOnceAndStopsForFirstThirdAndLastCards() async {
+    func testNonCapacityBookingRefusalLeavesCardsAndMakesPreviousCardCarryNextPhase() async throws {
         let now = Date.now
-        let rules = CycleRules(sessionsPerCycle: 12, autoStartBreaks: true, autoStartFocus: true)
+        let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
         let schedule = PhaseSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
@@ -725,37 +709,106 @@ final class LiveActivityControllerTests: XCTestCase {
             rules: rules,
             durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
         )
+        let currentRender = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
+        let currentCard = try XCTUnwrap(LiveActivityPlanner.plan(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: currentRender,
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries,
+            activities: [],
+            now: now
+        ).currentCard)
+        let publisher = RecordingLiveActivityPublisher(refusingRequestNumbers: [1])
+        publisher.setActivities([
+            LiveActivityActivitySnapshot(id: "visible", lifecycle: .active, card: currentCard)
+        ])
+        let controller = LiveActivityController(publisher: publisher)
 
-        for refusalRequestNumber in [2, 4, 8] {
-            let publisher = RecordingLiveActivityPublisher(
-                refusingRequestNumbers: [refusalRequestNumber, refusalRequestNumber + 1]
-            )
-            let retryWaiter = RecordingLiveActivityBookingRetryWaiter()
-            let controller = LiveActivityController(publisher: publisher, bookingRetryWaiter: retryWaiter)
-            let runningRender = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
-            await controller.reconcileOnLaunch(
-                phase: .focus,
-                sessionIndex: 1,
-                sessionsPerCycle: 12,
-                status: .running,
-                render: runningRender,
-                cycleRules: rules,
-                upcomingBoundaries: schedule.boundaries
-            )
-            await controller.reconcileWhenAppBecomesActive(
-                phase: .focus,
-                sessionIndex: 1,
-                sessionsPerCycle: 12,
-                render: runningRender,
-                cycleRules: rules,
-                upcomingBoundaries: schedule.boundaries
-            )
+        await controller.reconcileWhenAppBecomesActive(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: currentRender,
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries
+        )
 
-            XCTAssertEqual(publisher.snapshot().requestCount, refusalRequestNumber + 1)
-            XCTAssertEqual(publisher.snapshot().requestFailureCount, 2)
-            XCTAssertEqual(retryWaiter.waitCount, 1)
-            XCTAssertEqual(publisher.snapshot().activityCount, refusalRequestNumber - 1)
-        }
+        let snapshot = publisher.snapshot()
+        XCTAssertEqual(snapshot.requestFailureCount, 1)
+        XCTAssertEqual(snapshot.requestCount, 1, "A non-capacity refusal must not retry.")
+        XCTAssertEqual(snapshot.endCount, 0, "A non-capacity refusal must not cancel an existing card.")
+        XCTAssertEqual(snapshot.activityIDs, ["visible"])
+        XCTAssertEqual(snapshot.publications.last?.action, "update")
+        XCTAssertEqual(snapshot.publications.last?.content?.followUp, .phase(
+            phase: .shortBreak,
+            sessionIndex: 1,
+            phaseStart: schedule.boundaries[0].phaseEnd,
+            phaseEnd: schedule.boundaries[1].phaseEnd
+        ))
+    }
+
+    func testBackgroundReconciliationUpdatesLegacyPairedBookingWithoutCancellingIt() async throws {
+        let start = Date.now
+        let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
+        let schedule = PhaseSchedule(
+            startingPhase: .shortBreak,
+            sessionIndex: 1,
+            firstPhaseEnd: start.addingTimeInterval(60),
+            rules: rules,
+            durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
+        )
+        let currentRender = RenderState.running(phaseStart: start, phaseEnd: schedule.boundaries[0].phaseEnd)
+        let plannedCurrentCard = try XCTUnwrap(LiveActivityPlanner.plan(
+            phase: .shortBreak,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: currentRender,
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries,
+            activities: [],
+            now: start
+        ).currentCard)
+        let legacyPairedCard = LiveActivityCardPlan(
+            phase: .focus,
+            sessionIndex: 2,
+            sessionsPerCycle: 4,
+            render: .running(
+                phaseStart: schedule.boundaries[0].phaseEnd,
+                phaseEnd: schedule.boundaries[1].phaseEnd
+            ),
+            followUp: .phase(
+                phase: .shortBreak,
+                sessionIndex: 2,
+                phaseStart: schedule.boundaries[1].phaseEnd,
+                phaseEnd: schedule.boundaries[2].phaseEnd
+            ),
+            relevanceDate: schedule.boundaries[0].phaseEnd
+        )
+        let publisher = RecordingLiveActivityPublisher()
+        publisher.setActivities([
+            .init(id: "visible-break", lifecycle: .active, card: plannedCurrentCard),
+            .init(id: "legacy-booking", lifecycle: .pending, card: legacyPairedCard)
+        ])
+        let controller = LiveActivityController(publisher: publisher)
+
+        await controller.reconcileForBackgroundRefresh(
+            phase: .shortBreak,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: currentRender,
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries
+        )
+
+        let snapshot = publisher.snapshot()
+        XCTAssertEqual(snapshot.endCount, 0)
+        XCTAssertEqual(snapshot.requestCount, 0)
+        XCTAssertEqual(snapshot.updateCount, 1)
+        XCTAssertEqual(snapshot.activityIDs, ["visible-break", "legacy-booking"])
+        XCTAssertEqual(snapshot.publications.first?.content?.phase, .focus)
+        XCTAssertEqual(snapshot.publications.first?.content?.followUp, .complete)
     }
 
     func testPendingCurrentCardIsCancelledBeforeVisibleFallbackIsUpdated() async throws {
@@ -806,11 +859,11 @@ final class LiveActivityControllerTests: XCTestCase {
             upcomingBoundaries: schedule.boundaries
         )
 
-        XCTAssertEqual(publisher.snapshot().actions, ["end", "update", "request", "request"])
+        XCTAssertEqual(publisher.snapshot().actions, ["end", "update", "request", "request", "request", "request", "request"])
         XCTAssertEqual(publisher.snapshot().publications[0].action, "end")
         XCTAssertEqual(publisher.snapshot().publications[1].content?.sessionIndex, 2)
         XCTAssertEqual(cancellationWaiter.waitCount, 20)
-        XCTAssertEqual(publisher.snapshot().activityIDs.count, 3)
+        XCTAssertEqual(publisher.snapshot().activityIDs.count, 6)
     }
 
     func testVisibleActivityUpdatesBeforeUnrelatedBookedCardsAreCancelled() async throws {
@@ -903,9 +956,9 @@ final class LiveActivityControllerTests: XCTestCase {
             upcomingBoundaries: schedule.boundaries
         )
 
-        XCTAssertEqual(publisher.snapshot().actions.prefix(2), ["update", "end"])
-        XCTAssertEqual(publisher.snapshot().publications[0].content?.sessionIndex, 2)
-        XCTAssertEqual(publisher.snapshot().publications[1].content?.sessionIndex, 1)
+        XCTAssertEqual(publisher.snapshot().actions.prefix(2), ["end", "request"])
+        XCTAssertEqual(publisher.snapshot().publications[0].content?.sessionIndex, 1)
+        XCTAssertEqual(publisher.snapshot().publications[1].content?.sessionIndex, 2)
         XCTAssertEqual(cancellationWaiter.waitCount, 1)
         XCTAssertEqual(publisher.snapshot().activityIDs.first, "starting-current")
     }
@@ -933,7 +986,11 @@ final class LiveActivityControllerTests: XCTestCase {
         )
         let visibleFocus = try XCTUnwrap(focusPlan.currentCard)
         let bookedCards = focusPlan.futureCardsToBook.enumerated().map { index, card in
-            LiveActivityActivitySnapshot(id: "booked-\(index)", lifecycle: .pending, card: card)
+            LiveActivityActivitySnapshot(
+                id: "booked-\(index)",
+                lifecycle: index == 0 ? .active : .pending,
+                card: card
+            )
         }
         let activities = [
             LiveActivityActivitySnapshot(id: "visible-focus", lifecycle: .stale, card: visibleFocus)
@@ -1348,17 +1405,6 @@ nonisolated private final class RecordingLiveActivityCancellationWaiter: LiveAct
     func wait() async {
         lock.withLock { count += 1 }
         onWait()
-    }
-}
-
-nonisolated private final class RecordingLiveActivityBookingRetryWaiter: LiveActivityBookingRetryWaiting, @unchecked Sendable {
-    private let lock = NSLock()
-    private var count = 0
-
-    var waitCount: Int { lock.withLock { count } }
-
-    func waitBeforeRetry() async {
-        lock.withLock { count += 1 }
     }
 }
 

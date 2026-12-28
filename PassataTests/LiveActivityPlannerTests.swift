@@ -43,12 +43,11 @@ final class LiveActivityPlannerTests: XCTestCase {
 
                             XCTAssertEqual(plan.currentCard?.phase, phase)
                             XCTAssertEqual(plan.currentCard?.sessionIndex, session)
-                            let firstFutureBoundaryIndex = phase == .shortBreak ? 1 : 2
                             XCTAssertEqual(
                                 plan.futureCardsToBook.count,
                                 min(
                                     LiveActivityPlanner.maximumBookedCards,
-                                    max(0, (schedule.boundaries.count - firstFutureBoundaryIndex + 1) / 2)
+                                    max(0, schedule.boundaries.count - 1)
                                 )
                             )
                             XCTAssertEqual(plan.currentCard?.followUp, expectedFollowUp(
@@ -135,7 +134,10 @@ final class LiveActivityPlannerTests: XCTestCase {
         )
 
         XCTAssertEqual(LiveActivityPlanner.maximumBookedCards, 7)
-        XCTAssertEqual(runningPlan.futureCardsToBook.map(\.phase), [.focus, .focus, .focus])
+        XCTAssertEqual(
+            runningPlan.futureCardsToBook.map(\.phase),
+            [.shortBreak, .focus, .shortBreak, .focus, .shortBreak, .focus, .longBreak]
+        )
         XCTAssertEqual(runningPlan.visibleActivityID, "old")
         XCTAssertNil(idlePlan.currentCard)
         XCTAssertEqual(idlePlan.bookedCardsToCancel, ["pending"])
@@ -169,9 +171,7 @@ final class LiveActivityPlannerTests: XCTestCase {
         )
 
         XCTAssertEqual(plan.futureCardsToBook.count, 7)
-        let bookedBoundaries = stride(from: 2, to: schedule.boundaries.count, by: 2).prefix(7).map {
-            schedule.boundaries[$0]
-        }
+        let bookedBoundaries = Array(schedule.boundaries.dropFirst().prefix(7))
         XCTAssertEqual(plan.futureCardsToBook.map(\.phase), bookedBoundaries.map(\.phase))
         XCTAssertEqual(
             plan.futureCardsToBook.map(\.sessionIndex),
@@ -201,11 +201,11 @@ final class LiveActivityPlannerTests: XCTestCase {
         )
 
         let futureCard = try XCTUnwrap(plan.futureCardsToBook.first)
-        XCTAssertEqual(futureCard.phase, .focus)
-        XCTAssertEqual(futureCard.alertPhase, .shortBreak)
+        XCTAssertEqual(futureCard.phase, .shortBreak)
+        XCTAssertEqual(futureCard.alertPhase, .focus)
     }
 
-    func testPlannerKeepsTheExistingPairingWhenTheCurrentPhaseIsAShortBreak() throws {
+    func testPlannerReusesExistingPhaseOccurrencesWhenTheCurrentPhaseIsAShortBreak() throws {
         let focusStart = Date(timeIntervalSinceReferenceDate: 1_000)
         let breakStart = focusStart.addingTimeInterval(120)
         let now = breakStart.addingTimeInterval(10)
@@ -258,13 +258,61 @@ final class LiveActivityPlannerTests: XCTestCase {
         XCTAssertEqual(plan.bookedCardsToCancel, [])
         XCTAssertEqual(plan.activeCardsToEnd, [])
         XCTAssertEqual(plan.futureCardsToBook, [])
+        XCTAssertEqual(plan.bookedCardsToUpdate.count, 0)
         XCTAssertEqual(plan.currentCard?.phase, .shortBreak)
-        XCTAssertEqual(plan.currentCard?.followUp, .phase(
+        XCTAssertEqual(plan.currentCard?.followUp, .complete)
+    }
+
+    func testPlannerUpdatesLegacyTwoPhaseCardWithoutCancellingItsPhaseOccurrence() throws {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let rules = CycleRules(sessionsPerCycle: 4)
+        let schedule = PhaseSchedule(
+            startingPhase: .shortBreak,
+            sessionIndex: 1,
+            firstPhaseEnd: start.addingTimeInterval(60),
+            rules: rules,
+            durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
+        )
+        let secondFocus = LiveActivityCardPlan(
             phase: .focus,
             sessionIndex: 2,
-            phaseStart: breakStart.addingTimeInterval(60),
-            phaseEnd: breakStart.addingTimeInterval(180)
-        ))
+            sessionsPerCycle: 4,
+            render: .running(
+                phaseStart: schedule.boundaries[0].phaseEnd,
+                phaseEnd: schedule.boundaries[1].phaseEnd
+            ),
+            followUp: .phase(
+                phase: .shortBreak,
+                sessionIndex: 2,
+                phaseStart: schedule.boundaries[1].phaseEnd,
+                phaseEnd: schedule.boundaries[2].phaseEnd
+            ),
+            relevanceDate: schedule.boundaries[0].phaseEnd
+        )
+        let legacyActivity = LiveActivityActivitySnapshot(
+            id: "legacy-two-phase-focus",
+            lifecycle: .pending,
+            card: secondFocus
+        )
+
+        let plan = LiveActivityPlanner.plan(
+            phase: .shortBreak,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(phaseStart: start, phaseEnd: schedule.boundaries[0].phaseEnd),
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries,
+            activities: [legacyActivity],
+            now: start
+        )
+
+        XCTAssertEqual(plan.bookedCardsToCancel, [])
+        let update = try XCTUnwrap(plan.bookedCardsToUpdate.first)
+        XCTAssertEqual(update.activityID, legacyActivity.id)
+        XCTAssertEqual(update.card.phase, .focus)
+        XCTAssertEqual(update.card.sessionIndex, 2)
+        XCTAssertEqual(update.card.followUp, .complete)
+        XCTAssertFalse(plan.futureCardsToBook.contains { $0.phase == .focus && $0.sessionIndex == 2 })
     }
 
     private func runningCard(
@@ -303,14 +351,6 @@ final class LiveActivityPlannerTests: XCTestCase {
         rules: CycleRules,
         boundaries: [PhaseBoundary]
     ) -> PassataActivityFollowUp {
-        guard boundaries.count > 1 else {
-            return rules.endsCycle(after: phase, sessionIndex: session) ? .complete : .waiting
-        }
-        return .phase(
-            phase: boundaries[1].phase,
-            sessionIndex: boundaries[1].sessionIndex,
-            phaseStart: boundaries[0].phaseEnd,
-            phaseEnd: boundaries[1].phaseEnd
-        )
+        boundaries.count > 1 || rules.endsCycle(after: phase, sessionIndex: session) ? .complete : .waiting
     }
 }

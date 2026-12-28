@@ -5,38 +5,25 @@ protocol LiveActivityCancellationWaiting: Sendable {
     nonisolated func wait() async
 }
 
-protocol LiveActivityBookingRetryWaiting: Sendable {
-    nonisolated func waitBeforeRetry() async
-}
-
 nonisolated struct SystemLiveActivityCancellationWaiter: LiveActivityCancellationWaiting {
     func wait() async {
         try? await Task.sleep(for: .milliseconds(100))
     }
 }
 
-nonisolated struct SystemLiveActivityBookingRetryWaiter: LiveActivityBookingRetryWaiting {
-    func waitBeforeRetry() async {
-        try? await Task.sleep(for: .seconds(1))
-    }
-}
-
 actor LiveActivityController {
     private let publisher: any LiveActivityPublishing
     private let cancellationWaiter: any LiveActivityCancellationWaiting
-    private let bookingRetryWaiter: any LiveActivityBookingRetryWaiting
     private let logger = Logger(subsystem: "app.passata.Passata", category: "live-activity")
     private let relay = StateChangeRelay<LiveActivityControllerEvent>()
     private var launchVisibleCardRequestWasRefused = false
 
     init(
         publisher: any LiveActivityPublishing = SystemLiveActivityPublisher(),
-        cancellationWaiter: any LiveActivityCancellationWaiting = SystemLiveActivityCancellationWaiter(),
-        bookingRetryWaiter: any LiveActivityBookingRetryWaiting = SystemLiveActivityBookingRetryWaiter()
+        cancellationWaiter: any LiveActivityCancellationWaiting = SystemLiveActivityCancellationWaiter()
     ) {
         self.publisher = publisher
         self.cancellationWaiter = cancellationWaiter
-        self.bookingRetryWaiter = bookingRetryWaiter
         let relay = relay
         Task { [weak self] in
             for await event in relay.events {
@@ -288,6 +275,12 @@ actor LiveActivityController {
             )
         }
 
+        for update in plan.bookedCardsToUpdate {
+            if await publisher.update(activityID: update.activityID, card: update.card) {
+                log(action: "updated booked", card: update.card)
+            }
+        }
+
         guard let currentCard = plan.currentCard else {
             if isInitialLaunch { launchVisibleCardRequestWasRefused = false }
             await endActivities(plan.activeCardsToEnd, from: currentActivities)
@@ -318,7 +311,7 @@ actor LiveActivityController {
             }
         } else {
             if mayCreateVisibleCard {
-                visibleCardIsReady = await request(currentCard, retryAfterRefusal: false)
+                visibleCardIsReady = await request(currentCard) == nil
                 if visibleCardIsReady {
                     launchVisibleCardRequestWasRefused = false
                 } else if isInitialLaunch {
@@ -334,7 +327,10 @@ actor LiveActivityController {
         await endActivities(plan.activeCardsToEnd, from: currentActivities)
         guard mayBookMissingCards else { return }
         for futureCard in plan.futureCardsToBook {
-            guard await request(futureCard, retryAfterRefusal: true) else { break }
+            guard let refusal = await request(futureCard) else { continue }
+            logger.error("activity booking stopped after refusal code=\((refusal as NSError).code, privacy: .public)")
+            await letVisibleCardCarry(futureCard)
+            break
         }
     }
 
@@ -423,21 +419,35 @@ actor LiveActivityController {
         }
     }
 
-    @discardableResult
-    private func request(_ card: LiveActivityCardPlan, retryAfterRefusal: Bool) async -> Bool {
-        let attemptCount = retryAfterRefusal ? 2 : 1
-        for attempt in 0..<attemptCount {
-            do {
-                _ = try publisher.request(card)
-                log(action: card.relevanceDate > .now ? "booked" : "requested", card: card)
-                return true
-            } catch {
-                logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
-                guard retryAfterRefusal, attempt == 0 else { return false }
-                await bookingRetryWaiter.waitBeforeRetry()
-            }
+    private func request(_ card: LiveActivityCardPlan) async -> Error? {
+        do {
+            _ = try publisher.request(card)
+            log(action: card.relevanceDate > .now ? "booked" : "requested", card: card)
+            return nil
+        } catch {
+            logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
+            return error
         }
-        return false
+    }
+
+    private func letVisibleCardCarry(_ failedCard: LiveActivityCardPlan) async {
+        guard case .running(_, let phaseEnd) = failedCard.render else { return }
+        let activities = await publisher.activities()
+        guard let precedingActivity = activities
+            .filter({
+                guard let staleDate = $0.card.staleDate else { return false }
+                return abs(staleDate.timeIntervalSince(failedCard.relevanceDate)) <= 0.5
+            })
+            .max(by: { $0.card.relevanceDate < $1.card.relevanceDate }) else { return }
+        let fallback = precedingActivity.card.carrying(.phase(
+            phase: failedCard.phase,
+            sessionIndex: failedCard.sessionIndex,
+            phaseStart: failedCard.relevanceDate,
+            phaseEnd: phaseEnd
+        ))
+        if await publisher.update(activityID: precedingActivity.id, card: fallback) {
+            log(action: "carrying refused phase", card: fallback)
+        }
     }
 
     private func log(activities: [LiveActivityActivitySnapshot], context: String) {

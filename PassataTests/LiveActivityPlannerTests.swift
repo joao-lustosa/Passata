@@ -179,6 +179,32 @@ final class LiveActivityPlannerTests: XCTestCase {
         )
     }
 
+    func testBookedCardAlertDescribesThePhaseThatJustEnded() throws {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let rules = CycleRules(sessionsPerCycle: 2)
+        let schedule = PhaseSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: start.addingTimeInterval(30),
+            rules: rules,
+            durations: PhaseDurations(focusSeconds: 30, shortBreakSeconds: 10, longBreakSeconds: 20)
+        )
+        let plan = LiveActivityPlanner.plan(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 2,
+            render: .running(phaseStart: start, phaseEnd: start.addingTimeInterval(30)),
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries,
+            activities: [],
+            now: start
+        )
+
+        let futureCard = try XCTUnwrap(plan.futureCardsToBook.first)
+        XCTAssertEqual(futureCard.phase, .focus)
+        XCTAssertEqual(futureCard.alertPhase, .shortBreak)
+    }
+
     func testPlannerKeepsTheExistingPairingWhenTheCurrentPhaseIsAShortBreak() throws {
         let focusStart = Date(timeIntervalSinceReferenceDate: 1_000)
         let breakStart = focusStart.addingTimeInterval(120)

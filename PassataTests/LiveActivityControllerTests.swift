@@ -210,6 +210,59 @@ final class LiveActivityControllerTests: XCTestCase {
         ])
     }
 
+    func testBookedActivityAlertIsIndependentOfNotificationChoices() async {
+        let start = Date(timeIntervalSinceReferenceDate: 100)
+        let rules = CycleRules(sessionsPerCycle: 2)
+        let schedule = PhaseSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: start.addingTimeInterval(30),
+            rules: rules,
+            durations: PhaseDurations(focusSeconds: 30, shortBreakSeconds: 10, longBreakSeconds: 20)
+        )
+        let running = RenderState.running(phaseStart: start, phaseEnd: start.addingTimeInterval(30))
+        let categories: [PhaseNotificationKind] = [.focus, .breakCompletion, .cycle]
+
+        for mask in 0..<8 {
+            var choices = PhaseNotificationChoices()
+            for (index, category) in categories.enumerated() {
+                choices.setEnabled(mask & (1 << index) != 0, for: category)
+            }
+            let publisher = RecordingLiveActivityPublisher()
+            let liveActivityController = LiveActivityController(publisher: publisher)
+            let notifier = RecordingPhaseCompletionNotifier()
+            let notificationController = PhaseCompletionController(notifier: notifier)
+
+            liveActivityController.submit(
+                phase: .focus,
+                sessionIndex: 1,
+                sessionsPerCycle: 2,
+                render: running,
+                kind: .started,
+                continuesAutomatically: true,
+                cycleRules: rules,
+                upcomingBoundaries: schedule.boundaries
+            )
+            notificationController.submit(
+                phase: .focus,
+                sessionIndex: 1,
+                sessionsPerCycle: 2,
+                render: running,
+                kind: .started,
+                continuesAutomatically: true,
+                upcomingBoundaries: schedule.boundaries,
+                cycleRules: rules,
+                notificationChoices: choices
+            )
+
+            await liveActivityController.flush()
+            await notificationController.flush()
+
+            XCTAssertEqual(publisher.snapshot().requestedAlertPhases, [nil, .shortBreak], "mask=\(mask)")
+            XCTAssertEqual(notifier.snapshot().scheduledChains.first?.2, choices, "mask=\(mask)")
+        }
+    }
+
     func testQueuedLaunchReconciliationCannotOverwriteLaterPause() async throws {
         let publisher = RecordingLiveActivityPublisher(active: true)
         publisher.suspendNextHasActiveLookup()
@@ -1327,6 +1380,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
         let activeLookupCount: Int
         let activityCount: Int
         let activityIDs: [String]
+        let requestedAlertPhases: [Phase?]
         let actions: [String]
         let publications: [Publication]
     }
@@ -1339,6 +1393,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     private var endCount = 0
     private var activities: [LiveActivityActivitySnapshot] = []
     private var nextIdentifier = 0
+    private var requestedAlertPhases: [Phase?] = []
     private var actions: [String] = []
     private var publications: [Publication] = []
     private var failNextRequest: Bool
@@ -1434,6 +1489,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
                 activeLookupCount: activeLookupCount,
                 activityCount: activities.count,
                 activityIDs: activities.map(\.id),
+                requestedAlertPhases: requestedAlertPhases,
                 actions: actions,
                 publications: publications
             )
@@ -1478,6 +1534,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
         try lock.withLock {
             requestCount += 1
             actions.append("request")
+            requestedAlertPhases.append(card.alertPhase)
             let content = Self.content(for: card)
             let staleDate = card.staleDate
             publications.append(.init(action: "request", content: content, staleDate: staleDate))

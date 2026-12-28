@@ -48,7 +48,7 @@ nonisolated final class SystemLiveActivityPublisher: LiveActivityPublishing {
                 attributes: PassataActivityAttributes(),
                 content: Self.content(for: card),
                 style: .standard,
-                alertConfiguration: Self.alert(for: card.phase),
+                alertConfiguration: Self.alert(for: card.alertPhase ?? card.phase),
                 start: card.relevanceDate
             )
         } else {

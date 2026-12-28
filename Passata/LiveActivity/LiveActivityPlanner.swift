@@ -13,6 +13,25 @@ nonisolated struct LiveActivityCardPlan: Equatable, Sendable {
     let render: RenderState
     let followUp: PassataActivityFollowUp?
     let relevanceDate: Date
+    let alertPhase: Phase?
+
+    init(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        followUp: PassataActivityFollowUp?,
+        relevanceDate: Date,
+        alertPhase: Phase? = nil
+    ) {
+        self.phase = phase
+        self.sessionIndex = sessionIndex
+        self.sessionsPerCycle = sessionsPerCycle
+        self.render = render
+        self.followUp = followUp
+        self.relevanceDate = relevanceDate
+        self.alertPhase = alertPhase
+    }
 
     var staleDate: Date? {
         guard case .running(_, let phaseEnd) = render else { return nil }
@@ -185,7 +204,8 @@ nonisolated enum LiveActivityPlanner {
                     rules: cycleRules,
                     boundaries: upcomingBoundaries
                 ),
-                relevanceDate: phaseStart
+                relevanceDate: phaseStart,
+                alertPhase: upcomingBoundaries[index - 1].phase
             )
         }
     }

@@ -18,7 +18,7 @@ Build and run the same tests on an available iOS Simulator:
 xcodebuild -scheme Passata -destination 'platform=iOS Simulator,name=<available iPhone>' -only-testing:PassataTests build test
 ```
 
-The shared schemes are `Passata` and `PassataWidgetExtension`. `PassataTests` is the unit-test target, not a framework-free target: some tests import SwiftUI or ActivityKit, while `TimerEngine` itself has no UI framework dependency. The reliable CI signal is `PassataTests` on both platforms. The headless macOS job runs on Xcode 26.6; the iOS job uses Xcode 27. `PassataUITests` may not bootstrap in headless environments, so do not treat a UI-test host failure as a unit-test failure.
+The only shared scheme is `Passata`; it builds the app and embedded widget extension. `PassataTests` is the unit-test target, not a framework-free target: some tests import SwiftUI or ActivityKit, while `TimerEngine` itself has no UI framework dependency. The reliable CI signal is `PassataTests` on both platforms. The headless macOS job runs on Xcode 26.6; the iOS job uses Xcode 27. `PassataUITests` may not bootstrap in headless environments, so do not treat a UI-test host failure as a unit-test failure.
 
 Use a task-owned `-derivedDataPath` for isolated verification and remove it after the run. Check the simulator list before selecting a destination. Prefer restarting a single simulator over the whole CoreSimulatorService.
 

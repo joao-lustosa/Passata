@@ -83,3 +83,14 @@ func whitePrimaryControlIconMeetsContrastOnClearGlass() {
         }
     }
 }
+
+@Test(arguments: [ColorScheme.light, .dark])
+@MainActor
+func durationValidationMessageMeetsContrastOnEveryPhaseBackground(scheme: ColorScheme) {
+    for phase in [Phase.focus, .shortBreak, .longBreak] {
+        #expect(
+            contrast(PassataPalette.durationValidationText, on: PassataPalette.colours(for: phase).background, scheme: scheme) >= 4.5,
+            "The duration validation message must remain readable on the \(phase) background."
+        )
+    }
+}

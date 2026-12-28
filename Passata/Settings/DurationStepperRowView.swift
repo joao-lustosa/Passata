@@ -26,7 +26,7 @@ struct DurationStepperRowView: View {
             if let validationError {
                 Text(validationError)
                     .font(.footnote)
-                    .foregroundStyle(PassataPalette.accent(for: .focus))
+                    .foregroundStyle(PassataPalette.durationValidationText)
                     .padding(.horizontal, 16)
                     .padding(.bottom, 8)
                     .accessibilityLabel(Text("Invalid \(Text(label)) value. \(validationError)"))

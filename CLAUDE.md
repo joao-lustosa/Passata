@@ -2,11 +2,11 @@
 
 ## Project
 
-Passata is a native SwiftUI Pomodoro timer for iOS and macOS. It uses Swift 6 language mode and has no external package dependencies. The app and widget deployment target is iOS/macOS 26.5.
+Passata is a native SwiftUI Pomodoro timer for iOS and macOS. It uses Swift 6 language mode and has no external package dependencies. The app targets iOS and macOS 26.5; the Live Activity widget extension is iOS-only.
 
 ## Build and test
 
-Build and run the framework-free unit test target on macOS:
+Build and run the unit test target on macOS:
 
 ```sh
 xcodebuild -scheme Passata -destination 'platform=macOS' -only-testing:PassataTests build test
@@ -18,13 +18,13 @@ Build and run the same tests on an available iOS Simulator:
 xcodebuild -scheme Passata -destination 'platform=iOS Simulator,name=<available iPhone>' -only-testing:PassataTests build test
 ```
 
-The shared schemes are `Passata` and `PassataWidgetExtension`. The reliable CI signal is `PassataTests` on both platforms. The headless macOS job runs on Xcode 26.6; the iOS job uses Xcode 27. `PassataUITests` may not bootstrap in headless environments, so do not treat a UI-test host failure as a unit-test failure.
+The shared schemes are `Passata` and `PassataWidgetExtension`. `PassataTests` is the unit-test target, not a framework-free target: some tests import SwiftUI or ActivityKit, while `TimerEngine` itself has no UI framework dependency. The reliable CI signal is `PassataTests` on both platforms. The headless macOS job runs on Xcode 26.6; the iOS job uses Xcode 27. `PassataUITests` may not bootstrap in headless environments, so do not treat a UI-test host failure as a unit-test failure.
 
-Use a task-owned `-derivedDataPath` for isolated verification and remove it after the run. Check the simulator list before selecting a destination; do not restart CoreSimulatorService to work around a failed simulator connection.
+Use a task-owned `-derivedDataPath` for isolated verification and remove it after the run. Check the simulator list before selecting a destination. Prefer restarting a single simulator over the whole CoreSimulatorService.
 
 ## Architecture
 
-**Composition root and application lifecycle.** `Passata/App/PassataApp.swift` composes `TimerRuntime`, the settings store and platform services. `Passata/App/AppDelegate.swift` keeps the macOS app alive after its window closes. A one-second main-actor task in the app root keeps timer completion and observable state current when the macOS window and menu popover are closed. On macOS, keep the primary scene as a single `Window`, not a `WindowGroup`; `openWindow(id:)` should refocus the existing window. `MenuBarExtra` and the app delegate's keep-running behavior let the timer continue after that window closes.
+**Composition root and application lifecycle.** `Passata/App/PassataApp.swift` creates `TimerRuntime` and the screen-awake controller. `TimerRuntime` creates the settings store, timer engine and controllers. `Passata/App/AppDelegate.swift` keeps the macOS app alive after its window closes. A one-second main-actor task in the app root keeps timer completion and observable state current when the macOS window and menu popover are closed. On macOS, keep the primary scene as a single `Window`, not a `WindowGroup`; `openWindow(id:)` should refocus the existing window. `MenuBarExtra` and the app delegate's keep-running behavior let the timer continue after that window closes.
 
 **Timer domain.** `Passata/Timer/TimerEngine.swift` is the observable timer state machine. It has no SwiftUI or platform UI dependency; time, durations, persistence and auto-advance delay are injected through small protocols. Running phases are anchored to an end date, so remaining time is recomputed after sleep or backgrounding. `TimerRunState` makes legal run states explicit.
 

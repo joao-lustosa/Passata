@@ -11,11 +11,15 @@ final class LocalizationVisualCheckTests: XCTestCase {
                 session: "Sessão",
                 look: "Visual",
                 sound: "Som",
+                notifications: "Notificações",
+                focusEnd: "Fim do foco",
+                breakEnd: "Fim do intervalo",
+                cycleEnd: "Fim do ciclo",
                 focus: "Durante o foco",
                 focusOption: "Foco",
                 shortBreak: "Pausa curta",
                 motion: "Animação do fundo",
-                haptics: "Resposta tátil",
+                haptics: "Vibração",
                 keepAwake: "Manter tela ativa"
             )
         )
@@ -30,6 +34,10 @@ final class LocalizationVisualCheckTests: XCTestCase {
                 session: "セッション",
                 look: "外観",
                 sound: "サウンド",
+                notifications: "通知",
+                focusEnd: "集中時間の終了",
+                breakEnd: "休憩の終了",
+                cycleEnd: "サイクルの終了",
                 focus: "集中中",
                 focusOption: "集中",
                 shortBreak: "短い休憩",
@@ -61,6 +69,12 @@ final class LocalizationVisualCheckTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Fokus"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Kurze Pause"].exists)
         attachScreenshot(of: app, named: "German session settings at largest text")
+        returnToSettingsRoot(in: app)
+        openSettingsPage("Mitteilungen", in: app)
+        XCTAssertTrue(app.switches["Ende der Fokusphase"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches["Ende der Pause"].exists)
+        XCTAssertTrue(app.switches["Ende des Zyklus"].exists)
+        attachScreenshot(of: app, named: "German notification settings at largest text")
     }
 
     private func attachScreenshot(of app: XCUIApplication, named name: String) {
@@ -102,6 +116,13 @@ final class LocalizationVisualCheckTests: XCTestCase {
         openSettingsPage(labels.focus, in: app)
         XCTAssertTrue(app.switches[labels.keepAwake].waitForExistence(timeout: 5))
         attachScreenshot(of: app, named: "\(language) focus settings")
+        returnToSettingsRoot(in: app)
+
+        openSettingsPage(labels.notifications, in: app)
+        XCTAssertTrue(app.switches[labels.focusEnd].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.switches[labels.breakEnd].exists)
+        XCTAssertTrue(app.switches[labels.cycleEnd].exists)
+        attachScreenshot(of: app, named: "\(language) notification settings")
         app.terminate()
     }
 
@@ -123,6 +144,10 @@ private struct LocalizedScreenLabels {
     let session: String
     let look: String
     let sound: String
+    let notifications: String
+    let focusEnd: String
+    let breakEnd: String
+    let cycleEnd: String
     let focus: String
     let focusOption: String
     let shortBreak: String

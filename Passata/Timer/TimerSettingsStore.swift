@@ -36,6 +36,7 @@ enum DurationChangeRule {
 @Observable final class TimerSettingsStore: DurationProviding {
     private(set) var settings: TimerSettings
     private(set) var pendingDurationChange: PendingDurationChange?
+    var onNotificationChoicesChanged: ((PhaseNotificationChoices) -> Void)?
     // The composition root creates the store before TimerEngine, then assigns this reference.
     weak var engine: TimerEngine?
 
@@ -125,8 +126,10 @@ enum DurationChangeRule {
             return
         }
 
+        let previousNotificationChoices = settings.notificationChoices
         settings = defaults
         persistAndReanchor(syncIdlePhase: engine?.phase, decision: decision)
+        notifyIfNotificationChoicesChanged(from: previousNotificationChoices)
     }
 
     func resolvePendingDurationChange(restartCurrentPhase: Bool) {
@@ -141,10 +144,12 @@ enum DurationChangeRule {
                 decision: decision
             )
         }
+        let previousNotificationChoices = settings.notificationChoices
         var updated = settings
         pending.apply(&updated)
         settings = updated
         persister.save(settings)
+        notifyIfNotificationChoicesChanged(from: previousNotificationChoices)
         updateEngineAfterDurationChange(for: pending.phase, decision: decision)
         pendingDurationChange = nil
     }
@@ -166,6 +171,14 @@ enum DurationChangeRule {
     func toggleRespectSilentMode() {
         settings.respectSilentMode.toggle()
         persister.save(settings)
+    }
+
+    func setNotificationsEnabled(_ enabled: Bool, for kind: PhaseNotificationKind) {
+        guard settings.notificationChoices.isEnabled(for: kind) != enabled else { return }
+        let previousChoices = settings.notificationChoices
+        settings.notificationChoices.setEnabled(enabled, for: kind)
+        persister.save(settings)
+        notifyIfNotificationChoicesChanged(from: previousChoices)
     }
 
     func toggleAutoStartBreaks() {
@@ -193,6 +206,11 @@ enum DurationChangeRule {
         guard settings.keepScreenAwake != enabled else { return }
         settings.keepScreenAwake = enabled
         persister.save(settings)
+    }
+
+    private func notifyIfNotificationChoicesChanged(from previousChoices: PhaseNotificationChoices) {
+        guard settings.notificationChoices != previousChoices else { return }
+        onNotificationChoicesChanged?(settings.notificationChoices)
     }
 
     private func persistCycleRuleChange() {

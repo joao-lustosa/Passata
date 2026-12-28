@@ -40,6 +40,17 @@ func germanSessionCountCatalogUsesSingularAndPluralWording() throws {
     #expect(values["{count} sessions"] == "{count} Sitzungen")
 }
 
+@Test
+func simplifiedChineseCycleNotificationsUseTheExistingCycleTerm() throws {
+    let appBundle = try #require(Bundle(identifier: "app.passata.Passata"))
+    let values = try localizedStrings(in: appBundle, language: "zh-Hans")
+
+    #expect(values["Cycle complete"] == "循环已完成")
+    #expect(values["End of cycle"] == "循环结束")
+    #expect(values["Your cycle is complete. Take a moment before starting again."] ==
+            "本轮循环已完成。重新开始前请稍作休息。")
+}
+
 private func localizedStrings(in bundle: Bundle, language: String) throws -> [String: String] {
     let fileURL = try #require(
         bundle.url(forResource: "Localizable", withExtension: "strings", subdirectory: "\(language).lproj"),

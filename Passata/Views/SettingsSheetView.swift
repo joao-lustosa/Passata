@@ -32,6 +32,12 @@ struct SettingsSheetView: View {
                         destination: SoundSettingsView(store: store)
                     )
                     SettingsGroupLink(
+                        title: "Notifications",
+                        summary: Text("Choose which phase completions can notify you"),
+                        symbol: "bell.badge",
+                        destination: NotificationSettingsView(store: store)
+                    )
+                    SettingsGroupLink(
                         title: "While you focus",
                         summary: store.settings.keepScreenAwake
                             ? Text("Screen stays awake while running")
@@ -483,6 +489,55 @@ private struct SoundSettingsView: View {
         Binding(get: { store.settings.respectSilentMode }, set: { _ in store.toggleRespectSilentMode() })
     }
     #endif
+}
+
+private struct NotificationSettingsView: View {
+    let store: TimerSettingsStore
+
+    var body: some View {
+        SettingsDetailPage(title: "Notifications", store: store) {
+            SettingsCard {
+                ToggleRowView(label: "End of focus", isOn: focusBinding)
+                SettingsRowDivider()
+                ToggleRowView(label: "End of break", isOn: breakBinding)
+                SettingsRowDivider()
+                ToggleRowView(label: "End of cycle", isOn: cycleBinding)
+            }
+            Text("Choose which phase completions can notify you")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.7))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+            #if os(iOS)
+            Text("The Live Activity still updates silently when a phase changes.")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.7))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+            #endif
+        }
+    }
+
+    private var focusBinding: Binding<Bool> {
+        Binding(
+            get: { store.settings.notificationChoices.focus },
+            set: { store.setNotificationsEnabled($0, for: .focus) }
+        )
+    }
+
+    private var breakBinding: Binding<Bool> {
+        Binding(
+            get: { store.settings.notificationChoices.breakCompletion },
+            set: { store.setNotificationsEnabled($0, for: .breakCompletion) }
+        )
+    }
+
+    private var cycleBinding: Binding<Bool> {
+        Binding(
+            get: { store.settings.notificationChoices.cycle },
+            set: { store.setNotificationsEnabled($0, for: .cycle) }
+        )
+    }
 }
 
 private struct FocusSettingsView: View {

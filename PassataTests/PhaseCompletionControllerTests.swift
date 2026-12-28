@@ -4,6 +4,131 @@ import XCTest
 
 @MainActor
 final class PhaseCompletionControllerTests: XCTestCase {
+    func testUnansweredAuthorizationPromptDoesNotBlockPauseOrFlush() async {
+        let notifier = RecordingPhaseCompletionNotifier()
+        notifier.requireAuthorizationAndSuspendPrompt()
+        let controller = PhaseCompletionController(notifier: notifier)
+        let deadline = Date(timeIntervalSinceReferenceDate: 220)
+        let running = RenderState.running(
+            phaseStart: Date(timeIntervalSinceReferenceDate: 100),
+            phaseEnd: deadline
+        )
+        let paused = RenderState.paused(remainingSeconds: 60, phaseDurationSeconds: 120)
+
+        controller.submit(
+            state: notificationSyncState(phase: .focus, sessionIndex: 1, render: running, cycleRules: CycleRules(sessionsPerCycle: 4), upcomingBoundaries: [PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: deadline)]),
+            kind: .started
+        )
+        await waitForSuspendedFakeOperation { notifier.snapshot().authorizationSuspended }
+        controller.submit(
+            state: notificationSyncState(phase: .focus, sessionIndex: 1, render: paused, cycleRules: CycleRules(sessionsPerCycle: 4), upcomingBoundaries: []),
+            kind: .paused
+        )
+
+        var pauseFlushCompleted = false
+        let flushTask = Task {
+            await controller.flush()
+            pauseFlushCompleted = true
+        }
+        for _ in 0..<20 { await Task.yield() }
+        let didFlushWhilePromptWasOpen = pauseFlushCompleted
+
+        await flushTask.value
+        notifier.resumeAuthorizationPrompt(granted: true)
+        await waitForSuspendedFakeOperation { notifier.snapshot().authorizationCompleted }
+        await controller.flush()
+
+        XCTAssertTrue(didFlushWhilePromptWasOpen, "A permission prompt must not hold the controller's event consumer while Pause is queued.")
+        XCTAssertEqual(notifier.snapshot().actions, [.cancel])
+    }
+
+    func testUnansweredAuthorizationPromptUsesOnlyLatestResumedSchedule() async {
+        let notifier = RecordingPhaseCompletionNotifier()
+        notifier.requireAuthorizationAndSuspendPrompt()
+        let controller = PhaseCompletionController(notifier: notifier)
+        let initialDeadline = Date(timeIntervalSinceReferenceDate: 220)
+        let resumedDeadline = Date(timeIntervalSinceReferenceDate: 360)
+
+        controller.submit(
+            state: notificationSyncState(
+                phase: .focus,
+                sessionIndex: 1,
+                render: .running(phaseStart: Date(timeIntervalSinceReferenceDate: 100), phaseEnd: initialDeadline),
+                cycleRules: CycleRules(sessionsPerCycle: 4),
+                upcomingBoundaries: [PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: initialDeadline)]
+            ),
+            kind: .started
+        )
+        await waitForSuspendedFakeOperation { notifier.snapshot().authorizationSuspended }
+        controller.submit(
+            state: notificationSyncState(phase: .focus, sessionIndex: 1, render: .paused(remainingSeconds: 60, phaseDurationSeconds: 120), cycleRules: CycleRules(sessionsPerCycle: 4), upcomingBoundaries: []),
+            kind: .paused
+        )
+        controller.submit(
+            state: notificationSyncState(
+                phase: .focus,
+                sessionIndex: 1,
+                render: .running(phaseStart: Date(timeIntervalSinceReferenceDate: 240), phaseEnd: resumedDeadline),
+                cycleRules: CycleRules(sessionsPerCycle: 4),
+                upcomingBoundaries: [PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: resumedDeadline)]
+            ),
+            kind: .resumed
+        )
+        await controller.flush()
+
+        notifier.resumeAuthorizationPrompt(granted: true)
+        await waitForSuspendedFakeOperation { notifier.snapshot().authorizationCompleted }
+        await controller.flush()
+
+        let snapshot = notifier.snapshot()
+        XCTAssertEqual(snapshot.authorizationRequestCount, 1)
+        XCTAssertEqual(snapshot.scheduledDeadlines, [resumedDeadline])
+        XCTAssertEqual(snapshot.actions, [.cancel, .schedule(phase: .focus, deadline: resumedDeadline)])
+    }
+
+    func testTurningChoicesOffWhileAuthorizationPromptIsOpenSchedulesNothing() async {
+        let notifier = RecordingPhaseCompletionNotifier()
+        notifier.requireAuthorizationAndSuspendPrompt()
+        let controller = PhaseCompletionController(notifier: notifier)
+        let deadline = Date(timeIntervalSinceReferenceDate: 220)
+        controller.submit(
+            state: notificationSyncState(phase: .focus, sessionIndex: 1, render: .running(phaseStart: Date(timeIntervalSinceReferenceDate: 100), phaseEnd: deadline), cycleRules: CycleRules(sessionsPerCycle: 4), upcomingBoundaries: [PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: deadline)]),
+            kind: .started
+        )
+        await waitForSuspendedFakeOperation { notifier.snapshot().authorizationSuspended }
+        var choices = PhaseNotificationChoices()
+        choices.focus = false
+        choices.breakCompletion = false
+        choices.cycle = false
+        controller.updateNotificationChoices(choices)
+        await controller.flush()
+
+        notifier.resumeAuthorizationPrompt(granted: true)
+        await waitForSuspendedFakeOperation { notifier.snapshot().authorizationCompleted }
+        await controller.flush()
+
+        XCTAssertEqual(notifier.snapshot().authorizationRequestCount, 1)
+        XCTAssertTrue(notifier.snapshot().scheduledDeadlines.isEmpty)
+    }
+
+    func testDeniedAuthorizationPromptSchedulesNothing() async {
+        let notifier = RecordingPhaseCompletionNotifier()
+        notifier.requireAuthorizationAndSuspendPrompt()
+        let controller = PhaseCompletionController(notifier: notifier)
+        let deadline = Date(timeIntervalSinceReferenceDate: 220)
+        controller.submit(
+            state: notificationSyncState(phase: .focus, sessionIndex: 1, render: .running(phaseStart: Date(timeIntervalSinceReferenceDate: 100), phaseEnd: deadline), cycleRules: CycleRules(sessionsPerCycle: 4), upcomingBoundaries: [PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: deadline)]),
+            kind: .started
+        )
+        await waitForSuspendedFakeOperation { notifier.snapshot().authorizationSuspended }
+        notifier.resumeAuthorizationPrompt(granted: false)
+        await waitForSuspendedFakeOperation { notifier.snapshot().authorizationCompleted }
+        await controller.flush()
+
+        XCTAssertEqual(notifier.snapshot().authorizationRequestCount, 1)
+        XCTAssertTrue(notifier.snapshot().scheduledDeadlines.isEmpty)
+    }
+
     func testFlushWaitsUntilPreviouslySubmittedNotificationScheduleFinishes() async {
         let notifier = RecordingPhaseCompletionNotifier()
         notifier.suspendNextSchedule()
@@ -268,6 +393,9 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
         let scheduledDeadlines: [Date]
         let actions: [Action]
         let scheduledChains: [([PhaseBoundary], CycleRules, PhaseNotificationChoices)]
+        let authorizationRequestCount: Int
+        let authorizationSuspended: Bool
+        let authorizationCompleted: Bool
     }
 
     private let lock = NSLock()
@@ -280,6 +408,13 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
     private var shouldSuspendNextSchedule = false
     private var scheduleSuspended = false
     private var suspendedSchedule: CheckedContinuation<Void, Never>?
+    private var authorizationRequired = false
+    private var authorized = true
+    private var shouldSuspendAuthorization = false
+    private var authorizationSuspended = false
+    private var authorizationCompleted = false
+    private var authorizationRequestCount = 0
+    private var suspendedAuthorization: CheckedContinuation<Bool, Never>?
 
     func suspendNextSchedule() {
         lock.withLock { shouldSuspendNextSchedule = true }
@@ -296,6 +431,25 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
         continuation?.resume()
     }
 
+    func requireAuthorizationAndSuspendPrompt() {
+        lock.withLock {
+            authorizationRequired = true
+            authorized = false
+            shouldSuspendAuthorization = true
+        }
+    }
+
+    func resumeAuthorizationPrompt(granted: Bool) {
+        let continuation = lock.withLock {
+            defer {
+                suspendedAuthorization = nil
+                authorizationSuspended = false
+            }
+            return suspendedAuthorization
+        }
+        continuation?.resume(returning: granted)
+    }
+
     func snapshot() -> Snapshot {
         lock.withLock {
             Snapshot(
@@ -305,7 +459,10 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
                 scheduledPhases: scheduledPhases,
                 scheduledDeadlines: scheduledDeadlines,
                 actions: actions,
-                scheduledChains: scheduledChains
+                scheduledChains: scheduledChains,
+                authorizationRequestCount: authorizationRequestCount,
+                authorizationSuspended: authorizationSuspended,
+                authorizationCompleted: authorizationCompleted
             )
         }
     }
@@ -314,7 +471,15 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
         _ boundaries: [PhaseBoundary],
         cycleRules: CycleRules,
         choices: PhaseNotificationChoices
-    ) async {
+    ) async -> PhaseCompletionScheduleResult {
+        lock.withLock { scheduledChains.append((boundaries, cycleRules, choices)) }
+        let selectedBoundaries = boundaries.filter { boundary in
+            choices.isEnabled(for: PhaseNotificationKind.forCompletedBoundary(boundary, cycleRules: cycleRules))
+        }
+        guard !selectedBoundaries.isEmpty else { return .completed }
+        let needsAuthorization = lock.withLock { authorizationRequired && !authorized }
+        if needsAuthorization { return .authorizationRequired }
+
         let shouldSuspend = lock.withLock {
             let shouldSuspend = shouldSuspendNextSchedule
             shouldSuspendNextSchedule = false
@@ -329,14 +494,37 @@ nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletio
             }
         }
         lock.withLock {
-            scheduledChains.append((boundaries, cycleRules, choices))
-            for boundary in boundaries {
+            for boundary in selectedBoundaries {
                 scheduleCount += 1
                 scheduledPhases.append(boundary.phase)
                 scheduledDeadlines.append(boundary.phaseEnd)
                 actions.append(.schedule(phase: boundary.phase, deadline: boundary.phaseEnd))
             }
         }
+        return .completed
+    }
+
+    func requestAuthorization() async -> Bool {
+        let shouldSuspend = lock.withLock {
+            authorizationRequestCount += 1
+            let shouldSuspend = shouldSuspendAuthorization
+            shouldSuspendAuthorization = false
+            if shouldSuspend { authorizationSuspended = true }
+            return shouldSuspend
+        }
+        let granted: Bool
+        if shouldSuspend {
+            granted = await withCheckedContinuation { continuation in
+                lock.withLock { suspendedAuthorization = continuation }
+            }
+        } else {
+            granted = false
+        }
+        lock.withLock {
+            authorized = granted
+            authorizationCompleted = true
+        }
+        return granted
     }
 
     func cancelPending() async {

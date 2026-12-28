@@ -28,7 +28,7 @@ Captured from Passata running on the iPhone Simulator.
 
 - **Flexible Pomodoro cycles:** edit focus, short-break and long-break lengths, and choose how many focus sessions make a cycle.
 - **Useful controls:** start, pause, resume, skip, reset the current phase or restart the cycle.
-- **Live Activities:** see the current phase and countdown on the Lock Screen and Dynamic Island, with Pause or Resume and Skip controls.
+- **Live Activities:** see the current phase and countdown on the Lock Screen and Dynamic Island. Pause or Resume and Skip controls appear on the Lock Screen and in the expanded Dynamic Island.
 - **Catch-up after time away:** the timer stays anchored to real dates and reconciles missed phase boundaries when Passata returns.
 - **Completion choices:** choose notifications for focus endings, break endings and cycle completion. The completion chime respects Silent Mode by default; this behavior is configurable in Settings.
 - **A quiet Mac companion:** keep the timer available from the menu bar after closing the main window; Mac completion notifications are silent.
@@ -37,14 +37,18 @@ Captured from Passata running on the iPhone Simulator.
 
 ## Requirements
 
-- Xcode 26.6 or newer
+- Xcode 27 or newer for the iPhone app; the Mac app also builds with Xcode 26.6
 - Swift 6 language mode
 - iOS 26.5 or newer for iPhone
 - macOS 26.5 or newer for Mac
 
 Passata has no external package dependencies. Its WidgetKit extension is included in the `Passata` Xcode scheme.
 
-GitHub Actions runs `PassataTests` on macOS and iOS for pull requests to `develop` and `main`.
+GitHub Actions runs `PassataTests` on macOS and iOS for pushes to `develop` and `main`, and for pull requests targeting either branch.
+
+## Live Activity limits
+
+Passata books upcoming phase cards when iOS accepts them. iOS can refuse or delay a booking, controls when scheduled cards appear, and may not keep them through a device restart or force quit. Opening Passata reconciles the timer and cards with the saved end-date schedule.
 
 ## Build and test
 
@@ -64,6 +68,26 @@ xcodebuild -scheme Passata \
   -destination 'platform=iOS Simulator,name=<available iPhone>' \
   -only-testing:PassataTests build test
 ```
+
+## TestFlight releases
+
+Set up the local App Store Connect environment and API key, then run a dry run to archive and export locally without uploading:
+
+```sh
+Scripts/upload-testflight.sh --dry-run
+```
+
+After explicit approval to release, upload with:
+
+```sh
+Scripts/upload-testflight.sh --upload
+```
+
+The upload uses the next project build number by default; the script also accepts `--build-number` and `--marketing-version` overrides.
+
+## Support
+
+Passata is free and will stay free. If you would like to support development, you can [sponsor Passata on GitHub](https://github.com/sponsors/joao-lustosa).
 
 ## Project layout
 

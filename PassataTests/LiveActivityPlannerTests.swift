@@ -367,6 +367,10 @@ final class LiveActivityPlannerTests: XCTestCase {
         let futureCard = try XCTUnwrap(plan.futureCardsToBook.first)
         XCTAssertEqual(futureCard.phase, .shortBreak)
         XCTAssertEqual(futureCard.alertPhase, .focus)
+        XCTAssertEqual(
+            [plan.currentCard?.alertPhase] + plan.futureCardsToBook.prefix(3).map(\.alertPhase),
+            [nil, .focus, .shortBreak, .focus]
+        )
     }
 
     func testPlannerReusesExistingPhaseOccurrencesWhenTheCurrentPhaseIsAShortBreak() throws {

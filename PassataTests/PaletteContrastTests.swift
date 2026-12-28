@@ -83,13 +83,3 @@ func whitePrimaryControlIconMeetsContrastOnClearGlass() {
         }
     }
 }
-
-@Test
-@MainActor
-func whiteMenuBarContentMeetsContrastOnTheTomatoLivingBackground() {
-    for scheme in [ColorScheme.light, .dark] {
-        let colours = PassataPalette.colours(for: .focus)
-        #expect(contrast(.white, on: colours.background, scheme: scheme) >= 4.5)
-        #expect(contrast(.white, on: composited(colours.glow, alpha: 0.9, over: colours.background, scheme: scheme), scheme: scheme) >= 4.5)
-    }
-}

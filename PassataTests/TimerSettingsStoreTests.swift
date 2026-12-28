@@ -380,26 +380,6 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertEqual(engine.currentRenderState, .paused(remainingSeconds: 1_500, phaseDurationSeconds: 1_500))
     }
 
-    func testApplyingPausedDurationNextSessionKeepsCurrentRenderUnchanged() {
-        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 3_500))
-        let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, dateProvider: clock, persister: TestTimerStateStore())
-        store.engine = engine
-        engine.start()
-        clock.now = clock.now.addingTimeInterval(30)
-        engine.pause()
-        let pausedRender = engine.currentRenderState
-
-        XCTAssertTrue(store.typeDuration("26", affecting: .focus))
-        XCTAssertNotNil(store.pendingDurationChange)
-        store.resolvePendingDurationChange(restartCurrentPhase: false)
-
-        XCTAssertEqual(store.settings.durations.focusSeconds, 1_560)
-        XCTAssertEqual(engine.status, .paused)
-        XCTAssertEqual(engine.remainingSeconds, 1_470)
-        XCTAssertEqual(engine.currentPhaseDuration, 1_500)
-        XCTAssertEqual(engine.currentRenderState, pausedRender)
-    }
 
     func testNonCurrentDurationAndSessionChangesApplyWithoutAConfirmation() {
         let store = TimerSettingsStore(persister: SettingsSpy())

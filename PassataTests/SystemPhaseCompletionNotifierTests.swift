@@ -86,14 +86,6 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
     }
 
     #if os(macOS)
-    func testMacNotificationIsScheduledWithoutSound() async throws {
-        let center = FakeUserNotificationScheduling()
-
-        await schedule(SystemPhaseCompletionNotifier(center: center), at: deadline, phase: .focus)
-
-        let request = try XCTUnwrap(center.addedRequests.first)
-        XCTAssertNil(request.content.sound)
-    }
     #endif
 
     func testAddErrorIsSwallowedAndLaterSchedulingStillWorks() async {

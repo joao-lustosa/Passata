@@ -13,10 +13,11 @@ A native Pomodoro timer for iOS and macOS, built entirely with SwiftUI — no ex
 Actively developed. The core timer, settings, and completion feedback are implemented and tested on both platforms, along with:
 
 - iOS Live Activities for the Lock Screen and Dynamic Island (compact and expanded), with Pause or Resume and Skip controls on the Lock Screen and expanded Island
-- A home screen widget extension
+- Localized in English, Brazilian Portuguese, Spanish, French, German, Italian, Japanese and Simplified Chinese
 - An adaptive app icon
 - Native macOS support, including background operation through a menu bar item so the timer keeps running after the main window is closed
 - Editable focus and break durations and sessions per cycle, with direct entry and a reset to defaults
+- Per-phase completion notification choices for focus, breaks and cycle completion, all on by default
 - A completion chime that respects iPhone Silent Mode; notification sounds always follow the system setting
 - Restart Cycle from the Reset control
 - Catch-up for phases missed while the app is backgrounded, with chained completion notifications and best-effort background refresh
@@ -28,6 +29,8 @@ The visible Live Activity card shows the current phase. Passata also books a car
 When the app is active, Passata reconciles the timer with existing cards and can book up to seven future cards. If iOS refuses bookings because of its card limit, Passata combines the farther phases into two-phase cards, keeping nearer changes on separate scheduled cards. Other booking refusals leave existing cards in place and let the preceding card carry the next phase. Existing bookings with valid phase times are kept and updated in place when their follow-up changes. Starting, resuming, skipping or changing a running timer updates that plan; pausing cancels booked cards. On launch and background refresh, Passata corrects or closes existing cards but does not add new bookings. Booked cards use a bundled silent alert, while completion notifications remain the only sound.
 
 iOS controls when a scheduled card starts and when a stale card redraws. It may refuse bookings, and scheduled cards may not survive a device restart or force quit. Passata therefore cannot guarantee exact display timing or phases beyond the cards iOS accepts; opening the app catches the timer and cards up to their end-date schedule.
+
+On macOS, Passata requests notification permission when it first schedules a completion notification. macOS completion notifications are silent.
 
 ## Requirements
 

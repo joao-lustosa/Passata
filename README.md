@@ -18,9 +18,11 @@ Passata pairs a clear timer with a phase-coloured progress ring. Set the length 
 
 Captured from Passata running on the iPhone Simulator.
 
-| Timer | Settings |
+| Running focus | Running short break |
 | --- | --- |
-| <img src="docs/screenshots/timer-iphone.png" alt="Passata timer screen on iPhone" width="300"> | <img src="docs/screenshots/settings-iphone.png" alt="Passata settings screen on iPhone" width="300"> |
+| <img src="docs/screenshots/timer-iphone.png" alt="Running Focus session with the tomato-red progress ring" width="260"> | <img src="docs/screenshots/short-break-iphone.png" alt="Running Short Break session with the green progress ring" width="260"> |
+| Session settings | Settings overview |
+| <img src="docs/screenshots/session-settings-iphone.png" alt="Default session settings: 25-minute focus, 5-minute short break, four sessions and 15-minute long break" width="260"> | <img src="docs/screenshots/settings-iphone.png" alt="Passata settings overview showing a four-session cycle" width="260"> |
 
 ## Features
 
@@ -28,7 +30,7 @@ Captured from Passata running on the iPhone Simulator.
 - **Useful controls:** start, pause, resume, skip, reset the current phase or restart the cycle.
 - **Live Activities:** see the current phase and countdown on the Lock Screen and Dynamic Island, with Pause or Resume and Skip controls.
 - **Catch-up after time away:** the timer stays anchored to real dates and reconciles missed phase boundaries when Passata returns.
-- **Completion choices:** choose notifications for focus endings, break endings and cycle completion. A gentle chime follows iPhone Silent Mode.
+- **Completion choices:** choose notifications for focus endings, break endings and cycle completion. The completion chime respects Silent Mode by default; this behavior is configurable in Settings.
 - **A quiet Mac companion:** keep the timer available from the menu bar after closing the main window; Mac completion notifications are silent.
 - **Eight languages:** English, Brazilian Portuguese, Spanish, French, German, Italian, Japanese and Simplified Chinese.
 - **Adaptive presentation:** phase colours, motion settings, Dynamic Type and accessibility support across iPhone and Mac.

@@ -1,4 +1,5 @@
 #if os(iOS)
+import AVFoundation
 import UIKit
 #endif
 
@@ -70,7 +71,19 @@ final class TimerRuntime {
     init() {
         let store = TimerSettingsStore(persister: UserDefaultsSettingsStore())
         let phaseCompletionController = PhaseCompletionController(notifier: SystemPhaseCompletionNotifier())
+        #if os(iOS)
+        let chimePlayer = SystemCompletionChimePlayer()
+        let feedback = SystemCompletionFeedback { category in
+            do {
+                try AVAudioSession.sharedInstance().setCategory(category)
+                chimePlayer.play()
+            } catch {
+                // Audio-session failures must not interrupt timer completion.
+            }
+        }
+        #else
         let feedback = SystemCompletionFeedback()
+        #endif
         #if canImport(ActivityKit) && !os(macOS)
         let liveActivityController = LiveActivityController(publisher: SystemLiveActivityPublisher())
         self.liveActivityController = liveActivityController

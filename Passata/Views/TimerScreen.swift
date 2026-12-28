@@ -3,7 +3,7 @@ import SwiftUI
 struct TimerScreen: View {
     let engine: TimerEngine
     let store: TimerSettingsStore
-    let screenAwakeController: any ScreenAwakeControlling
+    let setScreenAwake: (Bool) -> Void
     var onSceneBecameActive: (() -> Void)?
 
     @State private var settingsOpen = false
@@ -88,7 +88,7 @@ struct TimerScreen: View {
         }
         .onChange(of: engine.status) { _, _ in updateScreenAwakeState() }
         .onChange(of: store.settings.keepScreenAwake) { _, _ in updateScreenAwakeState() }
-        .onDisappear { screenAwakeController.setScreenAwake(false) }
+        .onDisappear { setScreenAwake(false) }
         #if os(iOS)
         .sensoryFeedback(.impact(weight: .light), trigger: engine.controlFeedbackToken) { _, _ in
             store.settings.hapticsOn
@@ -110,7 +110,7 @@ struct TimerScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private func updateScreenAwakeState() {
-        screenAwakeController.setScreenAwake(
+        setScreenAwake(
             ScreenAwakeRule.shouldKeepAwake(
                 settingEnabled: store.settings.keepScreenAwake,
                 status: engine.status,

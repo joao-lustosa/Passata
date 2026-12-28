@@ -49,13 +49,17 @@ struct PassataApp: App {
         return TimerScreen(
             engine: engine,
             store: store,
-            screenAwakeController: screenAwakeController,
+            setScreenAwake: { screenAwakeController.setScreenAwake($0) },
             onSceneBecameActive: {
                 Task { await runtime.reconcileActivitiesWhenAppBecomesActive() }
             }
         )
         #else
-        return TimerScreen(engine: engine, store: store, screenAwakeController: screenAwakeController)
+        return TimerScreen(
+            engine: engine,
+            store: store,
+            setScreenAwake: { screenAwakeController.setScreenAwake($0) }
+        )
         #endif
     }
 

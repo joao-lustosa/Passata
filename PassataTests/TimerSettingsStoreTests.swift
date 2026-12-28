@@ -637,7 +637,7 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 }
 
-private final class SettingsSpy: ValuePersisting<TimerSettings> {
+@MainActor private final class SettingsSpy: ValuePersisting<TimerSettings> {
     var stored: TimerSettings?
     var saveCount = 0
     init(stored: TimerSettings? = nil) { self.stored = stored }

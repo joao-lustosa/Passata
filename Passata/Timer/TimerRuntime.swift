@@ -2,6 +2,7 @@
 import AVFoundation
 import UIKit
 #endif
+import Foundation
 
 @MainActor
 final class TimerRuntime {

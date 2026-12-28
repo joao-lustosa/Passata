@@ -1,6 +1,6 @@
 import Foundation
 
-protocol ValuePersisting<Value> {
+@MainActor protocol ValuePersisting<Value> {
     associatedtype Value: Codable
 
     func load() -> Value?

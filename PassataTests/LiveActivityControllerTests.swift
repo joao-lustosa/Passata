@@ -135,7 +135,7 @@ final class LiveActivityControllerTests: XCTestCase {
                         cancellationWaiter: RecordingLiveActivityCancellationWaiter()
                     )
 
-                    await reopenController.reconcileOnLaunch(
+                    await reopenController.reconcileForTesting(
                         phase: currentBoundary.phase,
                         sessionIndex: currentBoundary.sessionIndex,
                         sessionsPerCycle: sessionsPerCycle,
@@ -387,7 +387,7 @@ final class LiveActivityControllerTests: XCTestCase {
         )
         publisher.setActivities([LiveActivityActivitySnapshot(id: "matching-visible", lifecycle: .active, card: card)])
 
-        await controller.reconcileOnLaunch(
+        await controller.reconcileForTesting(
             phase: .focus,
             sessionIndex: 1,
             sessionsPerCycle: 4,
@@ -608,14 +608,14 @@ final class LiveActivityControllerTests: XCTestCase {
         let publisher = RecordingLiveActivityPublisher(active: true)
         let controller = LiveActivityController(publisher: publisher)
 
-        await controller.reconcileOnLaunch(
+        await controller.reconcileForTesting(
             phase: .focus,
             sessionIndex: 1,
             status: .idle,
             render: .idle(phaseDurationSeconds: 120)
         )
         publisher.setActive(true)
-        await controller.reconcileOnLaunch(
+        await controller.reconcileForTesting(
             phase: .focus,
             sessionIndex: 1,
             sessionsPerCycle: 4,
@@ -644,7 +644,7 @@ final class LiveActivityControllerTests: XCTestCase {
         publisher.setActivities(fixture.activities)
         let controller = LiveActivityController(publisher: publisher)
 
-        await controller.reconcileOnLaunch(
+        await controller.reconcileForTesting(
             phase: .shortBreak,
             sessionIndex: 1,
             sessionsPerCycle: 4,
@@ -733,13 +733,13 @@ final class LiveActivityControllerTests: XCTestCase {
     func testLaunchCreatesCurrentRunningCardAndActivationSkipsMatchingUpdate() async {
         let publisher = RecordingLiveActivityPublisher()
         let controller = LiveActivityController(publisher: publisher)
-        await controller.reconcileOnLaunch(phase: .focus, sessionIndex: 1, status: .idle,
+        await controller.reconcileForTesting(phase: .focus, sessionIndex: 1, status: .idle,
                                            render: .idle(phaseDurationSeconds: 120))
         XCTAssertEqual(publisher.snapshot().publications, [])
 
         let render = RenderState.running(phaseStart: Date(timeIntervalSinceReferenceDate: 300.25),
                                          phaseEnd: Date(timeIntervalSinceReferenceDate: 480.25))
-        await controller.reconcileOnLaunch(phase: .longBreak, sessionIndex: 4, status: .running, render: render)
+        await controller.reconcileForTesting(phase: .longBreak, sessionIndex: 4, status: .running, render: render)
         XCTAssertEqual(publisher.snapshot().requestCount, 1)
 
         await controller.reconcileWhenAppBecomesActive(
@@ -769,7 +769,7 @@ final class LiveActivityControllerTests: XCTestCase {
         )
         let rules = CycleRules(sessionsPerCycle: 4)
 
-        await controller.reconcileOnLaunch(
+        await controller.reconcileForTesting(
             phase: .focus,
             sessionIndex: 1,
             sessionsPerCycle: 4,
@@ -823,7 +823,7 @@ final class LiveActivityControllerTests: XCTestCase {
         let paused = RenderState.paused(remainingSeconds: 75, phaseDurationSeconds: 120)
         let rules = CycleRules(sessionsPerCycle: 4)
 
-        await controller.reconcileOnLaunch(
+        await controller.reconcileForTesting(
             phase: .focus,
             sessionIndex: 1,
             sessionsPerCycle: 4,
@@ -884,7 +884,7 @@ final class LiveActivityControllerTests: XCTestCase {
         let controller = LiveActivityController(publisher: publisher)
         let runningRender = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
 
-        await controller.reconcileOnLaunch(
+        await controller.reconcileForTesting(
             phase: .focus,
             sessionIndex: 1,
             sessionsPerCycle: 12,
@@ -1060,7 +1060,7 @@ final class LiveActivityControllerTests: XCTestCase {
         let controller = LiveActivityController(publisher: publisher)
         let render = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
 
-        await controller.reconcileOnLaunch(
+        await controller.reconcileForTesting(
             phase: .focus,
             sessionIndex: 1,
             sessionsPerCycle: 4,
@@ -1137,9 +1137,18 @@ final class LiveActivityControllerTests: XCTestCase {
         let publisher = RecordingLiveActivityPublisher()
         let activityID = try publisher.request(card)
 
+        let waitingCard = LiveActivityCardPlan(
+            phase: card.phase,
+            sessionIndex: card.sessionIndex,
+            sessionsPerCycle: card.sessionsPerCycle,
+            render: card.render,
+            followUp: .waiting,
+            relevanceDate: card.relevanceDate,
+            alertPhase: card.alertPhase
+        )
         let rejectedUpdate = await publisher.update(
             activityID: activityID,
-            card: card.carrying(.waiting),
+            card: waitingCard,
             alertPhase: nil
         )
 
@@ -1459,14 +1468,25 @@ private extension LiveActivityController {
         )
     }
 
-    func reconcileOnLaunch(phase: Phase, sessionIndex: Int, status: RunStatus, render: RenderState) async {
-        await reconcileOnLaunch(
+    func reconcileForTesting(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int = TimerSettings.classicSessionsPerCycle,
+        status: RunStatus,
+        render: RenderState,
+        cycleRules: CycleRules? = nil,
+        upcomingBoundaries: [PhaseBoundary] = []
+    ) async {
+        submitLaunchReconciliation(
             phase: phase,
             sessionIndex: sessionIndex,
-            sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
+            sessionsPerCycle: sessionsPerCycle,
             status: status,
-            render: render
+            render: render,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries
         )
+        await flush()
     }
 }
 

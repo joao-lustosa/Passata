@@ -52,17 +52,6 @@ nonisolated struct LiveActivityCardPlan: Equatable, Sendable {
             && render.matches(other.render, tolerance: tolerance)
     }
 
-    func carrying(_ followUp: PassataActivityFollowUp?) -> LiveActivityCardPlan {
-        LiveActivityCardPlan(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            sessionsPerCycle: sessionsPerCycle,
-            render: render,
-            followUp: followUp,
-            relevanceDate: relevanceDate,
-            alertPhase: alertPhase
-        )
-    }
 }
 
 nonisolated struct LiveActivityActivitySnapshot: Equatable, Sendable {
@@ -89,7 +78,6 @@ nonisolated struct LiveActivityReconciliationPlan: Equatable, Sendable {
     let bookedCardsToUpdate: [LiveActivityCardUpdate]
     let futureCardsToBook: [LiveActivityCardPlan]
 
-    var shouldRequestVisibleCard: Bool { currentCard != nil && visibleActivityID == nil }
 }
 
 nonisolated enum LiveActivityPlanner {

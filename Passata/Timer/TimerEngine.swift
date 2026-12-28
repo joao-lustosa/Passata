@@ -97,35 +97,31 @@ import Observation
     }
 
     func resume() {
-        _ = applyResume(recordsControlFeedback: true, emitsStateChange: true)
+        applyResume(recordsControlFeedback: true, emitsStateChange: true)
     }
 
-    @discardableResult
-    private func applyResume(recordsControlFeedback: Bool, emitsStateChange: Bool) -> Bool {
-        guard case .paused(let phaseDuration, let remaining) = state else { return false }
+    private func applyResume(recordsControlFeedback: Bool, emitsStateChange: Bool) {
+        guard case .paused(let phaseDuration, let remaining) = state else { return }
         if recordsControlFeedback { recordControlAction() }
         state = .running(phaseDuration: phaseDuration,
                          endDate: dateProvider.now.addingTimeInterval(remaining))
         recomputeRemaining()
         persist()
         if emitsStateChange { emitStateChange(.resumed) }
-        return true
     }
 
     func pause() {
-        _ = applyPause(recordsControlFeedback: true, emitsStateChange: true)
+        applyPause(recordsControlFeedback: true, emitsStateChange: true)
     }
 
-    @discardableResult
-    private func applyPause(recordsControlFeedback: Bool, emitsStateChange: Bool) -> Bool {
-        guard case .running(let phaseDuration, let endDate) = state else { return false }
+    private func applyPause(recordsControlFeedback: Bool, emitsStateChange: Bool) {
+        guard case .running(let phaseDuration, let endDate) = state else { return }
         if recordsControlFeedback { recordControlAction() }
         state = .paused(phaseDuration: phaseDuration,
                         remaining: max(0, endDate.timeIntervalSince(dateProvider.now)))
         recomputeRemaining()
         persist()
         if emitsStateChange { emitStateChange(.paused) }
-        return true
     }
 
     func togglePrimary() {
@@ -162,18 +158,16 @@ import Observation
     }
 
     func onSkip() {
-        _ = applySkip(recordsControlFeedback: true, emitsStateChange: true)
+        applySkip(recordsControlFeedback: true, emitsStateChange: true)
     }
 
-    @discardableResult
-    private func applySkip(recordsControlFeedback: Bool, emitsStateChange: Bool) -> Bool {
+    private func applySkip(recordsControlFeedback: Bool, emitsStateChange: Bool) {
         if recordsControlFeedback { recordControlAction() }
         let startsNextPhase = (status == .running || status == .paused)
             && cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex)
         cancelPendingAutoAdvance()
         transitionToNextPhase(autoStart: startsNextPhase)
         if emitsStateChange { emitStateChange(startsNextPhase ? .startedNext : .skipped) }
-        return true
     }
 
     func performCardCommand(
@@ -200,11 +194,11 @@ import Observation
 
         switch command {
         case .pause:
-            _ = applyPause(recordsControlFeedback: false, emitsStateChange: false)
+            applyPause(recordsControlFeedback: false, emitsStateChange: false)
         case .resume:
-            _ = applyResume(recordsControlFeedback: false, emitsStateChange: false)
+            applyResume(recordsControlFeedback: false, emitsStateChange: false)
         case .skip where status == .running || status == .paused:
-            _ = applySkip(recordsControlFeedback: false, emitsStateChange: false)
+            applySkip(recordsControlFeedback: false, emitsStateChange: false)
         case .skip:
             break
         }

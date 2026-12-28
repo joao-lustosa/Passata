@@ -191,3 +191,15 @@ struct SettingsSheetView: View {
     }
 
 }
+
+#Preview("Settings content") {
+    SettingsSheetView(
+        store: TimerSettingsStore(persister: PreviewSettingsPersister()),
+        onClose: {}
+    )
+}
+
+private final class PreviewSettingsPersister: SettingsPersisting {
+    func load() -> TimerSettings? { nil }
+    func save(_ settings: TimerSettings) {}
+}

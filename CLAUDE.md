@@ -24,11 +24,13 @@ Use a task-owned `-derivedDataPath` for isolated verification and remove it afte
 
 ## Architecture
 
-**Composition root and application lifecycle.** `Passata/App/PassataApp.swift` composes `TimerRuntime`, the settings store and platform services. `Passata/App/AppDelegate.swift` keeps the macOS app alive after its window closes. A one-second main-actor task in the app root keeps timer completion and observable state current when the macOS window and menu popover are closed.
+**Composition root and application lifecycle.** `Passata/App/PassataApp.swift` composes `TimerRuntime`, the settings store and platform services. `Passata/App/AppDelegate.swift` keeps the macOS app alive after its window closes. A one-second main-actor task in the app root keeps timer completion and observable state current when the macOS window and menu popover are closed. On macOS, keep the primary scene as a single `Window`, not a `WindowGroup`; `openWindow(id:)` should refocus the existing window. `MenuBarExtra` and the app delegate's keep-running behavior let the timer continue after that window closes.
 
-**Timer domain.** `Passata/Timer/TimerEngine.swift` is the observable timer state machine. It has no SwiftUI or platform UI dependency; time, durations, persistence and auto-advance delay are injected through small protocols. Running phases are anchored to an end date, so remaining time is recomputed after sleep or backgrounding. `TimerRunState` makes legal run states explicit, and `RenderState` is the shared rendering value for the app and Live Activity.
+**Timer domain.** `Passata/Timer/TimerEngine.swift` is the observable timer state machine. It has no SwiftUI or platform UI dependency; time, durations, persistence and auto-advance delay are injected through small protocols. Running phases are anchored to an end date, so remaining time is recomputed after sleep or backgrounding. `TimerRunState` makes legal run states explicit.
 
 `CycleRules` and `PhaseSchedule` provide the cycle and boundary rules used by the engine, notifications and Live Activity planning. Keep one source of truth for phase order and cycle boundaries.
+
+`RenderState` is the shared `Codable` and `Hashable` rendering value for the app and Live Activity: `running(phaseStart:phaseEnd:)`, `idle`, `paused` and `complete`. Running state carries its dates for system-updating countdown and progress views; the other states use static progress.
 
 **Settings.** Settings models, persistence and SwiftUI pages live in `Passata/Settings/`. Keep tolerant decoding for saved settings so older installs retain values when a new setting is absent. Route mutations through named store setters; in SwiftUI bindings, use closures such as `set: { store.setValue($0) }` rather than passing a method reference directly.
 
@@ -43,3 +45,7 @@ Use a task-owned `-derivedDataPath` for isolated verification and remove it afte
 ## Repository workflow
 
 Keep changes focused and behavior-preserving unless the task explicitly approves a behavior change. Add or update behavior-level tests for changed behavior. Use a task branch based on the current `develop`, Conventional Commits with a descriptive body and the requested issue reference, and the repository's GitHub Actions checks. Do not commit local workspace files, derived data, generated logs, credentials or unrelated design files.
+
+## Task tracker
+
+Tasks are tracked as GitHub Issues in this repository and in the GitHub Project **Passata** (project number 3). Use one issue per task and a `risk:low`, `risk:medium`, `risk:high` or `risk:critical` label. The project Status field values are Backlog, Ready, Designing, Implementing, Testing, Reviewing, Blocked and Done. Agents post implementation and review results as issue comments. Maestro owns Status and labels and closes an issue when it is Done. Do not use Maestri notes as a second task board.

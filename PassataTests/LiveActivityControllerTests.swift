@@ -838,6 +838,45 @@ final class LiveActivityControllerTests: XCTestCase {
         ))
     }
 
+    func testStartPreservesPhaseCoverageWhenPairRebuildBookingIsRefused() async {
+        let now = Date.now
+        let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
+        let durations = PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
+        let schedule = timerSyncSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: now.addingTimeInterval(TimeInterval(durations.focusSeconds)),
+            rules: rules,
+            durations: durations
+        )
+        let render = RenderState.running(phaseStart: now, phaseEnd: schedule.boundaries[0].phaseEnd)
+        let publisher = RecordingLiveActivityPublisher(
+            refusingRequestNumbers: [7],
+            capacityRefusingRequestNumbers: [6]
+        )
+        let controller = LiveActivityController(publisher: publisher)
+
+        controller.submit(
+            state: timerSyncState(
+                phase: .focus,
+                sessionIndex: 1,
+                render: render,
+                cycleRules: rules,
+                upcomingBoundaries: schedule.boundaries
+            ),
+            kind: .started
+        )
+        await controller.flush()
+
+        XCTAssertEqual(publisher.snapshot().requestFailureCount, 2)
+        assertDevelopCoverage(
+            in: publisher.snapshot().activities,
+            upcomingBoundaries: schedule.boundaries,
+            baselineOccurrences: Set(schedule.boundaries.map(PhaseOccurrence.init)),
+            context: "after Start when a pair-rebuild request is refused"
+        )
+    }
+
     func testPendingFallbackCardCarriesRefusedPhaseWithItsBookingAlert() async throws {
         let now = Date.now
         let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)

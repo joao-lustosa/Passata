@@ -199,7 +199,7 @@ actor LiveActivityController {
             } catch {
                 logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
                 logger.error("activity booking stopped after refusal code=\((error as NSError).code, privacy: .public)")
-                if error is LiveActivityBookingRefusal {
+                if error is LiveActivityBookingRefusal, policy.mayRecoverAfterCapacityRefusal {
                     await recoverAfterCapacityRefusal(state: state)
                 } else {
                     await reconcileWithoutBooking(state: state)
@@ -213,6 +213,13 @@ actor LiveActivityController {
         await reconcile(LiveActivityReconciliationRequest(
             state: state,
             policy: .backgroundRefresh
+        ))
+    }
+
+    private func retryMissingBookingsAfterRefusal(state: TimerSyncState) async {
+        await reconcile(LiveActivityReconciliationRequest(
+            state: state,
+            policy: .retryMissingBookings
         ))
     }
 
@@ -375,7 +382,7 @@ actor LiveActivityController {
                 } catch {
                     logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
                     guard error is LiveActivityBookingRefusal else {
-                        await reconcileWithoutBooking(state: state)
+                        await retryMissingBookingsAfterRefusal(state: state)
                         return
                     }
                     activities = await publisher.activities()
@@ -455,12 +462,14 @@ nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
     case launch
     case active(launchVisibleCardRequestWasRefused: Bool)
     case backgroundRefresh
+    case retryMissingBookings
 
     var mayCreateVisibleCard: Bool {
         switch self {
         case .launch: true
         case .active(let wasRefused): wasRefused
         case .backgroundRefresh: false
+        case .retryMissingBookings: false
         case .transition(let kind): switch kind {
         case .started, .startedNext, .reconciled: true
         case .resumed, .paused, .completed, .skipped, .reset, .reanchored: false
@@ -472,6 +481,7 @@ nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
         switch self {
         case .active: true
         case .launch, .backgroundRefresh: false
+        case .retryMissingBookings: true
         case .transition(let kind): switch kind {
         case .started, .resumed, .startedNext, .reconciled, .reanchored: true
         case .paused, .completed, .skipped, .reset: false
@@ -482,6 +492,11 @@ nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
     var isInitialLaunch: Bool {
         if case .launch = self { return true }
         return false
+    }
+
+    var mayRecoverAfterCapacityRefusal: Bool {
+        if case .retryMissingBookings = self { return false }
+        return true
     }
 }
 

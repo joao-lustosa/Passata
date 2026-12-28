@@ -37,22 +37,22 @@ final class TimerRuntime {
     }
 
     func reconcileActivitiesWhenAppBecomesActive() async {
-        engine.refresh()
-        let state = engine.syncState
-        if engine.status == .complete, state.continuesAutomatically {
-            await liveActivityController.flush()
-            await phaseCompletionController.flush()
-            return
-        }
-        await liveActivityController.reconcileWhenAppBecomesActive(state: state)
-        // TimerRuntime owns concrete controllers, so testing this interleaving needs a broader injection seam.
-        phaseCompletionController.submit(
-            state: engine.syncState,
-            kind: .reconciled,
-            notificationChoices: store.settings.notificationChoices
+        await TimerRuntimeActivationReconciliation.run(
+            engine: engine,
+            notificationChoices: store.settings.notificationChoices,
+            reconcileLiveActivity: { state in
+                await liveActivityController.reconcileWhenAppBecomesActive(state: state)
+            },
+            submitNotifications: { state, choices in
+                phaseCompletionController.submit(
+                    state: state,
+                    kind: .reconciled,
+                    notificationChoices: choices
+                )
+            },
+            flushLiveActivities: { await liveActivityController.flush() },
+            flushNotifications: { await phaseCompletionController.flush() }
         )
-        await liveActivityController.flush()
-        await phaseCompletionController.flush()
     }
 
     private static func keepActivityUpdatesRunningUntilQueuesFlush(
@@ -153,5 +153,31 @@ final class TimerRuntime {
         #if canImport(ActivityKit) && !os(macOS)
         liveActivityController.submitLaunchReconciliation(state: state)
         #endif
+    }
+}
+
+@MainActor
+enum TimerRuntimeActivationReconciliation {
+    static func run(
+        engine: TimerEngine,
+        notificationChoices: PhaseNotificationChoices,
+        reconcileLiveActivity: (TimerSyncState) async -> Void,
+        submitNotifications: (TimerSyncState, PhaseNotificationChoices) -> Void,
+        flushLiveActivities: () async -> Void,
+        flushNotifications: () async -> Void
+    ) async {
+        engine.refresh()
+        let state = engine.syncState
+        if engine.status == .complete, state.continuesAutomatically {
+            await flushLiveActivities()
+            await flushNotifications()
+            return
+        }
+
+        await reconcileLiveActivity(state)
+        // Read the state again: the timer may have changed during the wait.
+        submitNotifications(engine.syncState, notificationChoices)
+        await flushLiveActivities()
+        await flushNotifications()
     }
 }

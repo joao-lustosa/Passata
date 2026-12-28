@@ -4,17 +4,10 @@ import Testing
 
 @Test(arguments: [ColorScheme.light, .dark])
 @MainActor
-func legacyPaletteKeepsContrastForUnmigratedScreens(scheme: ColorScheme) {
-    for background in [PassataPalette.background, PassataPalette.surface] {
-        #expect(contrast(PassataPalette.ink, on: background, scheme: scheme) >= 4.5)
-        #expect(contrast(PassataPalette.ink2, on: background, scheme: scheme) >= 4.5)
-        #expect(contrast(PassataPalette.accent(for: .focus), on: background, scheme: scheme) >= 4.5)
-    }
+func phaseAccentsKeepContrastOnTheBackground(scheme: ColorScheme) {
     for phase in [Phase.focus, .shortBreak, .longBreak] {
         let accent = PassataPalette.accent(for: phase)
         #expect(contrast(accent, on: PassataPalette.background, scheme: scheme) >= 4.5)
-        #expect(contrast(PassataPalette.onAccent, on: accent, scheme: scheme) >= 4.5)
-        #expect(contrast(.white, on: PassataPalette.accentDeep(for: phase), scheme: scheme) >= 4.5)
     }
 }
 

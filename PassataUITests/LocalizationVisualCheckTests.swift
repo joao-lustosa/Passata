@@ -77,13 +77,6 @@ final class LocalizationVisualCheckTests: XCTestCase {
         attachScreenshot(of: app, named: "German notification settings at largest text")
     }
 
-    private func attachScreenshot(of app: XCUIApplication, named name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
     private func verifyLocalizedScreens(language: String, locale: String, labels: LocalizedScreenLabels) {
         let app = XCUIApplication()
         app.launchArguments += ["-AppleLanguages", "(\(language))", "-AppleLocale", locale]

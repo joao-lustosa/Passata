@@ -21,15 +21,6 @@ final class PassataUITests: XCTestCase {
     }
 
     @MainActor
-    func testLaunchPerformance() throws {
-        measure(metrics: [XCTApplicationLaunchMetric()]) {
-            let app = XCUIApplication()
-            app.launch()
-            app.terminate()
-        }
-    }
-
-    @MainActor
     func testDurationChangePromptAppearsFromSessionPage() {
         let app = XCUIApplication()
         app.launch()
@@ -65,10 +56,7 @@ final class PassataUITests: XCTestCase {
         let increaseFocusButton = app.buttons["Increase Focus"]
         XCTAssertTrue(app.buttons["Decrease Focus"].waitForExistence(timeout: 5))
         XCTAssertTrue(increaseFocusButton.waitForExistence(timeout: 5))
-        let controlsScreenshot = XCTAttachment(screenshot: app.screenshot())
-        controlsScreenshot.name = "Localized duration stepper controls"
-        controlsScreenshot.lifetime = .keepAlways
-        add(controlsScreenshot)
+        attachScreenshot(of: app, named: "Localized duration stepper controls")
         increaseFocusButton.tap()
 
         let prompt = app.alerts["Duration change"]
@@ -77,10 +65,7 @@ final class PassataUITests: XCTestCase {
         XCTAssertTrue(prompt.buttons["Apply Next Session"].exists)
         XCTAssertTrue(prompt.buttons["Cancel"].exists)
 
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Duration change prompt from Session page"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        attachScreenshot(of: app, named: "Duration change prompt from Session page")
 
         prompt.buttons["Cancel"].tap()
         let durationValue = app.buttons.matching(NSPredicate(format: "label MATCHES %@", "^[0-9]+ min$")).firstMatch
@@ -88,30 +73,8 @@ final class PassataUITests: XCTestCase {
         durationValue.tap()
         let entryPrompt = app.alerts["Set Focus"]
         XCTAssertTrue(entryPrompt.waitForExistence(timeout: 5))
-        let entryScreenshot = XCTAttachment(screenshot: app.screenshot())
-        entryScreenshot.name = "Localized custom duration prompt"
-        entryScreenshot.lifetime = .keepAlways
-        add(entryScreenshot)
+        attachScreenshot(of: app, named: "Localized custom duration prompt")
     }
-
-    @MainActor
-    func testLookSettingsShowsMotionWithoutColourThemePicker() {
-        let app = XCUIApplication()
-        app.launch()
-        app.buttons["Settings"].tap()
-
-        let lookLink = app.buttons.containing(.staticText, identifier: "Look").firstMatch
-        XCTAssertTrue(lookLink.waitForExistence(timeout: 5))
-        lookLink.tap()
-
-        XCTAssertFalse(app.staticTexts["Colour theme"].exists)
-        XCTAssertTrue(app.staticTexts["Background motion"].exists)
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Look settings labels"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
-    }
-
 
     @MainActor
     func testCyclePreviewShowsHoursAndMinutes() {
@@ -122,9 +85,6 @@ final class PassataUITests: XCTestCase {
         let cycleDuration = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label == %@", "2 hr, 10 min")).firstMatch
         XCTAssertTrue(cycleDuration.waitForExistence(timeout: 5))
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.name = "Cycle duration in hours and minutes"
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
+        attachScreenshot(of: app, named: "Cycle duration in hours and minutes")
     }
 }

@@ -157,6 +157,35 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertFalse(isActive)
     }
 
+    func testReconciliationSkipsUpdateWhenVisibleCardAlreadyMatches() async {
+        let publisher = RecordingLiveActivityPublisher()
+        let controller = LiveActivityController(publisher: publisher)
+        let phaseStart = Date(timeIntervalSinceReferenceDate: 100)
+        let phaseEnd = Date(timeIntervalSinceReferenceDate: 220)
+        let render = RenderState.running(phaseStart: phaseStart, phaseEnd: phaseEnd)
+        let card = LiveActivityCardPlan(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: render,
+            followUp: .waiting,
+            relevanceDate: phaseStart
+        )
+        publisher.setActivities([LiveActivityActivitySnapshot(id: "matching-visible", lifecycle: .active, card: card)])
+
+        await controller.reconcileOnLaunch(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            status: .running,
+            render: render
+        )
+
+        XCTAssertEqual(publisher.snapshot().updateAttemptCount, 0)
+        XCTAssertEqual(publisher.snapshot().requestCount, 0)
+        XCTAssertEqual(publisher.snapshot().endCount, 0)
+    }
+
     func testRequestFailureDoesNotStopQueuedPausedEvent() async {
         let publisher = RecordingLiveActivityPublisher(failNextRequest: true)
         let controller = LiveActivityController(publisher: publisher)

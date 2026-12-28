@@ -241,12 +241,19 @@ actor LiveActivityController {
         )
         log(plan: plan, phase: phase, sessionIndex: sessionIndex)
 
-        var updatedVisibleActivityID: String?
+        var readyVisibleActivityID: String?
         if plan.pendingCurrentActivityID == nil,
            let currentCard = plan.currentCard,
            let visibleActivityID = plan.visibleActivityID {
-            if await publisher.update(activityID: visibleActivityID, card: currentCard) {
-                updatedVisibleActivityID = visibleActivityID
+            if visibleActivityIsInSync(
+                activityID: visibleActivityID,
+                card: currentCard,
+                activities: currentActivities
+            ) {
+                readyVisibleActivityID = visibleActivityID
+                launchVisibleCardRequestWasRefused = false
+            } else if await publisher.update(activityID: visibleActivityID, card: currentCard) {
+                readyVisibleActivityID = visibleActivityID
                 launchVisibleCardRequestWasRefused = false
                 log(action: "updated visible", card: currentCard)
             } else if isInitialLaunch {
@@ -288,13 +295,24 @@ actor LiveActivityController {
         }
 
         let visibleCardIsReady: Bool
-        if updatedVisibleActivityID == plan.visibleActivityID, updatedVisibleActivityID != nil {
+        if readyVisibleActivityID == plan.visibleActivityID, readyVisibleActivityID != nil {
             visibleCardIsReady = true
         } else if let visibleActivityID = plan.visibleActivityID {
-            visibleCardIsReady = await publisher.update(activityID: visibleActivityID, card: currentCard)
+            if visibleActivityIsInSync(
+                activityID: visibleActivityID,
+                card: currentCard,
+                activities: currentActivities
+            ) {
+                visibleCardIsReady = true
+                launchVisibleCardRequestWasRefused = false
+            } else {
+                visibleCardIsReady = await publisher.update(activityID: visibleActivityID, card: currentCard)
+            }
             if visibleCardIsReady {
                 launchVisibleCardRequestWasRefused = false
-                log(action: "updated visible", card: currentCard)
+                if readyVisibleActivityID != visibleActivityID {
+                    log(action: "updated visible", card: currentCard)
+                }
             } else if isInitialLaunch {
                 launchVisibleCardRequestWasRefused = true
             }
@@ -318,6 +336,14 @@ actor LiveActivityController {
         for futureCard in plan.futureCardsToBook {
             guard await request(futureCard, retryAfterRefusal: true) else { break }
         }
+    }
+
+    private func visibleActivityIsInSync(
+        activityID: String,
+        card: LiveActivityCardPlan,
+        activities: [LiveActivityActivitySnapshot]
+    ) -> Bool {
+        activities.first(where: { $0.id == activityID })?.card.matches(card) == true
     }
 
     private func makePlan(

@@ -4,7 +4,11 @@ import Foundation
 protocol LiveActivityPublishing {
     nonisolated func activities() async -> [LiveActivityActivitySnapshot]
     nonisolated func request(_ card: LiveActivityCardPlan) throws -> String
-    nonisolated func update(activityID: String, card: LiveActivityCardPlan) async -> Bool
+    nonisolated func update(
+        activityID: String,
+        card: LiveActivityCardPlan,
+        alertPhase: Phase?
+    ) async -> Bool
     nonisolated func end(activityID: String) async
 }
 
@@ -65,9 +69,16 @@ nonisolated final class SystemLiveActivityPublisher: LiveActivityPublishing {
         }
     }
 
-    func update(activityID: String, card: LiveActivityCardPlan) async -> Bool {
+    func update(activityID: String, card: LiveActivityCardPlan, alertPhase: Phase?) async -> Bool {
         guard let activity = activity(withID: activityID) else { return false }
-        await activity.update(Self.content(for: card))
+        if let alertPhase {
+            await activity.update(
+                Self.content(for: card),
+                alertConfiguration: Self.alert(for: alertPhase)
+            )
+        } else {
+            await activity.update(Self.content(for: card))
+        }
         return true
     }
 

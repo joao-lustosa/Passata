@@ -239,7 +239,7 @@ actor LiveActivityController {
             ) {
                 readyVisibleActivityID = visibleActivityID
                 launchVisibleCardRequestWasRefused = false
-            } else if await publisher.update(activityID: visibleActivityID, card: currentCard) {
+            } else if await publisher.update(activityID: visibleActivityID, card: currentCard, alertPhase: nil) {
                 readyVisibleActivityID = visibleActivityID
                 launchVisibleCardRequestWasRefused = false
                 log(action: "updated visible", card: currentCard)
@@ -276,7 +276,7 @@ actor LiveActivityController {
         }
 
         for update in plan.bookedCardsToUpdate {
-            if await publisher.update(activityID: update.activityID, card: update.card) {
+            if await updateBookedCard(update, among: currentActivities) {
                 log(action: "updated booked", card: update.card)
             }
         }
@@ -299,7 +299,11 @@ actor LiveActivityController {
                 visibleCardIsReady = true
                 launchVisibleCardRequestWasRefused = false
             } else {
-                visibleCardIsReady = await publisher.update(activityID: visibleActivityID, card: currentCard)
+                visibleCardIsReady = await publisher.update(
+                    activityID: visibleActivityID,
+                    card: currentCard,
+                    alertPhase: nil
+                )
             }
             if visibleCardIsReady {
                 launchVisibleCardRequestWasRefused = false
@@ -351,6 +355,21 @@ actor LiveActivityController {
         activities: [LiveActivityActivitySnapshot]
     ) -> Bool {
         activities.first(where: { $0.id == activityID })?.card.matches(card) == true
+    }
+
+    private func updateBookedCard(
+        _ update: LiveActivityCardUpdate,
+        among activities: [LiveActivityActivitySnapshot]
+    ) async -> Bool {
+        let activity = activities.first(where: { $0.id == update.activityID })
+        let alertPhase = activity?.lifecycle == .pending
+            ? update.card.alertPhase ?? update.card.phase
+            : nil
+        return await publisher.update(
+            activityID: update.activityID,
+            card: update.card,
+            alertPhase: alertPhase
+        )
     }
 
     private func makePlan(
@@ -458,7 +477,14 @@ actor LiveActivityController {
             phaseStart: failedCard.relevanceDate,
             phaseEnd: phaseEnd
         ))
-        if await publisher.update(activityID: precedingActivity.id, card: fallback) {
+        let alertPhase = precedingActivity.lifecycle == .pending
+            ? fallback.alertPhase ?? fallback.phase
+            : nil
+        if await publisher.update(
+            activityID: precedingActivity.id,
+            card: fallback,
+            alertPhase: alertPhase
+        ) {
             log(action: "carrying refused phase", card: fallback)
         }
     }
@@ -497,11 +523,11 @@ actor LiveActivityController {
                    card: currentCard,
                    activities: activities
                ),
-               await publisher.update(activityID: visibleActivityID, card: currentCard) {
+               await publisher.update(activityID: visibleActivityID, card: currentCard, alertPhase: nil) {
                 log(action: "updated visible after capacity refusal", card: currentCard)
             }
             for update in plan.bookedCardsToUpdate {
-                if await publisher.update(activityID: update.activityID, card: update.card) {
+                if await updateBookedCard(update, among: activities) {
                     log(action: "updated booked after capacity refusal", card: update.card)
                 }
             }

@@ -812,7 +812,7 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertEqual(snapshot.publications.first?.content?.followUp, .complete)
     }
 
-    func testCapacityRefusalKeepsBookedPhasesAndUsesAnExistingCardForTheNextPhase() async {
+    func testCapacityFallbackUpdatesPendingCardWithAlertAndKeepsItsSchedule() async {
         let now = Date.now
         let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
         let schedule = PhaseSchedule(
@@ -845,19 +845,113 @@ final class LiveActivityControllerTests: XCTestCase {
         )
 
         let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.requestCount, 6, "The refused capacity request must not be retried unchanged.")
+        XCTAssertEqual(snapshot.requestCount, 6, "An existing pending card should be updated instead of re-requested.")
         XCTAssertEqual(snapshot.requestFailureCount, 1)
         XCTAssertEqual(snapshot.activityCount, 5)
-        XCTAssertEqual(snapshot.endCount, 0, "Valid phase bookings remain in place when fitting the cycle to capacity.")
+        XCTAssertEqual(snapshot.endCount, 0, "Replanning must not end cards when an update is refused.")
+        XCTAssertEqual(snapshot.pendingUpdateRejectionCount, 0, "Pending updates need the booking alert configuration.")
         XCTAssertEqual(snapshot.updateCount, 1)
-        XCTAssertEqual(snapshot.publications.last?.action, "update")
-        XCTAssertEqual(snapshot.publications.last?.content?.phase, .focus)
-        XCTAssertEqual(snapshot.publications.last?.content?.sessionIndex, 3)
-        XCTAssertEqual(snapshot.publications.last?.content?.followUp, .phase(
+        XCTAssertEqual(snapshot.updatedPendingAlertPhases, [.shortBreak])
+        let updatedActivity = snapshot.activities.first(where: {
+            $0.card.phase == .focus && $0.card.sessionIndex == 3
+        })
+        XCTAssertEqual(updatedActivity?.lifecycle, .pending)
+        XCTAssertEqual(updatedActivity?.card.relevanceDate, schedule.boundaries[3].phaseEnd)
+        XCTAssertEqual(updatedActivity?.card.followUp, .phase(
             phase: .shortBreak,
             sessionIndex: 3,
             phaseStart: schedule.boundaries[4].phaseEnd,
             phaseEnd: schedule.boundaries[5].phaseEnd
+        ))
+    }
+
+    func testPublisherRejectsPendingUpdateWithoutAlertConfiguration() async throws {
+        let start = Date.now.addingTimeInterval(60)
+        let card = LiveActivityCardPlan(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(phaseStart: start, phaseEnd: start.addingTimeInterval(1_500)),
+            followUp: .complete,
+            relevanceDate: start,
+            alertPhase: .shortBreak
+        )
+        let publisher = RecordingLiveActivityPublisher()
+        let activityID = try publisher.request(card)
+
+        let rejectedUpdate = await publisher.update(
+            activityID: activityID,
+            card: card.carrying(.waiting),
+            alertPhase: nil
+        )
+
+        XCTAssertFalse(rejectedUpdate)
+        let snapshot = publisher.snapshot()
+        XCTAssertEqual(snapshot.pendingUpdateRejectionCount, 1)
+        XCTAssertEqual(snapshot.activities.first?.lifecycle, .pending)
+        XCTAssertEqual(snapshot.activities.first?.card, card)
+    }
+
+    func testPendingFallbackCardCarriesRefusedPhaseWithItsBookingAlert() async throws {
+        let now = Date.now
+        let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
+        let schedule = PhaseSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: now.addingTimeInterval(120),
+            rules: rules,
+            durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
+        )
+        let currentRender = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
+        let currentCard = try XCTUnwrap(LiveActivityPlanner.plan(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: currentRender,
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries,
+            activities: [],
+            now: now
+        ).currentCard)
+        let pendingShortBreak = LiveActivityCardPlan(
+            phase: .shortBreak,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(
+                phaseStart: schedule.boundaries[0].phaseEnd,
+                phaseEnd: schedule.boundaries[1].phaseEnd
+            ),
+            followUp: .complete,
+            relevanceDate: schedule.boundaries[0].phaseEnd,
+            alertPhase: .focus
+        )
+        let publisher = RecordingLiveActivityPublisher(refusingRequestNumbers: [1])
+        publisher.setActivities([
+            .init(id: "visible", lifecycle: .active, card: currentCard),
+            .init(id: "pending-short-break", lifecycle: .pending, card: pendingShortBreak)
+        ])
+        let controller = LiveActivityController(publisher: publisher)
+
+        await controller.reconcileWhenAppBecomesActive(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: currentRender,
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries
+        )
+
+        let snapshot = publisher.snapshot()
+        XCTAssertEqual(snapshot.requestFailureCount, 1)
+        XCTAssertEqual(snapshot.pendingUpdateRejectionCount, 0)
+        XCTAssertEqual(snapshot.updatedPendingAlertPhases, [.focus])
+        XCTAssertEqual(snapshot.endCount, 0)
+        XCTAssertEqual(snapshot.activities.first(where: { $0.id == "pending-short-break" })?.lifecycle, .pending)
+        XCTAssertEqual(snapshot.activities.first(where: { $0.id == "pending-short-break" })?.card.followUp, .phase(
+            phase: .focus,
+            sessionIndex: 2,
+            phaseStart: schedule.boundaries[1].phaseEnd,
+            phaseEnd: schedule.boundaries[2].phaseEnd
         ))
     }
 
@@ -1470,12 +1564,15 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
         let requestCount: Int
         let requestFailureCount: Int
         let updateAttemptCount: Int
+        let pendingUpdateRejectionCount: Int
+        let updatedPendingAlertPhases: [Phase]
         let updateCount: Int
         let updateSuspended: Bool
         let endCount: Int
         let activeLookupCount: Int
         let activityCount: Int
         let activityIDs: [String]
+        let activities: [LiveActivityActivitySnapshot]
         let requestedAlertPhases: [Phase?]
         let actions: [String]
         let publications: [Publication]
@@ -1484,6 +1581,8 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     private let lock = NSLock()
     private var requestCount = 0
     private var updateAttemptCount = 0
+    private var pendingUpdateRejectionCount = 0
+    private var updatedPendingAlertPhases: [Phase] = []
     private var updateCount = 0
     private var updateSuspended = false
     private var endCount = 0
@@ -1582,12 +1681,15 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
                 requestCount: requestCount,
                 requestFailureCount: requestFailureCount,
                 updateAttemptCount: updateAttemptCount,
+                pendingUpdateRejectionCount: pendingUpdateRejectionCount,
+                updatedPendingAlertPhases: updatedPendingAlertPhases,
                 updateCount: updateCount,
                 updateSuspended: updateSuspended,
                 endCount: endCount,
                 activeLookupCount: activeLookupCount,
                 activityCount: activities.count,
                 activityIDs: activities.map(\.id),
+                activities: activities,
                 requestedAlertPhases: requestedAlertPhases,
                 actions: actions,
                 publications: publications
@@ -1654,15 +1756,24 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
         }
     }
 
-    func update(activityID: String, card: LiveActivityCardPlan) async -> Bool {
-        let shouldSuspend = lock.withLock {
+    func update(activityID: String, card: LiveActivityCardPlan, alertPhase: Phase?) async -> Bool {
+        let disposition = lock.withLock { () -> (shouldSuspend: Bool, wasRejected: Bool) in
             updateAttemptCount += 1
-            guard activities.contains(where: { $0.id == activityID }) else { return false }
+            guard let activity = activities.first(where: { $0.id == activityID }) else { return (false, true) }
+            guard activity.lifecycle != .pending || alertPhase != nil else {
+                pendingUpdateRejectionCount += 1
+                actions.append("reject-pending-update")
+                return (false, true)
+            }
+            if activity.lifecycle == .pending, let alertPhase {
+                updatedPendingAlertPhases.append(alertPhase)
+            }
             let shouldSuspend = shouldSuspendNextUpdate
             shouldSuspendNextUpdate = false
-            return shouldSuspend
+            return (shouldSuspend, false)
         }
-        if shouldSuspend {
+        guard !disposition.wasRejected else { return false }
+        if disposition.shouldSuspend {
             await withCheckedContinuation { continuation in
                 lock.withLock {
                     updateSuspended = true
@@ -1675,7 +1786,8 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
             updateCount += 1
             actions.append("update")
             publications.append(.init(action: "update", content: Self.content(for: card), staleDate: card.staleDate))
-            activities[index] = LiveActivityActivitySnapshot(id: activityID, lifecycle: .active, card: card)
+            let lifecycle = activities[index].lifecycle
+            activities[index] = LiveActivityActivitySnapshot(id: activityID, lifecycle: lifecycle, card: card)
             return true
         }
     }

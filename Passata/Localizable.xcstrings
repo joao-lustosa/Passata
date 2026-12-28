@@ -502,7 +502,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "周期已完成"
+            "value": "循环已完成"
           }
         }
       }
@@ -4918,7 +4918,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "周期结束"
+            "value": "循环结束"
           }
         }
       }
@@ -5010,7 +5010,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "本轮周期已完成。重新开始前请稍作休息。"
+            "value": "本轮循环已完成。重新开始前请稍作休息。"
           }
         }
       }

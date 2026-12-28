@@ -42,24 +42,8 @@ struct DynamicIslandExpandedView: View {
 }
 
 #Preview("Dynamic Island expanded progress states") {
-    let now = Date()
-    let renders: [RenderState] = [
-        .idle(phaseDurationSeconds: 1500),
-        .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200)),
-        .paused(remainingSeconds: 600, phaseDurationSeconds: 1500),
-        .complete
-    ]
-    let states = renders.map { render in
-        PassataActivityDisplayState(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: render
-        )
-    }
-
     return VStack(spacing: 12) {
-        ForEach(Array(states.enumerated()), id: \.offset) { _, state in
+        ForEach(Array(LiveActivityPreviewStates.all.enumerated()), id: \.offset) { _, state in
             let view = DynamicIslandExpandedView(state: state)
             VStack(spacing: 8) {
                 HStack {

@@ -32,9 +32,7 @@ struct LiveActivityControlsView: View {
         switch state.render {
         case .running:
             Button(intent: PauseTimerIntent(phase: state.phase, sessionIndex: state.sessionIndex)) {
-                Image(systemName: "pause.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(primaryForeground)
+                LiveActivityControlSymbol(name: "pause.fill", size: 16, color: primaryForeground)
                     .frame(width: 48, height: 48)
                     .background(primaryBackground, in: Circle())
             }
@@ -43,9 +41,7 @@ struct LiveActivityControlsView: View {
             .accessibilityHint("Pauses the current phase.")
         case .paused:
             Button(intent: ResumeTimerIntent(phase: state.phase, sessionIndex: state.sessionIndex)) {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(primaryForeground)
+                LiveActivityControlSymbol(name: "play.fill", size: 16, color: primaryForeground)
                     .frame(width: 48, height: 48)
                     .background(primaryBackground, in: Circle())
             }
@@ -59,9 +55,7 @@ struct LiveActivityControlsView: View {
 
     private var skipButton: some View {
         Button(intent: SkipPhaseIntent(phase: state.phase, sessionIndex: state.sessionIndex)) {
-            Image(systemName: "forward.fill")
-                .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.white)
+            LiveActivityControlSymbol(name: "forward.fill", size: 15, color: .white)
                 .frame(width: 48, height: 48)
                 .background(.white.opacity(0.13), in: Circle())
                 .overlay {
@@ -86,5 +80,17 @@ struct LiveActivityControlsView: View {
         case .lockScreen: phaseColours.background
         case .dynamicIsland: .black
         }
+    }
+}
+
+private struct LiveActivityControlSymbol: View {
+    let name: String
+    let size: CGFloat
+    let color: Color
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(color)
     }
 }

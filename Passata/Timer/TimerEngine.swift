@@ -90,38 +90,40 @@ import Observation
         recordControlAction()
         advancePhaseOccurrence()
         let phaseDuration = durationProvider.duration(for: phase)
-        state = .running(phaseDuration: phaseDuration,
-                         endDate: dateProvider.now.addingTimeInterval(TimeInterval(phaseDuration)))
+        setRunning(
+            phaseDuration: phaseDuration,
+            endDate: dateProvider.now.addingTimeInterval(TimeInterval(phaseDuration))
+        )
         persist()
         emitStateChange(.started)
     }
 
     func resume() {
-        applyResume(recordsControlFeedback: true, emitsStateChange: true)
+        guard case .paused = state else { return }
+        recordControlAction()
+        resumePausedPhase()
+        emitStateChange(.resumed)
     }
 
-    private func applyResume(recordsControlFeedback: Bool, emitsStateChange: Bool) {
+    private func resumePausedPhase() {
         guard case .paused(let phaseDuration, let remaining) = state else { return }
-        if recordsControlFeedback { recordControlAction() }
-        state = .running(phaseDuration: phaseDuration,
-                         endDate: dateProvider.now.addingTimeInterval(remaining))
-        recomputeRemaining()
+        setRunning(phaseDuration: phaseDuration, endDate: dateProvider.now.addingTimeInterval(remaining))
         persist()
-        if emitsStateChange { emitStateChange(.resumed) }
     }
 
     func pause() {
-        applyPause(recordsControlFeedback: true, emitsStateChange: true)
+        guard case .running = state else { return }
+        recordControlAction()
+        pauseRunningPhase()
+        emitStateChange(.paused)
     }
 
-    private func applyPause(recordsControlFeedback: Bool, emitsStateChange: Bool) {
+    private func pauseRunningPhase() {
         guard case .running(let phaseDuration, let endDate) = state else { return }
-        if recordsControlFeedback { recordControlAction() }
         state = .paused(phaseDuration: phaseDuration,
                         remaining: max(0, endDate.timeIntervalSince(dateProvider.now)))
         recomputeRemaining()
         persist()
-        if emitsStateChange { emitStateChange(.paused) }
     }
 
     func togglePrimary() {
@@ -158,16 +160,16 @@ import Observation
     }
 
     func onSkip() {
-        applySkip(recordsControlFeedback: true, emitsStateChange: true)
+        recordControlAction()
+        let startsNextPhase = skipCurrentPhase()
+        emitStateChange(startsNextPhase ? .startedNext : .skipped)
     }
 
-    private func applySkip(recordsControlFeedback: Bool, emitsStateChange: Bool) {
-        if recordsControlFeedback { recordControlAction() }
-        let startsNextPhase = (status == .running || status == .paused)
-            && cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex)
+    private func skipCurrentPhase() -> Bool {
+        let startsNextPhase = (status == .running || status == .paused) && continuesAutomatically
         cancelPendingAutoAdvance()
         transitionToNextPhase(autoStart: startsNextPhase)
-        if emitsStateChange { emitStateChange(startsNextPhase ? .startedNext : .skipped) }
+        return startsNextPhase
     }
 
     func performCardCommand(
@@ -194,11 +196,11 @@ import Observation
 
         switch command {
         case .pause:
-            applyPause(recordsControlFeedback: false, emitsStateChange: false)
+            pauseRunningPhase()
         case .resume:
-            applyResume(recordsControlFeedback: false, emitsStateChange: false)
+            resumePausedPhase()
         case .skip where status == .running || status == .paused:
-            applySkip(recordsControlFeedback: false, emitsStateChange: false)
+            _ = skipCurrentPhase()
         case .skip:
             break
         }
@@ -253,6 +255,10 @@ import Observation
         }
 
         reconcileMissedPhases(from: endDate, through: now)
+    }
+
+    private var continuesAutomatically: Bool {
+        cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex)
     }
 
     func refresh() {
@@ -374,14 +380,20 @@ import Observation
         sessionIndex = next.sessionIndex
         let fullDuration = durationProvider.duration(for: phase)
         remainingSeconds = fullDuration
-        state = autoStart
-            ? .running(phaseDuration: fullDuration,
-                       endDate: (startDate ?? dateProvider.now).addingTimeInterval(TimeInterval(fullDuration)))
-            : .idle
-        if case .running(_, let endDate) = state {
-            remainingSeconds = Self.roundedUpSeconds(endDate.timeIntervalSince(dateProvider.now))
+        if autoStart {
+            setRunning(
+                phaseDuration: fullDuration,
+                endDate: (startDate ?? dateProvider.now).addingTimeInterval(TimeInterval(fullDuration))
+            )
+        } else {
+            state = .idle
         }
         persist()
+    }
+
+    private func setRunning(phaseDuration: Int, endDate: Date) {
+        state = .running(phaseDuration: phaseDuration, endDate: endDate)
+        remainingSeconds = Self.roundedUpSeconds(endDate.timeIntervalSince(dateProvider.now))
     }
 
     private func emitStateChange(_ kind: TransitionKind) {
@@ -428,11 +440,8 @@ import Observation
     }
 
     private func scheduleAutoAdvanceIfNeeded(after phaseEndDate: Date) {
-        guard cycleRules.continuesAutomatically(after: phase, sessionIndex: sessionIndex) else {
-            cancelPendingAutoAdvance()
-            return
-        }
         cancelPendingAutoAdvance()
+        guard continuesAutomatically else { return }
         isAutoAdvancePending = true
         pendingAutoAdvanceEndDate = phaseEndDate
         let delay = autoAdvanceDelay
@@ -445,7 +454,7 @@ import Observation
             guard !Task.isCancelled, let self, self.status == .complete else { return }
             self.autoAdvanceTask = nil
             self.isAutoAdvancePending = false
-            guard self.cycleRules.continuesAutomatically(after: self.phase, sessionIndex: self.sessionIndex) else {
+            guard self.continuesAutomatically else {
                 self.cancelPendingAutoAdvance()
                 self.persist()
                 self.emitStateChange(.completed)

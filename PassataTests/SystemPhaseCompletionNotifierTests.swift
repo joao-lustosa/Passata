@@ -204,10 +204,24 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
     }
 
     private func schedule(_ notifier: SystemPhaseCompletionNotifier, at deadline: Date, phase: Phase) async {
-        await notifier.scheduleChain([PhaseBoundary(phase: phase, sessionIndex: 1, phaseEnd: deadline)])
+        await notifier.scheduleChain(
+            [PhaseBoundary(phase: phase, sessionIndex: 1, phaseEnd: deadline)],
+            cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle),
+            choices: PhaseNotificationChoices()
+        )
     }
 
     private enum TestError: Error { case unavailable }
+}
+
+private extension SystemPhaseCompletionNotifier {
+    func scheduleChain(_ boundaries: [PhaseBoundary]) async {
+        await scheduleChain(
+            boundaries,
+            cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle),
+            choices: PhaseNotificationChoices()
+        )
+    }
 }
 
 nonisolated private final class FakeUserNotificationScheduling: UserNotificationScheduling {

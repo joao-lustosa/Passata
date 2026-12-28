@@ -10,16 +10,6 @@ protocol PhaseCompletionNotifying {
     nonisolated func cancelPending() async
 }
 
-extension PhaseCompletionNotifying {
-    nonisolated func scheduleChain(_ boundaries: [PhaseBoundary]) async {
-        await scheduleChain(
-            boundaries,
-            cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle),
-            choices: PhaseNotificationChoices()
-        )
-    }
-}
-
 nonisolated struct SystemPhaseCompletionNotifier: PhaseCompletionNotifying {
     private let notificationIdentifiers = (0..<16).map { "phase-completion-\($0)" }
     private let center: any UserNotificationScheduling

@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Editable focus and break durations, sessions per cycle, and reset-to-default settings.
 - A completion chime with a setting to respect iPhone Silent Mode.
 - Restart Cycle from the Reset control, catch-up for phases missed while backgrounded, and chained completion notifications.
+- Localized the app, notifications and Live Activity in English, Brazilian Portuguese, Spanish, French, German, Italian, Japanese and Simplified Chinese.
+- Added completion notification choices for focus, breaks and cycle completion; all are on by default. macOS asks for notification permission and delivers these notifications silently.
+- Added Pause or Resume and Skip controls to the Lock Screen and expanded Dynamic Island Live Activity.
+- Book upcoming phase cards in Live Activities so scheduled transitions can appear without an app update at each boundary.
 - Adaptive layouts for accessibility text sizes and compact Live Activity presentations.
 - A living phase-colour background, a redesigned completion screen, timer-control haptics, and a refreshed Mac menu bar panel.
 

@@ -22,7 +22,7 @@ import Observation
     private(set) var isAutoAdvancePending = false
     @ObservationIgnored private var pendingAutoAdvanceEndDate: Date?
     var onPhaseCompleted: (() -> Void)?
-    enum TransitionKind { case started, resumed, paused, completed, skipped, startedNext, reset, reconciled, reanchored }
+    enum TransitionKind: Equatable { case started, resumed, paused, completed, skipped, startedNext, reset, reconciled, reanchored }
     var onStateChange: ((_ state: TimerSyncState, _ kind: TransitionKind) -> Void)?
 
     @ObservationIgnored

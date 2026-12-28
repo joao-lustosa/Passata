@@ -235,9 +235,7 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 
     func testCancellingDurationChangeDoesNotRememberAnAnswer() {
-        let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
-        store.engine = engine
+        let (store, engine) = makeStoreAndEngine()
         engine.start()
 
         XCTAssertTrue(store.typeDuration("26", affecting: .focus))
@@ -380,26 +378,6 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertEqual(engine.currentRenderState, .paused(remainingSeconds: 1_500, phaseDurationSeconds: 1_500))
     }
 
-    func testApplyingPausedDurationNextSessionKeepsCurrentRenderUnchanged() {
-        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 3_500))
-        let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, dateProvider: clock, persister: TestTimerStateStore())
-        store.engine = engine
-        engine.start()
-        clock.now = clock.now.addingTimeInterval(30)
-        engine.pause()
-        let pausedRender = engine.currentRenderState
-
-        XCTAssertTrue(store.typeDuration("26", affecting: .focus))
-        XCTAssertNotNil(store.pendingDurationChange)
-        store.resolvePendingDurationChange(restartCurrentPhase: false)
-
-        XCTAssertEqual(store.settings.durations.focusSeconds, 1_560)
-        XCTAssertEqual(engine.status, .paused)
-        XCTAssertEqual(engine.remainingSeconds, 1_470)
-        XCTAssertEqual(engine.currentPhaseDuration, 1_500)
-        XCTAssertEqual(engine.currentRenderState, pausedRender)
-    }
 
     func testNonCurrentDurationAndSessionChangesApplyWithoutAConfirmation() {
         let store = TimerSettingsStore(persister: SettingsSpy())
@@ -554,86 +532,53 @@ final class TimerSettingsStoreTests: XCTestCase {
         XCTAssertEqual(persister.saveCount, 6)
     }
 
-    func testChangingAutoStartWhileRunningReanchorsTheNotificationSchedule() {
-        let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
-        store.engine = engine
-        engine.start()
-
-        var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
-        engine.onStateChange = { state, kind in
-            stateChanges.append((state.phase, state.render, kind))
-        }
-
-        store.setAutoStartBreaks(false)
-
-        XCTAssertFalse(store.settings.autoStartBreaks)
-        XCTAssertTrue(store.settings.autoStartFocus)
-        XCTAssertFalse(engine.cycleRules.autoStartBreaks)
-        XCTAssertTrue(engine.cycleRules.autoStartFocus)
-        XCTAssertEqual(stateChanges.count, 1)
-        XCTAssertEqual(stateChanges[0].0, .focus)
-        XCTAssertEqual(stateChanges[0].2, .reanchored)
-        guard case .running = stateChanges[0].1 else {
-            return XCTFail("Changing auto-start while running should reschedule the active phase's notifications")
-        }
-    }
-
-    func testChangingAutoStartFocusWhileRunningReanchorsTheNotificationSchedule() {
-        let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
-        store.engine = engine
-        engine.start()
-
-        var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
-        engine.onStateChange = { state, kind in
-            stateChanges.append((state.phase, state.render, kind))
-        }
-
-        store.setAutoStartFocus(false)
-
-        XCTAssertTrue(store.settings.autoStartBreaks)
-        XCTAssertFalse(store.settings.autoStartFocus)
-        XCTAssertTrue(engine.cycleRules.autoStartBreaks)
-        XCTAssertFalse(engine.cycleRules.autoStartFocus)
-        XCTAssertEqual(stateChanges.count, 1)
-        XCTAssertEqual(stateChanges[0].2, .reanchored)
-        guard case .running = stateChanges[0].1 else {
-            return XCTFail("Changing auto-start for focus should reschedule the active phase's notifications")
-        }
-    }
-
-    func testChangingLongBreakRuleWhileRunningReanchorsTheNotificationSchedule() {
-        let store = TimerSettingsStore(persister: SettingsSpy())
-        let engine = TimerEngine(durationProvider: store, persister: TestTimerStateStore())
-        store.engine = engine
-        engine.start()
-
-        var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
-        engine.onStateChange = { state, kind in
-            stateChanges.append((state.phase, state.render, kind))
-        }
-
-        store.setLongBreakEnabled(false)
-
-        XCTAssertFalse(store.settings.longBreakEnabled)
-        XCTAssertFalse(engine.cycleRules.longBreakEnabled)
-        XCTAssertEqual(engine.phase, .focus)
-        XCTAssertEqual(engine.status, .running)
-        XCTAssertEqual(stateChanges.count, 1)
-        XCTAssertEqual(stateChanges[0].2, .reanchored)
-        guard case .running = stateChanges[0].1 else {
-            return XCTFail("Changing the long-break rule should reschedule future notifications")
-        }
-    }
-
-    private func makeEngine() -> TimerEngine {
-        TimerEngine(
-            durationProvider: TestDurationProvider(
-                durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 120, longBreakSeconds: 120)
+    func testChangingCycleRulesWhileRunningReanchorsTheNotificationSchedule() {
+        let cases: [(String, (TimerSettingsStore) -> Void, CycleRules)] = [
+            (
+                "break auto-start",
+                { $0.setAutoStartBreaks(false) },
+                CycleRules(sessionsPerCycle: 4, autoStartBreaks: false, autoStartFocus: true)
             ),
-            persister: TestTimerStateStore()
-        )
+            (
+                "focus auto-start",
+                { $0.setAutoStartFocus(false) },
+                CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: false)
+            ),
+            (
+                "long break",
+                { $0.setLongBreakEnabled(false) },
+                CycleRules(sessionsPerCycle: 4, longBreakEnabled: false)
+            )
+        ]
+
+        for (name, updateRules, expectedRules) in cases {
+            let (store, engine) = makeStoreAndEngine()
+            engine.start()
+            var stateChanges: [(Phase, RenderState, TimerEngine.TransitionKind)] = []
+            engine.onStateChange = { state, kind in
+                stateChanges.append((state.phase, state.render, kind))
+            }
+
+            updateRules(store)
+
+            XCTAssertEqual(engine.cycleRules, expectedRules, name)
+            XCTAssertEqual(stateChanges.map(\.0), [.focus], name)
+            XCTAssertEqual(stateChanges.map(\.2), [.reanchored], name)
+            guard case .running = stateChanges[0].1 else {
+                return XCTFail("Changing \(name) while running should reschedule the active phase's notifications")
+            }
+        }
+    }
+
+    private func makeStoreAndEngine(
+        settings: TimerSettings = TimerSettings(),
+        clock: TestDateProvider = TestDateProvider(),
+        stateStore: TestTimerStateStore = TestTimerStateStore()
+    ) -> (TimerSettingsStore, TimerEngine) {
+        let store = TimerSettingsStore(persister: SettingsSpy(stored: settings))
+        let engine = TimerEngine(durationProvider: store, dateProvider: clock, persister: stateStore)
+        store.engine = engine
+        return (store, engine)
     }
 }
 

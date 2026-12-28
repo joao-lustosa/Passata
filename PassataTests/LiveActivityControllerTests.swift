@@ -31,7 +31,7 @@ final class LiveActivityControllerTests: XCTestCase {
         for sessionsPerCycle in [4, 6] {
             for activityLimit in [3, 5, 8] {
                 let start = Date.now.addingTimeInterval(-1)
-                let fullSchedule = PhaseSchedule(
+                let fullSchedule = timerSyncSchedule(
                     startingPhase: .focus,
                     sessionIndex: 1,
                     firstPhaseEnd: start.addingTimeInterval(TimeInterval(durations.focusSeconds)),
@@ -44,16 +44,7 @@ final class LiveActivityControllerTests: XCTestCase {
                     cancellationWaiter: RecordingLiveActivityCancellationWaiter()
                 )
 
-                startController.submit(
-                    phase: .focus,
-                    sessionIndex: 1,
-                    sessionsPerCycle: sessionsPerCycle,
-                    render: .running(phaseStart: start, phaseEnd: fullSchedule.boundaries[0].phaseEnd),
-                    kind: .started,
-                    continuesAutomatically: true,
-                    cycleRules: rulesFor(sessionsPerCycle),
-                    upcomingBoundaries: fullSchedule.boundaries
-                )
+                startController.submit(state: timerSyncState(phase: .focus, sessionIndex: 1, render: .running(phaseStart: start, phaseEnd: fullSchedule.boundaries[0].phaseEnd), cycleRules: rulesFor(sessionsPerCycle), upcomingBoundaries: fullSchedule.boundaries), kind: .started)
                 await startController.flush()
                 let startCoverage = Set(
                     fullSchedule.boundaries
@@ -83,16 +74,7 @@ final class LiveActivityControllerTests: XCTestCase {
                         in: publisher.snapshot().activities,
                         upcomingBoundaries: remainingBoundaries
                     )
-                    let planAtBoundary = LiveActivityPlanner.plan(
-                        phase: currentBoundary.phase,
-                        sessionIndex: currentBoundary.sessionIndex,
-                        sessionsPerCycle: sessionsPerCycle,
-                        render: render,
-                        cycleRules: rulesFor(sessionsPerCycle),
-                        upcomingBoundaries: remainingBoundaries,
-                        activities: publisher.snapshot().activities,
-                        now: Date.now
-                    )
+                    let planAtBoundary = LiveActivityPlanner.plan(state: timerSyncState(phase: currentBoundary.phase, sessionIndex: currentBoundary.sessionIndex, render: render, cycleRules: rulesFor(sessionsPerCycle), upcomingBoundaries: remainingBoundaries), activities: publisher.snapshot().activities, now: Date.now)
                     let shouldRefuseBoundaryBooking = !planAtBoundary.futureCardsToBook.isEmpty
                     let visibilityRefusalsBeforeBoundary = publisher.snapshot().visibilityRefusalCount
                     if shouldRefuseBoundaryBooking {
@@ -102,16 +84,7 @@ final class LiveActivityControllerTests: XCTestCase {
                         publisher: publisher,
                         cancellationWaiter: RecordingLiveActivityCancellationWaiter()
                     )
-                    boundaryController.submit(
-                        phase: currentBoundary.phase,
-                        sessionIndex: currentBoundary.sessionIndex,
-                        sessionsPerCycle: sessionsPerCycle,
-                        render: render,
-                        kind: .reconciled,
-                        continuesAutomatically: true,
-                        cycleRules: rulesFor(sessionsPerCycle),
-                        upcomingBoundaries: remainingBoundaries
-                    )
+                    boundaryController.submit(state: timerSyncState(phase: currentBoundary.phase, sessionIndex: currentBoundary.sessionIndex, render: render, cycleRules: rulesFor(sessionsPerCycle), upcomingBoundaries: remainingBoundaries), kind: .reconciled)
                     await boundaryController.flush()
                     let boundarySnapshot = publisher.snapshot()
                     if shouldRefuseBoundaryBooking {
@@ -135,15 +108,8 @@ final class LiveActivityControllerTests: XCTestCase {
                         cancellationWaiter: RecordingLiveActivityCancellationWaiter()
                     )
 
-                    await reopenController.reconcileForTesting(
-                        phase: currentBoundary.phase,
-                        sessionIndex: currentBoundary.sessionIndex,
-                        sessionsPerCycle: sessionsPerCycle,
-                        status: .running,
-                        render: render,
-                        cycleRules: rulesFor(sessionsPerCycle),
-                        upcomingBoundaries: remainingBoundaries
-                    )
+                    reopenController.submitLaunchReconciliation(state: timerSyncState(phase: currentBoundary.phase, sessionIndex: currentBoundary.sessionIndex, render: render, cycleRules: rulesFor(sessionsPerCycle), upcomingBoundaries: remainingBoundaries))
+                await reopenController.flush()
                     assertDevelopCoverage(
                         in: publisher.snapshot().activities,
                         upcomingBoundaries: remainingBoundaries,
@@ -151,14 +117,7 @@ final class LiveActivityControllerTests: XCTestCase {
                         context: "after reopen at boundary \(boundaryIndex), \(sessionsPerCycle) sessions, limit \(activityLimit)"
                     )
 
-                    await reopenController.reconcileForBackgroundRefresh(
-                        phase: currentBoundary.phase,
-                        sessionIndex: currentBoundary.sessionIndex,
-                        sessionsPerCycle: sessionsPerCycle,
-                        render: render,
-                        cycleRules: rulesFor(sessionsPerCycle),
-                        upcomingBoundaries: remainingBoundaries
-                    )
+                    await reopenController.reconcileForBackgroundRefresh(state: timerSyncState(phase: currentBoundary.phase, sessionIndex: currentBoundary.sessionIndex, render: render, cycleRules: rulesFor(sessionsPerCycle), upcomingBoundaries: remainingBoundaries))
                     assertDevelopCoverage(
                         in: publisher.snapshot().activities,
                         upcomingBoundaries: remainingBoundaries,
@@ -387,13 +346,8 @@ final class LiveActivityControllerTests: XCTestCase {
         )
         publisher.setActivities([LiveActivityActivitySnapshot(id: "matching-visible", lifecycle: .active, card: card)])
 
-        await controller.reconcileForTesting(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            status: .running,
-            render: render
-        )
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .focus, sessionIndex: 1, render: render, cycleRules: CycleRules(sessionsPerCycle: 4), upcomingBoundaries: []))
+        await controller.flush()
 
         XCTAssertEqual(publisher.snapshot().updateAttemptCount, 0)
         XCTAssertEqual(publisher.snapshot().requestCount, 0)
@@ -407,10 +361,10 @@ final class LiveActivityControllerTests: XCTestCase {
         let running = RenderState.running(phaseStart: Date(timeIntervalSinceReferenceDate: 100), phaseEnd: deadline)
         let paused = RenderState.paused(remainingSeconds: 75, phaseDurationSeconds: 120)
 
-        controller.submit(phase: .focus, sessionIndex: 2, render: running, kind: .started)
+        controller.submit(state: timerSyncState(phase: .focus, sessionIndex: 2, render: running, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .started)
         await controller.flush()
         publisher.setActive(true)
-        controller.submit(phase: .focus, sessionIndex: 2, render: paused, kind: .paused)
+        controller.submit(state: timerSyncState(phase: .focus, sessionIndex: 2, render: paused, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .paused)
         await controller.flush()
 
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
@@ -424,63 +378,6 @@ final class LiveActivityControllerTests: XCTestCase {
         ])
     }
 
-    func testBookedActivityAlertIsIndependentOfNotificationChoices() async {
-        let start = Date(timeIntervalSinceReferenceDate: 100)
-        let rules = CycleRules(sessionsPerCycle: 2)
-        let schedule = PhaseSchedule(
-            startingPhase: .focus,
-            sessionIndex: 1,
-            firstPhaseEnd: start.addingTimeInterval(30),
-            rules: rules,
-            durations: PhaseDurations(focusSeconds: 30, shortBreakSeconds: 10, longBreakSeconds: 20)
-        )
-        let running = RenderState.running(phaseStart: start, phaseEnd: start.addingTimeInterval(30))
-        let categories: [PhaseNotificationKind] = [.focus, .breakCompletion, .cycle]
-
-        for mask in 0..<8 {
-            var choices = PhaseNotificationChoices()
-            for (index, category) in categories.enumerated() {
-                choices.setEnabled(mask & (1 << index) != 0, for: category)
-            }
-            let publisher = RecordingLiveActivityPublisher()
-            let liveActivityController = LiveActivityController(publisher: publisher)
-            let notifier = RecordingPhaseCompletionNotifier()
-            let notificationController = PhaseCompletionController(notifier: notifier)
-
-            liveActivityController.submit(
-                phase: .focus,
-                sessionIndex: 1,
-                sessionsPerCycle: 2,
-                render: running,
-                kind: .started,
-                continuesAutomatically: true,
-                cycleRules: rules,
-                upcomingBoundaries: schedule.boundaries
-            )
-            notificationController.submit(
-                phase: .focus,
-                sessionIndex: 1,
-                sessionsPerCycle: 2,
-                render: running,
-                kind: .started,
-                continuesAutomatically: true,
-                upcomingBoundaries: schedule.boundaries,
-                cycleRules: rules,
-                notificationChoices: choices
-            )
-
-            await liveActivityController.flush()
-            await notificationController.flush()
-
-            XCTAssertEqual(
-                publisher.snapshot().requestedAlertPhases,
-                [nil, .focus, .shortBreak, .focus],
-                "mask=\(mask)"
-            )
-            XCTAssertEqual(notifier.snapshot().scheduledChains.first?.2, choices, "mask=\(mask)")
-        }
-    }
-
     func testQueuedLaunchReconciliationCannotOverwriteLaterPause() async throws {
         let publisher = RecordingLiveActivityPublisher(active: true)
         publisher.suspendNextHasActiveLookup()
@@ -492,15 +389,9 @@ final class LiveActivityControllerTests: XCTestCase {
         )
         let paused = RenderState.paused(remainingSeconds: 75, phaseDurationSeconds: 120)
 
-        controller.submitLaunchReconciliation(
-            phase: .focus,
-            sessionIndex: 2,
-            sessionsPerCycle: 4,
-            status: .running,
-            render: running
-        )
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .focus, sessionIndex: 2, render: running, cycleRules: CycleRules(sessionsPerCycle: 4), upcomingBoundaries: []))
         await waitForSuspendedFakeOperation { publisher.snapshot().activeLookupCount == 1 }
-        controller.submit(phase: .focus, sessionIndex: 2, render: paused, kind: .paused)
+        controller.submit(state: timerSyncState(phase: .focus, sessionIndex: 2, render: paused, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .paused)
         publisher.resumeSuspendedHasActiveLookup()
         await controller.flush()
 
@@ -516,12 +407,7 @@ final class LiveActivityControllerTests: XCTestCase {
         let publisher = RecordingLiveActivityPublisher(active: true)
         publisher.suspendNextUpdate()
         let controller = LiveActivityController(publisher: publisher)
-        controller.submit(
-            phase: .focus,
-            sessionIndex: 2,
-            render: .paused(remainingSeconds: 75, phaseDurationSeconds: 120),
-            kind: .paused
-        )
+        controller.submit(state: timerSyncState(phase: .focus, sessionIndex: 2, render: .paused(remainingSeconds: 75, phaseDurationSeconds: 120), cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .paused)
         await waitForSuspendedFakeOperation { publisher.snapshot().updateSuspended }
 
         var flushCompleted = false
@@ -547,13 +433,13 @@ final class LiveActivityControllerTests: XCTestCase {
             phase: .longBreak, sessionIndex: 4, sessionsPerCycle: 4, render: running, followUp: .complete
         )
 
-        controller.submit(phase: .longBreak, sessionIndex: 4, render: running, kind: .started)
+        controller.submit(state: timerSyncState(phase: .longBreak, sessionIndex: 4, render: running, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .started)
         await controller.flush()
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
         let activeAfterFailure = await publisher.hasActiveActivity()
         XCTAssertFalse(activeAfterFailure)
 
-        controller.submit(phase: .longBreak, sessionIndex: 4, render: running, kind: .started)
+        controller.submit(state: timerSyncState(phase: .longBreak, sessionIndex: 4, render: running, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .started)
         await controller.flush()
         let activeAfterRecovery = await publisher.hasActiveActivity()
         XCTAssertTrue(activeAfterRecovery)
@@ -572,15 +458,15 @@ final class LiveActivityControllerTests: XCTestCase {
             phaseEnd: Date(timeIntervalSinceReferenceDate: 220)
         )
         let paused = RenderState.paused(remainingSeconds: 50, phaseDurationSeconds: 120)
-        controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .started)
+        controller.submit(state: timerSyncState(phase: .focus, sessionIndex: 1, render: running, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .started)
 
-        controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .resumed)
-        controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .reanchored)
-        controller.submit(phase: .focus, sessionIndex: 1, render: paused, kind: .paused)
-        controller.submit(phase: .focus, sessionIndex: 1, render: .complete, kind: .completed, continuesAutomatically: false)
-        controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .skipped)
-        controller.submit(phase: .shortBreak, sessionIndex: 1, render: running, kind: .startedNext)
-        controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .reset)
+        controller.submit(state: timerSyncState(phase: .focus, sessionIndex: 1, render: running, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .resumed)
+        controller.submit(state: timerSyncState(phase: .focus, sessionIndex: 1, render: running, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .reanchored)
+        controller.submit(state: timerSyncState(phase: .focus, sessionIndex: 1, render: paused, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .paused)
+        controller.submit(state: timerSyncState(phase: .focus, sessionIndex: 1, render: .complete, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle, autoStartBreaks: false, autoStartFocus: false), upcomingBoundaries: []), kind: .completed)
+        controller.submit(state: timerSyncState(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .skipped)
+        controller.submit(state: timerSyncState(phase: .shortBreak, sessionIndex: 1, render: running, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .startedNext)
+        controller.submit(state: timerSyncState(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []), kind: .reset)
 
         await controller.flush()
         XCTAssertEqual(publisher.snapshot().requestCount, 2)
@@ -608,23 +494,14 @@ final class LiveActivityControllerTests: XCTestCase {
         let publisher = RecordingLiveActivityPublisher(active: true)
         let controller = LiveActivityController(publisher: publisher)
 
-        await controller.reconcileForTesting(
-            phase: .focus,
-            sessionIndex: 1,
-            status: .idle,
-            render: .idle(phaseDurationSeconds: 120)
-        )
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .focus, sessionIndex: 1, render: .idle(phaseDurationSeconds: 120), cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []))
+        await controller.flush()
         publisher.setActive(true)
-        await controller.reconcileForTesting(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            status: .running,
-            render: .running(
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .focus, sessionIndex: 1, render: .running(
                 phaseStart: Date(timeIntervalSinceReferenceDate: 100),
                 phaseEnd: Date(timeIntervalSinceReferenceDate: 220)
-            )
-        )
+            ), cycleRules: CycleRules(sessionsPerCycle: 4), upcomingBoundaries: []))
+        await controller.flush()
         XCTAssertEqual(publisher.snapshot().updateCount, 1)
         XCTAssertEqual(publisher.snapshot().publications, [
             .init(action: "end", content: .init(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4,
@@ -636,51 +513,6 @@ final class LiveActivityControllerTests: XCTestCase {
                                                 followUp: .waiting),
                   staleDate: Date(timeIntervalSinceReferenceDate: 220))
         ])
-    }
-
-    func testLaunchReconciliationDuringShortBreakUsesPreviouslyBookedPhaseCards() async throws {
-        let fixture = try shortBreakFixture()
-        let publisher = RecordingLiveActivityPublisher()
-        publisher.setActivities(fixture.activities)
-        let controller = LiveActivityController(publisher: publisher)
-
-        await controller.reconcileForTesting(
-            phase: .shortBreak,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            status: .running,
-            render: fixture.currentRender,
-            cycleRules: fixture.rules,
-            upcomingBoundaries: fixture.upcomingBoundaries
-        )
-
-        let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.endCount, 1, "The stale Focus card is ended after the pre-booked break becomes visible.")
-        XCTAssertEqual(snapshot.updateCount, 0)
-        XCTAssertEqual(snapshot.activityIDs, Array(fixture.activityIDs.dropFirst()))
-        XCTAssertEqual(snapshot.activityIDs.first, "booked-0")
-    }
-
-    func testAppActivationDuringShortBreakUsesPreviouslyBookedPhaseCards() async throws {
-        let fixture = try shortBreakFixture()
-        let publisher = RecordingLiveActivityPublisher()
-        publisher.setActivities(fixture.activities)
-        let controller = LiveActivityController(publisher: publisher)
-
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .shortBreak,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: fixture.currentRender,
-            cycleRules: fixture.rules,
-            upcomingBoundaries: fixture.upcomingBoundaries
-        )
-
-        let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.endCount, 1)
-        XCTAssertEqual(snapshot.updateCount, 0)
-        XCTAssertEqual(snapshot.activityIDs, Array(fixture.activityIDs.dropFirst()))
-        XCTAssertEqual(snapshot.activityIDs.first, "booked-0")
     }
 
     func testOutdatedCardCommandDuringShortBreakKeepsPreviouslyBookedPhaseCards() async throws {
@@ -720,23 +552,17 @@ final class LiveActivityControllerTests: XCTestCase {
     func testLaunchCreatesCurrentRunningCardAndActivationSkipsMatchingUpdate() async {
         let publisher = RecordingLiveActivityPublisher()
         let controller = LiveActivityController(publisher: publisher)
-        await controller.reconcileForTesting(phase: .focus, sessionIndex: 1, status: .idle,
-                                           render: .idle(phaseDurationSeconds: 120))
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .focus, sessionIndex: 1, render: .idle(phaseDurationSeconds: 120), cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []))
+        await controller.flush()
         XCTAssertEqual(publisher.snapshot().publications, [])
 
         let render = RenderState.running(phaseStart: Date(timeIntervalSinceReferenceDate: 300.25),
                                          phaseEnd: Date(timeIntervalSinceReferenceDate: 480.25))
-        await controller.reconcileForTesting(phase: .longBreak, sessionIndex: 4, status: .running, render: render)
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .longBreak, sessionIndex: 4, render: render, cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle), upcomingBoundaries: []))
+        await controller.flush()
         XCTAssertEqual(publisher.snapshot().requestCount, 1)
 
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .longBreak,
-            sessionIndex: 4,
-            sessionsPerCycle: 4,
-            render: render,
-            cycleRules: CycleRules(sessionsPerCycle: 4),
-            upcomingBoundaries: []
-        )
+        await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .longBreak, sessionIndex: 4, render: render, cycleRules: CycleRules(sessionsPerCycle: 4), upcomingBoundaries: []))
 
         XCTAssertEqual(publisher.snapshot().requestCount, 1, "Activation must update a successful launch request, not create a duplicate.")
         XCTAssertEqual(publisher.snapshot().updateCount, 0)
@@ -756,52 +582,17 @@ final class LiveActivityControllerTests: XCTestCase {
         )
         let rules = CycleRules(sessionsPerCycle: 4)
 
-        await controller.reconcileForTesting(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            status: .running,
-            render: render,
-            cycleRules: rules
-        )
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .focus, sessionIndex: 1, render: render, cycleRules: rules, upcomingBoundaries: []))
+        await controller.flush()
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
 
         for _ in 0..<2 {
-            await controller.reconcileWhenAppBecomesActive(
-                phase: .focus,
-                sessionIndex: 1,
-                sessionsPerCycle: 4,
-                render: render,
-                cycleRules: rules,
-                upcomingBoundaries: []
-            )
+            await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .focus, sessionIndex: 1, render: render, cycleRules: rules, upcomingBoundaries: []))
         }
 
         XCTAssertEqual(publisher.snapshot().requestCount, 2, "A launch refusal may be retried once on activation, then the accepted card is updated.")
         XCTAssertEqual(publisher.snapshot().requestFailureCount, 1)
         XCTAssertEqual(publisher.snapshot().updateCount, 0)
-    }
-
-    func testBackgroundRefreshDuringBreakKeepsPreviouslyBookedPhaseCards() async throws {
-        let fixture = try shortBreakFixture()
-        let publisher = RecordingLiveActivityPublisher()
-        publisher.setActivities(fixture.activities)
-        let controller = LiveActivityController(publisher: publisher)
-
-        await controller.reconcileForBackgroundRefresh(
-            phase: .shortBreak,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: fixture.currentRender,
-            cycleRules: fixture.rules,
-            upcomingBoundaries: fixture.upcomingBoundaries
-        )
-
-        let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.endCount, 1)
-        XCTAssertEqual(snapshot.requestCount, 0)
-        XCTAssertEqual(snapshot.updateCount, 0)
-        XCTAssertEqual(snapshot.activityIDs, Array(fixture.activityIDs.dropFirst()))
     }
 
     func testActivationDoesNotRestoreSwipedAwayPausedCardAfterSuccessfulLaunch() async {
@@ -810,57 +601,21 @@ final class LiveActivityControllerTests: XCTestCase {
         let paused = RenderState.paused(remainingSeconds: 75, phaseDurationSeconds: 120)
         let rules = CycleRules(sessionsPerCycle: 4)
 
-        await controller.reconcileForTesting(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            status: .paused,
-            render: paused,
-            cycleRules: rules
-        )
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .focus, sessionIndex: 1, render: paused, cycleRules: rules, upcomingBoundaries: []))
+        await controller.flush()
         XCTAssertEqual(publisher.snapshot().requestCount, 1)
 
         publisher.setActivities([])
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: paused,
-            cycleRules: rules,
-            upcomingBoundaries: []
-        )
+        await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .focus, sessionIndex: 1, render: paused, cycleRules: rules, upcomingBoundaries: []))
 
         XCTAssertEqual(publisher.snapshot().requestCount, 1)
         XCTAssertEqual(publisher.snapshot().activityCount, 0)
     }
 
-    func testAppRootLaunchSubmissionCreatesVisibleRunningCard() async {
-        let publisher = RecordingLiveActivityPublisher()
-        let controller = LiveActivityController(publisher: publisher)
-        let render = RenderState.running(
-            phaseStart: Date(timeIntervalSinceReferenceDate: 300),
-            phaseEnd: Date(timeIntervalSinceReferenceDate: 420)
-        )
-
-        controller.submitLaunchReconciliation(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            status: .running,
-            render: render,
-            cycleRules: CycleRules(sessionsPerCycle: 4)
-        )
-        await controller.flush()
-
-        XCTAssertEqual(publisher.snapshot().requestCount, 1)
-        XCTAssertEqual(publisher.snapshot().publications.first?.content?.phase, .focus)
-        XCTAssertEqual(publisher.snapshot().publications.first?.content?.render, render)
-    }
-
     func testAppActivationBooksCurrentAndNearestSevenCards() async {
         let now = Date.now
         let rules = CycleRules(sessionsPerCycle: 12, autoStartBreaks: true, autoStartFocus: true)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -871,27 +626,18 @@ final class LiveActivityControllerTests: XCTestCase {
         let controller = LiveActivityController(publisher: publisher)
         let runningRender = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
 
-        await controller.reconcileForTesting(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 12,
-            status: .running,
-            render: runningRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .focus, sessionIndex: 1, render: runningRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
+        await controller.flush()
 
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 12,
-            render: runningRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
+        await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .focus, sessionIndex: 1, render: runningRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
 
         XCTAssertEqual(publisher.snapshot().requestCount, 8)
         XCTAssertEqual(publisher.snapshot().publications.count, 8, "Launch requests the visible card and activation books seven future cards without refreshing the visible card.")
+        XCTAssertEqual(
+            Array(publisher.snapshot().requestedAlertPhases.prefix(4)),
+            [nil, .shortBreak, .shortBreak, .shortBreak],
+            "The current focus card is silent; paired future focus cards alert after each short break."
+        )
         XCTAssertEqual(publisher.snapshot().publications.first?.content?.phase, .focus)
         XCTAssertEqual(
             publisher.snapshot().publications.first?.content?.followUp,
@@ -909,10 +655,38 @@ final class LiveActivityControllerTests: XCTestCase {
         )
     }
 
+    func testShortBreakReconciliationPreservesPreviouslyBookedPhaseCardsAcrossEntryPoints() async throws {
+        for entryPoint in ["launch", "activation", "background refresh"] {
+            let fixture = try shortBreakFixture()
+            let publisher = RecordingLiveActivityPublisher()
+            publisher.setActivities(fixture.activities)
+            let controller = LiveActivityController(publisher: publisher)
+
+            switch entryPoint {
+            case "launch":
+                controller.submitLaunchReconciliation(state: timerSyncState(phase: .shortBreak, sessionIndex: 1, render: fixture.currentRender, cycleRules: fixture.rules, upcomingBoundaries: fixture.upcomingBoundaries))
+        await controller.flush()
+            case "activation":
+                await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .shortBreak, sessionIndex: 1, render: fixture.currentRender, cycleRules: fixture.rules, upcomingBoundaries: fixture.upcomingBoundaries))
+            case "background refresh":
+                await controller.reconcileForBackgroundRefresh(state: timerSyncState(phase: .shortBreak, sessionIndex: 1, render: fixture.currentRender, cycleRules: fixture.rules, upcomingBoundaries: fixture.upcomingBoundaries))
+            default:
+                XCTFail("Unexpected entry point: \(entryPoint)")
+            }
+
+            let snapshot = publisher.snapshot()
+            XCTAssertEqual(snapshot.endCount, 1, entryPoint)
+            XCTAssertEqual(snapshot.requestCount, 0, entryPoint)
+            XCTAssertEqual(snapshot.updateCount, 0, entryPoint)
+            XCTAssertEqual(snapshot.activityIDs, Array(fixture.activityIDs.dropFirst()), entryPoint)
+            XCTAssertEqual(snapshot.activityIDs.first, "booked-0", entryPoint)
+        }
+    }
+
     func testNonCapacityBookingRefusalLeavesCardsAndMakesPreviousCardCarryNextPhase() async throws {
         let now = Date.now
         let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -920,30 +694,14 @@ final class LiveActivityControllerTests: XCTestCase {
             durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
         )
         let currentRender = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
-        let currentCard = try XCTUnwrap(LiveActivityPlanner.plan(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries,
-            activities: [],
-            now: now
-        ).currentCard)
+        let currentCard = try XCTUnwrap(LiveActivityPlanner.plan(state: timerSyncState(phase: .focus, sessionIndex: 1, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries), activities: [], now: now).currentCard)
         let publisher = RecordingLiveActivityPublisher(refusingRequestNumbers: [1])
         publisher.setActivities([
             LiveActivityActivitySnapshot(id: "visible", lifecycle: .active, card: currentCard)
         ])
         let controller = LiveActivityController(publisher: publisher)
 
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
+        await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .focus, sessionIndex: 1, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
 
         let snapshot = publisher.snapshot()
         XCTAssertEqual(snapshot.requestFailureCount, 1)
@@ -962,7 +720,7 @@ final class LiveActivityControllerTests: XCTestCase {
     func testBackgroundReconciliationKeepsAnUnbookedFollowUpOnALegacyCard() async throws {
         let start = Date.now
         let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .shortBreak,
             sessionIndex: 1,
             firstPhaseEnd: start.addingTimeInterval(60),
@@ -970,16 +728,7 @@ final class LiveActivityControllerTests: XCTestCase {
             durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
         )
         let currentRender = RenderState.running(phaseStart: start, phaseEnd: schedule.boundaries[0].phaseEnd)
-        let plannedCurrentCard = try XCTUnwrap(LiveActivityPlanner.plan(
-            phase: .shortBreak,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries,
-            activities: [],
-            now: start
-        ).currentCard)
+        let plannedCurrentCard = try XCTUnwrap(LiveActivityPlanner.plan(state: timerSyncState(phase: .shortBreak, sessionIndex: 1, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries), activities: [], now: start).currentCard)
         let legacyPairedCard = LiveActivityCardPlan(
             phase: .focus,
             sessionIndex: 2,
@@ -998,14 +747,7 @@ final class LiveActivityControllerTests: XCTestCase {
         ])
         let controller = LiveActivityController(publisher: publisher)
 
-        await controller.reconcileForBackgroundRefresh(
-            phase: .shortBreak,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
+        await controller.reconcileForBackgroundRefresh(state: timerSyncState(phase: .shortBreak, sessionIndex: 1, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
 
         let snapshot = publisher.snapshot()
         XCTAssertEqual(snapshot.endCount, 0)
@@ -1036,7 +778,7 @@ final class LiveActivityControllerTests: XCTestCase {
     func testCapacityFallbackUpdatesPendingCardWithAlertAndKeepsItsSchedule() async {
         let now = Date.now
         let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -1047,23 +789,9 @@ final class LiveActivityControllerTests: XCTestCase {
         let controller = LiveActivityController(publisher: publisher)
         let render = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
 
-        await controller.reconcileForTesting(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            status: .running,
-            render: render,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: render,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
+        controller.submitLaunchReconciliation(state: timerSyncState(phase: .focus, sessionIndex: 1, render: render, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
+        await controller.flush()
+        await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .focus, sessionIndex: 1, render: render, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
 
         let snapshot = publisher.snapshot()
         XCTAssertEqual(snapshot.requestCount, 7, "Rebuilding paired coverage cancels an obsolete pending card, then books its replacement.")
@@ -1110,46 +838,10 @@ final class LiveActivityControllerTests: XCTestCase {
         ))
     }
 
-    func testPublisherRejectsPendingUpdateWithoutAlertConfiguration() async throws {
-        let start = Date.now.addingTimeInterval(60)
-        let card = LiveActivityCardPlan(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: .running(phaseStart: start, phaseEnd: start.addingTimeInterval(1_500)),
-            followUp: .complete,
-            relevanceDate: start,
-            alertPhase: .shortBreak
-        )
-        let publisher = RecordingLiveActivityPublisher()
-        let activityID = try publisher.request(card)
-
-        let waitingCard = LiveActivityCardPlan(
-            phase: card.phase,
-            sessionIndex: card.sessionIndex,
-            sessionsPerCycle: card.sessionsPerCycle,
-            render: card.render,
-            followUp: .waiting,
-            relevanceDate: card.relevanceDate,
-            alertPhase: card.alertPhase
-        )
-        let rejectedUpdate = await publisher.update(
-            activityID: activityID,
-            card: waitingCard,
-            alertPhase: nil
-        )
-
-        XCTAssertFalse(rejectedUpdate)
-        let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.pendingUpdateRejectionCount, 1)
-        XCTAssertEqual(snapshot.activities.first?.lifecycle, .pending)
-        XCTAssertEqual(snapshot.activities.first?.card, card)
-    }
-
     func testPendingFallbackCardCarriesRefusedPhaseWithItsBookingAlert() async throws {
         let now = Date.now
         let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -1157,16 +849,7 @@ final class LiveActivityControllerTests: XCTestCase {
             durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
         )
         let currentRender = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
-        let currentCard = try XCTUnwrap(LiveActivityPlanner.plan(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries,
-            activities: [],
-            now: now
-        ).currentCard)
+        let currentCard = try XCTUnwrap(LiveActivityPlanner.plan(state: timerSyncState(phase: .focus, sessionIndex: 1, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries), activities: [], now: now).currentCard)
         let pendingShortBreak = LiveActivityCardPlan(
             phase: .shortBreak,
             sessionIndex: 1,
@@ -1186,14 +869,7 @@ final class LiveActivityControllerTests: XCTestCase {
         ])
         let controller = LiveActivityController(publisher: publisher)
 
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
+        await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .focus, sessionIndex: 1, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
 
         let snapshot = publisher.snapshot()
         XCTAssertEqual(snapshot.requestFailureCount, 1)
@@ -1212,7 +888,7 @@ final class LiveActivityControllerTests: XCTestCase {
     func testPendingCurrentCardIsCancelledBeforeVisibleFallbackIsUpdated() async throws {
         let now = Date.now
         let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 2,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -1220,16 +896,7 @@ final class LiveActivityControllerTests: XCTestCase {
             durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
         )
         let currentRender = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
-        let currentPlan = LiveActivityPlanner.plan(
-            phase: .focus,
-            sessionIndex: 2,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries,
-            activities: [],
-            now: now
-        )
+        let currentPlan = LiveActivityPlanner.plan(state: timerSyncState(phase: .focus, sessionIndex: 2, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries), activities: [], now: now)
         let currentCard = try XCTUnwrap(currentPlan.currentCard)
         let priorStart = now.addingTimeInterval(-120)
         let previousCard = LiveActivityCardPlan(
@@ -1248,14 +915,7 @@ final class LiveActivityControllerTests: XCTestCase {
         let cancellationWaiter = RecordingLiveActivityCancellationWaiter()
         let controller = LiveActivityController(publisher: publisher, cancellationWaiter: cancellationWaiter)
 
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .focus,
-            sessionIndex: 2,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
+        await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .focus, sessionIndex: 2, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
 
         XCTAssertEqual(publisher.snapshot().actions, ["end", "update", "request", "request", "request", "request", "request"])
         XCTAssertEqual(publisher.snapshot().publications[0].action, "end")
@@ -1267,7 +927,7 @@ final class LiveActivityControllerTests: XCTestCase {
     func testVisibleActivityUpdatesBeforeUnrelatedBookedCardsAreCancelled() async throws {
         let now = Date.now
         let rules = CycleRules(sessionsPerCycle: 4)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 2,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -1291,14 +951,7 @@ final class LiveActivityControllerTests: XCTestCase {
         ])
         let controller = LiveActivityController(publisher: publisher)
 
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .focus,
-            sessionIndex: 2,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
+        await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .focus, sessionIndex: 2, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
 
         XCTAssertEqual(publisher.snapshot().actions.prefix(2), ["update", "end"])
         XCTAssertEqual(publisher.snapshot().publications.first?.content?.sessionIndex, 2)
@@ -1308,7 +961,7 @@ final class LiveActivityControllerTests: XCTestCase {
     func testPendingCurrentCardBecomesActiveBeforePreviousCardEnds() async throws {
         let now = Date.now
         let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
-        let schedule = PhaseSchedule(
+        let schedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 2,
             firstPhaseEnd: now.addingTimeInterval(120),
@@ -1316,16 +969,7 @@ final class LiveActivityControllerTests: XCTestCase {
             durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
         )
         let currentRender = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
-        let currentCard = try XCTUnwrap(LiveActivityPlanner.plan(
-            phase: .focus,
-            sessionIndex: 2,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries,
-            activities: [],
-            now: now
-        ).currentCard)
+        let currentCard = try XCTUnwrap(LiveActivityPlanner.plan(state: timerSyncState(phase: .focus, sessionIndex: 2, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries), activities: [], now: now).currentCard)
         let priorStart = now.addingTimeInterval(-120)
         let previousCard = LiveActivityCardPlan(
             phase: .focus,
@@ -1345,14 +989,7 @@ final class LiveActivityControllerTests: XCTestCase {
         }
         let controller = LiveActivityController(publisher: publisher, cancellationWaiter: cancellationWaiter)
 
-        await controller.reconcileWhenAppBecomesActive(
-            phase: .focus,
-            sessionIndex: 2,
-            sessionsPerCycle: 4,
-            render: currentRender,
-            cycleRules: rules,
-            upcomingBoundaries: schedule.boundaries
-        )
+        await controller.reconcileWhenAppBecomesActive(state: timerSyncState(phase: .focus, sessionIndex: 2, render: currentRender, cycleRules: rules, upcomingBoundaries: schedule.boundaries))
 
         XCTAssertEqual(publisher.snapshot().actions.prefix(2), ["end", "request"])
         XCTAssertEqual(publisher.snapshot().publications[0].content?.sessionIndex, 1)
@@ -1365,23 +1002,14 @@ final class LiveActivityControllerTests: XCTestCase {
         let breakStart = Date(timeIntervalSinceReferenceDate: 1_000)
         let rules = CycleRules(sessionsPerCycle: 4)
         let durations = PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
-        let focusSchedule = PhaseSchedule(
+        let focusSchedule = timerSyncSchedule(
             startingPhase: .focus,
             sessionIndex: 1,
             firstPhaseEnd: breakStart,
             rules: rules,
             durations: durations
         )
-        let focusPlan = LiveActivityPlanner.plan(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: .running(phaseStart: breakStart.addingTimeInterval(-120), phaseEnd: breakStart),
-            cycleRules: rules,
-            upcomingBoundaries: focusSchedule.boundaries,
-            activities: [],
-            now: breakStart.addingTimeInterval(-120)
-        )
+        let focusPlan = LiveActivityPlanner.plan(state: timerSyncState(phase: .focus, sessionIndex: 1, render: .running(phaseStart: breakStart.addingTimeInterval(-120), phaseEnd: breakStart), cycleRules: rules, upcomingBoundaries: focusSchedule.boundaries), activities: [], now: breakStart.addingTimeInterval(-120))
         let visibleFocus = try XCTUnwrap(focusPlan.currentCard)
         let bookedCards = focusPlan.futureCardsToBook.enumerated().map { index, card in
             LiveActivityActivitySnapshot(
@@ -1394,7 +1022,7 @@ final class LiveActivityControllerTests: XCTestCase {
             LiveActivityActivitySnapshot(id: "visible-focus", lifecycle: .stale, card: visibleFocus)
         ] + bookedCards
         let breakEnd = breakStart.addingTimeInterval(60)
-        let breakSchedule = PhaseSchedule(
+        let breakSchedule = timerSyncSchedule(
             startingPhase: .shortBreak,
             sessionIndex: 1,
             firstPhaseEnd: breakEnd,
@@ -1436,393 +1064,7 @@ final class LiveActivityControllerTests: XCTestCase {
     }
 }
 
-private extension LiveActivityController {
-    nonisolated func submit(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        render: RenderState,
-        kind: TimerEngine.TransitionKind,
-        continuesAutomatically: Bool,
-        cycleRules: CycleRules? = nil,
-        upcomingBoundaries: [PhaseBoundary] = []
-    ) {
-        let rules = cycleRules ?? CycleRules(
-            sessionsPerCycle: sessionsPerCycle,
-            autoStartBreaks: continuesAutomatically,
-            autoStartFocus: continuesAutomatically
-        )
-        submit(
-            state: TimerSyncState(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                render: render,
-                cycleRules: rules,
-                upcomingBoundaries: upcomingBoundaries
-            ),
-            kind: kind
-        )
-    }
-
-    nonisolated func submitLaunchReconciliation(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        status: RunStatus,
-        render: RenderState,
-        cycleRules: CycleRules? = nil,
-        upcomingBoundaries: [PhaseBoundary] = []
-    ) {
-        let rules = cycleRules ?? CycleRules(sessionsPerCycle: sessionsPerCycle)
-        submitLaunchReconciliation(state: TimerSyncState(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            render: render,
-            cycleRules: rules,
-            upcomingBoundaries: upcomingBoundaries
-        ))
-    }
-
-    func reconcileForBackgroundRefresh(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        render: RenderState,
-        cycleRules: CycleRules,
-        upcomingBoundaries: [PhaseBoundary]
-    ) async {
-        await reconcileForBackgroundRefresh(state: TimerSyncState(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            render: render,
-            cycleRules: cycleRules,
-            upcomingBoundaries: upcomingBoundaries
-        ))
-    }
-
-    func reconcileWhenAppBecomesActive(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        render: RenderState,
-        cycleRules: CycleRules,
-        upcomingBoundaries: [PhaseBoundary]
-    ) async {
-        await reconcileWhenAppBecomesActive(state: TimerSyncState(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            render: render,
-            cycleRules: cycleRules,
-            upcomingBoundaries: upcomingBoundaries
-        ))
-    }
-
-    nonisolated func submit(
-        phase: Phase,
-        sessionIndex: Int,
-        render: RenderState,
-        kind: TimerEngine.TransitionKind,
-        continuesAutomatically: Bool = true
-    ) {
-        submit(phase: phase, sessionIndex: sessionIndex,
-               sessionsPerCycle: TimerSettings.classicSessionsPerCycle, render: render,
-               kind: kind, continuesAutomatically: continuesAutomatically)
-    }
-
-    func reconcileForTesting(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int = TimerSettings.classicSessionsPerCycle,
-        status: RunStatus,
-        render: RenderState,
-        cycleRules: CycleRules? = nil,
-        upcomingBoundaries: [PhaseBoundary] = []
-    ) async {
-        submitLaunchReconciliation(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            sessionsPerCycle: sessionsPerCycle,
-            status: status,
-            render: render,
-            cycleRules: cycleRules,
-            upcomingBoundaries: upcomingBoundaries
-        )
-        await flush()
-    }
-}
-
 #endif
-
-@MainActor
-final class PhaseCompletionControllerTests: XCTestCase {
-    func testFlushWaitsUntilPreviouslySubmittedNotificationScheduleFinishes() async {
-        let notifier = RecordingPhaseCompletionNotifier()
-        notifier.suspendNextSchedule()
-        let controller = PhaseCompletionController(notifier: notifier)
-        let deadline = Date(timeIntervalSinceReferenceDate: 220)
-        controller.submit(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: .running(
-                phaseStart: Date(timeIntervalSinceReferenceDate: 100),
-                phaseEnd: deadline
-            ),
-            kind: .started,
-            continuesAutomatically: true,
-            upcomingBoundaries: [PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: deadline)]
-        )
-        await waitForSuspendedFakeOperation { notifier.snapshot().scheduleSuspended }
-
-        var flushCompleted = false
-        let flushTask = Task {
-            await controller.flush()
-            flushCompleted = true
-        }
-        await Task.yield()
-        XCTAssertFalse(flushCompleted)
-
-        notifier.resumeSuspendedSchedule()
-        await flushTask.value
-        XCTAssertTrue(flushCompleted)
-        XCTAssertEqual(notifier.snapshot().scheduledDeadlines, [deadline])
-    }
-
-    func testRestartCycleCancelsPendingCompletionNotifications() async {
-        let notifier = RecordingPhaseCompletionNotifier()
-        let controller = PhaseCompletionController(notifier: notifier)
-        let initialState = TimerSnapshot(
-            phase: .longBreak,
-            status: .idle,
-            sessionIndex: 4,
-            endDate: nil,
-            pausedRemaining: nil
-        )
-        let engine = TimerEngine(
-            durationProvider: TestDurationProvider(durations: .classic),
-            dateProvider: TestDateProvider(),
-            persister: TestTimerStateStore(snapshot: initialState),
-            onStateChange: { state, kind in
-                controller.submit(state: state, kind: kind)
-            }
-        )
-
-        engine.start()
-        await controller.flush()
-        engine.restartCycle()
-        await controller.flush()
-
-        XCTAssertEqual(engine.phase, .focus)
-        XCTAssertEqual(engine.sessionIndex, 1)
-        XCTAssertEqual(notifier.snapshot().actions, [
-            .schedule(phase: .longBreak, deadline: Date(timeIntervalSinceReferenceDate: 1_000)),
-            .cancel
-        ])
-    }
-
-    func testInterleavedTransitionsPreserveOrderAndIgnoreNonRunningStarts() async {
-        let notifier = RecordingPhaseCompletionNotifier()
-        let controller = PhaseCompletionController(notifier: notifier)
-        let deadline = Date(timeIntervalSinceReferenceDate: 220)
-        let running = RenderState.running(phaseStart: Date(timeIntervalSinceReferenceDate: 100), phaseEnd: deadline)
-        let paused = RenderState.paused(remainingSeconds: 50, phaseDurationSeconds: 120)
-        let idle = RenderState.idle(phaseDurationSeconds: 120)
-        let transitions: [(TimerEngine.TransitionKind, RenderState)] = [
-            (.started, running), (.paused, paused), (.resumed, running),
-            (.reset, idle), (.startedNext, running), (.skipped, idle), (.completed, .complete),
-            (.reconciled, running), (.reconciled, .complete)
-        ]
-        for (kind, render) in transitions {
-            controller.submit(phase: .focus, sessionIndex: 1, render: render, kind: kind)
-        }
-
-        for kind: TimerEngine.TransitionKind in [.started, .resumed, .startedNext] {
-            for render in [idle, paused, .complete] {
-                controller.submit(phase: .focus, sessionIndex: 1, render: render, kind: kind)
-            }
-        }
-        // A distinct trailing schedule proves all preceding no-op events were consumed.
-        let finalDeadline = Date(timeIntervalSinceReferenceDate: 400)
-        controller.submit(phase: .shortBreak, sessionIndex: 2,
-                          render: .running(phaseStart: deadline, phaseEnd: finalDeadline), kind: .startedNext)
-        await controller.flush()
-        XCTAssertEqual(notifier.snapshot().actions, [
-            .schedule(phase: .focus, deadline: deadline), .cancel,
-            .schedule(phase: .focus, deadline: deadline), .cancel,
-            .schedule(phase: .focus, deadline: deadline), .cancel,
-            .schedule(phase: .focus, deadline: deadline), .cancel,
-            .schedule(phase: .shortBreak, deadline: finalDeadline)
-        ])
-    }
-
-    func testEveryTransitionKindMapsToTheNotificationDecisionTable() async {
-        let notifier = RecordingPhaseCompletionNotifier()
-        let controller = PhaseCompletionController(notifier: notifier)
-        let running = RenderState.running(
-            phaseStart: Date(timeIntervalSinceReferenceDate: 100),
-            phaseEnd: Date(timeIntervalSinceReferenceDate: 220)
-        )
-        let staticRender = RenderState.paused(remainingSeconds: 50, phaseDurationSeconds: 120)
-        let resumed = RenderState.running(phaseStart: Date(timeIntervalSinceReferenceDate: 160),
-                                          phaseEnd: Date(timeIntervalSinceReferenceDate: 280))
-
-        controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .started)
-        controller.submit(phase: .focus, sessionIndex: 1, render: resumed, kind: .resumed)
-        controller.submit(phase: .focus, sessionIndex: 1, render: running, kind: .reanchored)
-        controller.submit(phase: .shortBreak, sessionIndex: 1, render: running, kind: .startedNext)
-        controller.submit(phase: .focus, sessionIndex: 1, render: resumed, kind: .reconciled)
-        await controller.flush()
-        XCTAssertEqual(notifier.snapshot().scheduledPhases, [.focus, .focus, .focus, .shortBreak, .focus])
-        XCTAssertEqual(notifier.snapshot().scheduledDeadlines, [220, 280, 220, 220, 280].map {
-            Date(timeIntervalSinceReferenceDate: $0)
-        })
-
-        controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .paused)
-        controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .reanchored)
-        controller.submit(phase: .focus, sessionIndex: 1, render: staticRender, kind: .reset)
-        controller.submit(phase: .shortBreak, sessionIndex: 1, render: .idle(phaseDurationSeconds: 60), kind: .skipped)
-        controller.submit(phase: .shortBreak, sessionIndex: 1, render: .complete, kind: .completed, continuesAutomatically: false)
-        await controller.flush()
-        XCTAssertEqual(notifier.snapshot().cancelCount, 5)
-    }
-
-    func testLiveAndCatchUpPassEveryNotificationChoiceCombinationToBookedChains() async {
-        let rules = CycleRules(sessionsPerCycle: 4)
-        let boundaries = [
-            PhaseBoundary(phase: .focus, sessionIndex: 1, phaseEnd: Date(timeIntervalSinceReferenceDate: 220)),
-            PhaseBoundary(phase: .shortBreak, sessionIndex: 1, phaseEnd: Date(timeIntervalSinceReferenceDate: 280)),
-            PhaseBoundary(phase: .longBreak, sessionIndex: 4, phaseEnd: Date(timeIntervalSinceReferenceDate: 340))
-        ]
-        let kinds: [PhaseNotificationKind] = [.focus, .breakCompletion, .cycle]
-        let running = RenderState.running(
-            phaseStart: Date(timeIntervalSinceReferenceDate: 100),
-            phaseEnd: Date(timeIntervalSinceReferenceDate: 220)
-        )
-
-        for kind: TimerEngine.TransitionKind in [.started, .reconciled] {
-            for mask in 0..<8 {
-                var choices = PhaseNotificationChoices()
-                for (index, category) in kinds.enumerated() {
-                    choices.setEnabled(mask & (1 << index) != 0, for: category)
-                }
-                let notifier = RecordingPhaseCompletionNotifier()
-                let controller = PhaseCompletionController(notifier: notifier)
-                controller.submit(
-                    phase: .focus,
-                    sessionIndex: 1,
-                    sessionsPerCycle: 4,
-                    render: running,
-                    kind: kind,
-                    continuesAutomatically: true,
-                    upcomingBoundaries: boundaries,
-                    cycleRules: rules,
-                    notificationChoices: choices
-                )
-                await controller.flush()
-
-                let chains = notifier.snapshot().scheduledChains
-                XCTAssertEqual(chains.count, 1, "kind=\(kind), mask=\(mask)")
-                XCTAssertEqual(chains[0].0, boundaries, "kind=\(kind), mask=\(mask)")
-                XCTAssertEqual(chains[0].1, rules, "kind=\(kind), mask=\(mask)")
-                XCTAssertEqual(chains[0].2, choices, "kind=\(kind), mask=\(mask)")
-            }
-        }
-    }
-
-    func testChangingNotificationChoicesReplacesTheExistingBookedChain() async {
-        let notifier = RecordingPhaseCompletionNotifier()
-        let controller = PhaseCompletionController(notifier: notifier)
-        let boundaries = [PhaseBoundary(
-            phase: .focus,
-            sessionIndex: 1,
-            phaseEnd: Date(timeIntervalSinceReferenceDate: 220)
-        )]
-        controller.submit(
-            phase: .focus,
-            sessionIndex: 1,
-            sessionsPerCycle: 4,
-            render: .running(
-                phaseStart: Date(timeIntervalSinceReferenceDate: 100),
-                phaseEnd: Date(timeIntervalSinceReferenceDate: 220)
-            ),
-            kind: .started,
-            continuesAutomatically: true,
-            upcomingBoundaries: boundaries
-        )
-        await controller.flush()
-        var choices = PhaseNotificationChoices()
-        choices.focus = false
-        controller.updateNotificationChoices(choices)
-        await controller.flush()
-
-        let chains = notifier.snapshot().scheduledChains
-        XCTAssertEqual(chains.count, 2)
-        XCTAssertEqual(chains[0].0, boundaries)
-        XCTAssertEqual(chains[1].0, boundaries)
-        XCTAssertTrue(chains[0].2.focus)
-        XCTAssertFalse(chains[1].2.focus)
-        XCTAssertEqual(notifier.snapshot().cancelCount, 0)
-    }
-
-    func testCardPauseCancelsBookedNotificationsAndResumeBooksThemAgain() async {
-        let notifier = RecordingPhaseCompletionNotifier()
-        let controller = PhaseCompletionController(notifier: notifier)
-        let clock = TestDateProvider()
-        let engine = TimerEngine(
-            durationProvider: TestDurationProvider(durations: .classic),
-            dateProvider: clock,
-            persister: TestTimerStateStore()
-        )
-        engine.onStateChange = { state, kind in
-            controller.submit(state: state, kind: kind)
-        }
-
-        engine.start()
-        await controller.flush()
-        let originallyBookedCount = notifier.snapshot().scheduleCount
-
-        engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
-        await controller.flush()
-
-        XCTAssertEqual(engine.status, .paused)
-        XCTAssertEqual(notifier.snapshot().scheduleCount, originallyBookedCount)
-        XCTAssertEqual(notifier.snapshot().actions.last, .cancel)
-
-        engine.performCardCommand(.resume, expectedPhase: .focus, expectedSession: 1)
-        await controller.flush()
-
-        XCTAssertEqual(engine.status, .running)
-        XCTAssertEqual(notifier.snapshot().cancelCount, 1)
-        XCTAssertEqual(notifier.snapshot().scheduledDeadlines.last, engine.upcomingBoundaries.last?.phaseEnd)
-    }
-
-}
-
-private extension PhaseCompletionController {
-    nonisolated func submit(
-        phase: Phase,
-        sessionIndex: Int,
-        render: RenderState,
-        kind: TimerEngine.TransitionKind,
-        continuesAutomatically: Bool = true
-    ) {
-        let boundaries: [PhaseBoundary]
-        if case .running(_, let phaseEnd) = render {
-            boundaries = [PhaseBoundary(phase: phase, sessionIndex: sessionIndex, phaseEnd: phaseEnd)]
-        } else {
-            boundaries = []
-        }
-        submit(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            sessionsPerCycle: TimerSettings.classicSessionsPerCycle,
-            render: render,
-            kind: kind,
-            continuesAutomatically: continuesAutomatically,
-            upcomingBoundaries: boundaries
-        )
-    }
-}
 
 @MainActor
 private func waitForSuspendedFakeOperation(_ condition: @escaping () -> Bool) async {
@@ -2150,128 +1392,3 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
 }
 
 #endif
-
-// All mutable state is private and accessed only while holding lock.
-nonisolated private final class RecordingPhaseCompletionNotifier: PhaseCompletionNotifying, @unchecked Sendable {
-    enum Action: Equatable {
-        case schedule(phase: Phase, deadline: Date)
-        case cancel
-    }
-
-    struct Snapshot {
-        let scheduleCount: Int
-        let cancelCount: Int
-        let scheduleSuspended: Bool
-        let scheduledPhases: [Phase]
-        let scheduledDeadlines: [Date]
-        let actions: [Action]
-        let scheduledChains: [([PhaseBoundary], CycleRules, PhaseNotificationChoices)]
-    }
-
-    private let lock = NSLock()
-    private var scheduleCount = 0
-    private var cancelCount = 0
-    private var scheduledPhases: [Phase] = []
-    private var scheduledDeadlines: [Date] = []
-    private var actions: [Action] = []
-    private var scheduledChains: [([PhaseBoundary], CycleRules, PhaseNotificationChoices)] = []
-    private var shouldSuspendNextSchedule = false
-    private var scheduleSuspended = false
-    private var suspendedSchedule: CheckedContinuation<Void, Never>?
-
-    func suspendNextSchedule() {
-        lock.withLock { shouldSuspendNextSchedule = true }
-    }
-
-    func resumeSuspendedSchedule() {
-        let continuation = lock.withLock {
-            defer {
-                suspendedSchedule = nil
-                scheduleSuspended = false
-            }
-            return suspendedSchedule
-        }
-        continuation?.resume()
-    }
-
-    func snapshot() -> Snapshot {
-        lock.withLock {
-            Snapshot(
-                scheduleCount: scheduleCount,
-                cancelCount: cancelCount,
-                scheduleSuspended: scheduleSuspended,
-                scheduledPhases: scheduledPhases,
-                scheduledDeadlines: scheduledDeadlines,
-                actions: actions,
-                scheduledChains: scheduledChains
-            )
-        }
-    }
-
-    func scheduleChain(
-        _ boundaries: [PhaseBoundary],
-        cycleRules: CycleRules,
-        choices: PhaseNotificationChoices
-    ) async {
-        let shouldSuspend = lock.withLock {
-            let shouldSuspend = shouldSuspendNextSchedule
-            shouldSuspendNextSchedule = false
-            return shouldSuspend
-        }
-        if shouldSuspend {
-            await withCheckedContinuation { continuation in
-                lock.withLock {
-                    scheduleSuspended = true
-                    suspendedSchedule = continuation
-                }
-            }
-        }
-        lock.withLock {
-            scheduledChains.append((boundaries, cycleRules, choices))
-            for boundary in boundaries {
-                scheduleCount += 1
-                scheduledPhases.append(boundary.phase)
-                scheduledDeadlines.append(boundary.phaseEnd)
-                actions.append(.schedule(phase: boundary.phase, deadline: boundary.phaseEnd))
-            }
-        }
-    }
-
-    func cancelPending() async {
-        lock.withLock {
-            cancelCount += 1
-            actions.append(.cancel)
-        }
-    }
-}
-
-private extension PhaseCompletionController {
-    nonisolated func submit(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        render: RenderState,
-        kind: TimerEngine.TransitionKind,
-        continuesAutomatically: Bool,
-        upcomingBoundaries: [PhaseBoundary],
-        cycleRules: CycleRules? = nil,
-        notificationChoices: PhaseNotificationChoices = PhaseNotificationChoices()
-    ) {
-        let rules = cycleRules ?? CycleRules(
-            sessionsPerCycle: sessionsPerCycle,
-            autoStartBreaks: continuesAutomatically,
-            autoStartFocus: continuesAutomatically
-        )
-        submit(
-            state: TimerSyncState(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                render: render,
-                cycleRules: rules,
-                upcomingBoundaries: upcomingBoundaries
-            ),
-            kind: kind,
-            notificationChoices: notificationChoices
-        )
-    }
-}

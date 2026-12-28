@@ -36,8 +36,7 @@ final class TimerRuntime {
     }
 
     func reconcileActivitiesWhenAppBecomesActive() async {
-        engine.recomputeRemaining()
-        engine.checkForCompletion()
+        engine.refresh()
         let state = engine.syncState
         if engine.status == .complete, state.continuesAutomatically {
             await liveActivityController.flush()
@@ -130,30 +129,22 @@ final class TimerRuntime {
         }
 
         let state = engine.syncState
-        switch engine.status {
+        let launchKind: TimerEngine.TransitionKind? = switch engine.status {
         case .running:
-            phaseCompletionController.submit(
-                state: state,
-                kind: .started,
-                notificationChoices: store.settings.notificationChoices
-            )
+            .started
         case .idle, .paused:
-            phaseCompletionController.submit(
-                state: state,
-                kind: .reset,
-                notificationChoices: store.settings.notificationChoices
-            )
-        case .complete where !engine.cycleRules.continuesAutomatically(
-            after: engine.phase,
-            sessionIndex: engine.sessionIndex
-        ):
-            phaseCompletionController.submit(
-                state: state,
-                kind: .reset,
-                notificationChoices: store.settings.notificationChoices
-            )
+            .reset
+        case .complete where !state.continuesAutomatically:
+            .reset
         case .complete:
-            break
+            nil
+        }
+        if let launchKind {
+            phaseCompletionController.submit(
+                state: state,
+                kind: launchKind,
+                notificationChoices: store.settings.notificationChoices
+            )
         }
 
         #if canImport(ActivityKit) && !os(macOS)

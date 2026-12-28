@@ -34,8 +34,7 @@ struct PassataApp: App {
                 } catch {
                     return
                 }
-                engine.recomputeRemaining()
-                engine.checkForCompletion()
+                engine.refresh()
             }
         }
         #endif

@@ -255,6 +255,11 @@ import Observation
         reconcileMissedPhases(from: endDate, through: now)
     }
 
+    func refresh() {
+        recomputeRemaining()
+        checkForCompletion()
+    }
+
     private func completeLivePhase() {
         guard case .running(_, let phaseEndDate) = state else { return }
         advancePhaseOccurrence()

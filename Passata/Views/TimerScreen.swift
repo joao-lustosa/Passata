@@ -54,8 +54,7 @@ struct TimerScreen: View {
                 .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.status == .complete)
                 .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
                 .onChange(of: context.date) { _, _ in
-                    engine.recomputeRemaining()
-                    engine.checkForCompletion()
+                    engine.refresh()
                 }
             }
         }
@@ -73,16 +72,14 @@ struct TimerScreen: View {
         .onAppear {
             updateScreenAwakeState()
             if scenePhase == .active {
-                engine.recomputeRemaining()
-                engine.checkForCompletion()
+                engine.refresh()
                 onSceneBecameActive?()
             }
         }
         .onChange(of: scenePhase) { _, newPhase in
             updateScreenAwakeState()
             if newPhase == .active {
-                engine.recomputeRemaining()
-                engine.checkForCompletion()
+                engine.refresh()
                 onSceneBecameActive?()
             }
         }

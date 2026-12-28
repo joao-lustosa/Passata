@@ -13,7 +13,7 @@ final class TimerEngineTests: XCTestCase {
             dateProvider: clock,
             persister: TestTimerStateStore(),
             onPhaseCompleted: { completions += 1 },
-            onStateChange: { _, _, _, kind in
+            onStateChange: { _, kind in
                 if case .completed = kind { completedEvents += 1 }
             }
         )
@@ -88,7 +88,7 @@ final class TimerEngineTests: XCTestCase {
             XCTAssertFalse(engine.isAutoAdvancePending, name)
 
             var staleAdvanceOccurred = false
-            engine.onStateChange = { _, _, _, kind in
+            engine.onStateChange = { _, kind in
                 if case .startedNext = kind { staleAdvanceOccurred = true }
             }
             durationProvider.autoStartNext = false
@@ -208,7 +208,7 @@ final class TimerEngineTests: XCTestCase {
             durationProvider: TestDurationProvider(),
             dateProvider: clock,
             persister: TestTimerStateStore(),
-            onStateChange: { _, _, _, kind in events.append(kind) }
+            onStateChange: { _, kind in events.append(kind) }
         )
 
         engine.start()
@@ -242,7 +242,7 @@ final class TimerEngineTests: XCTestCase {
         running.start()
         let feedbackToken = running.controlFeedbackToken
         var runningEvents: [TimerEngine.TransitionKind] = []
-        running.onStateChange = { _, _, _, kind in runningEvents.append(kind) }
+        running.onStateChange = { _, kind in runningEvents.append(kind) }
 
         running.performCardCommand(.skip, expectedPhase: .focus, expectedSession: 1)
 
@@ -255,7 +255,7 @@ final class TimerEngineTests: XCTestCase {
         let waiting = makeEngine(clock: TestDateProvider(now: now), autoStartNext: false)
         waiting.start()
         var waitingEvents: [TimerEngine.TransitionKind] = []
-        waiting.onStateChange = { _, _, _, kind in waitingEvents.append(kind) }
+        waiting.onStateChange = { _, kind in waitingEvents.append(kind) }
 
         waiting.performCardCommand(.skip, expectedPhase: .focus, expectedSession: 1)
 
@@ -270,7 +270,7 @@ final class TimerEngineTests: XCTestCase {
         let engine = makeEngine(clock: TestDateProvider(now: now))
         engine.start()
         var events: [TimerEngine.TransitionKind] = []
-        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+        engine.onStateChange = { _, kind in events.append(kind) }
         let feedbackToken = engine.controlFeedbackToken
 
         engine.performCardCommand(.skip, expectedPhase: .focus, expectedSession: 1)
@@ -297,7 +297,7 @@ final class TimerEngineTests: XCTestCase {
         }
         clock.now = originalEndDate.addingTimeInterval(0.5)
         var events: [TimerEngine.TransitionKind] = []
-        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+        engine.onStateChange = { _, kind in events.append(kind) }
         let feedbackToken = engine.controlFeedbackToken
 
         engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 1)
@@ -332,7 +332,7 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertTrue(engine.isAutoAdvancePending)
 
         var events: [TimerEngine.TransitionKind] = []
-        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+        engine.onStateChange = { _, kind in events.append(kind) }
         let feedbackToken = engine.controlFeedbackToken
         engine.performCardCommand(.pause, expectedPhase: .shortBreak, expectedSession: 1)
         await delay.waitForCancellationCount(1)
@@ -352,7 +352,7 @@ final class TimerEngineTests: XCTestCase {
         let engine = makeEngine(clock: TestDateProvider(now: now))
         engine.start()
         var events: [TimerEngine.TransitionKind] = []
-        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+        engine.onStateChange = { _, kind in events.append(kind) }
 
         engine.performCardCommand(.pause, expectedPhase: .focus, expectedSession: 2)
 
@@ -697,7 +697,7 @@ final class TimerEngineTests: XCTestCase {
             durationProvider: durationProvider
         )
         var events: [TimerEngine.TransitionKind] = []
-        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+        engine.onStateChange = { _, kind in events.append(kind) }
 
         engine.start()
         clock.now = clock.now.addingTimeInterval(120)
@@ -861,7 +861,7 @@ final class TimerEngineTests: XCTestCase {
                 durationProvider: TestDurationProvider(autoStartNext: false),
                 dateProvider: clock,
                 persister: store,
-                onStateChange: { _, _, _, kind in
+                onStateChange: { _, kind in
                     if case .reset = kind { resetWasEmitted = true }
                 }
             )
@@ -1072,8 +1072,8 @@ final class TimerEngineTests: XCTestCase {
             durationProvider: TestDurationProvider(autoStartNext: false),
             dateProvider: clock,
             persister: store,
-            onStateChange: { phase, sessionIndex, render, kind in
-                received = (phase, sessionIndex, render, kind)
+            onStateChange: { state, kind in
+                received = (state.phase, state.sessionIndex, state.render, kind)
             }
         )
 
@@ -1095,18 +1095,24 @@ final class TimerEngineTests: XCTestCase {
     func testStateChangeHookPublishesEachTransitionRenderState() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let clock = TestDateProvider(now: now)
-        var events: [(TimerEngine.TransitionKind, Phase, Int, RenderState)] = []
+        var events: [(TimerEngine.TransitionKind, TimerSyncState)] = []
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(autoStartNext: false),
             dateProvider: clock,
             persister: TestTimerStateStore(),
-            onStateChange: { phase, sessionIndex, render, kind in
-                events.append((kind, phase, sessionIndex, render))
+            onStateChange: { state, kind in
+                events.append((kind, state))
             }
         )
 
         engine.start()
-        guard case let .running(phaseStart, phaseEnd) = events[0].3 else {
+        XCTAssertEqual(events[0].1.phase, .focus)
+        XCTAssertEqual(events[0].1.sessionIndex, 1)
+        XCTAssertEqual(events[0].1.sessionsPerCycle, 4)
+        XCTAssertEqual(events[0].1.cycleRules, engine.cycleRules)
+        XCTAssertEqual(events[0].1.continuesAutomatically, false)
+        XCTAssertEqual(events[0].1.upcomingBoundaries, engine.upcomingBoundaries)
+        guard case let .running(phaseStart, phaseEnd) = events[0].1.render else {
             return XCTFail("start should publish a running render state")
         }
         XCTAssertEqual(phaseStart, now)
@@ -1114,7 +1120,7 @@ final class TimerEngineTests: XCTestCase {
 
         clock.now = now.addingTimeInterval(30)
         engine.pause()
-        guard case let .paused(remaining, duration) = events[1].3 else {
+        guard case let .paused(remaining, duration) = events[1].1.render else {
             return XCTFail("pause should publish a paused render state")
         }
         XCTAssertEqual(remaining, 90)
@@ -1122,26 +1128,26 @@ final class TimerEngineTests: XCTestCase {
 
         clock.now = now.addingTimeInterval(100)
         engine.resume()
-        guard case let .running(resumedStart, resumedEnd) = events[2].3 else {
+        guard case let .running(resumedStart, resumedEnd) = events[2].1.render else {
             return XCTFail("resume should publish a running render state")
         }
         XCTAssertEqual(resumedStart, now.addingTimeInterval(70))
         XCTAssertEqual(resumedEnd, now.addingTimeInterval(190))
 
         engine.onReset()
-        guard case let .idle(durationAfterReset) = events[3].3 else {
+        guard case let .idle(durationAfterReset) = events[3].1.render else {
             return XCTFail("reset should publish an idle render state")
         }
         XCTAssertEqual(durationAfterReset, 120)
 
         engine.onSkip()
-        guard case let .idle(durationAfterSkip) = events[4].3 else {
+        guard case let .idle(durationAfterSkip) = events[4].1.render else {
             return XCTFail("skip should publish an idle render state")
         }
         XCTAssertEqual(durationAfterSkip, 60)
 
         engine.onStartNext()
-        guard case let .running(nextStart, nextEnd) = events[5].3 else {
+        guard case let .running(nextStart, nextEnd) = events[5].1.render else {
             return XCTFail("start-next should publish a running render state")
         }
         XCTAssertEqual(nextStart, clock.now)
@@ -1149,7 +1155,7 @@ final class TimerEngineTests: XCTestCase {
 
         clock.now = nextEnd.addingTimeInterval(1)
         engine.checkForCompletion()
-        guard case .complete = events[6].3 else {
+        guard case .complete = events[6].1.render else {
             return XCTFail("completion should publish a complete render state")
         }
         let kinds = events.map { event in
@@ -1258,7 +1264,7 @@ final class TimerEngineTests: XCTestCase {
             dateProvider: enabledClock,
             persister: TestTimerStateStore(),
             autoAdvanceDelay: enabledDelay,
-            onStateChange: { _, _, _, kind in
+            onStateChange: { _, kind in
                 if case .startedNext = kind { startedNext.fulfill() }
             }
         )
@@ -1348,7 +1354,7 @@ final class TimerEngineTests: XCTestCase {
             dateProvider: clock,
             persister: TestTimerStateStore(snapshot: snapshot),
             onPhaseCompleted: { completionCount += 1 },
-            onStateChange: { _, _, _, kind in events.append(kind) }
+            onStateChange: { _, kind in events.append(kind) }
         )
 
         XCTAssertEqual(engine.phase, .shortBreak)
@@ -1423,7 +1429,7 @@ final class TimerEngineTests: XCTestCase {
         let clock = TestDateProvider(now: now)
         var events: [TimerEngine.TransitionKind] = []
         let engine = makeEngine(clock: clock, autoStartNext: false)
-        engine.onStateChange = { _, _, _, kind in events.append(kind) }
+        engine.onStateChange = { _, kind in events.append(kind) }
         engine.start()
         clock.now = now.addingTimeInterval(121.9)
         engine.checkForCompletion()

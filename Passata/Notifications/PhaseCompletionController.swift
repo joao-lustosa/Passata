@@ -24,32 +24,13 @@ actor PhaseCompletionController {
     }
 
     nonisolated func submit(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        render: RenderState,
+        state: TimerSyncState,
         kind: TimerEngine.TransitionKind,
-        continuesAutomatically: Bool,
-        upcomingBoundaries: [PhaseBoundary],
-        cycleRules: CycleRules? = nil,
         notificationChoices: PhaseNotificationChoices = PhaseNotificationChoices()
     ) {
-        let stateChange = StateChangeEvent(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            sessionsPerCycle: sessionsPerCycle,
-            render: render,
-            kind: kind,
-            continuesAutomatically: continuesAutomatically
-        )
         relay.submit(.stateChange(PhaseCompletionEvent(
-            stateChange: stateChange,
-            upcomingBoundaries: upcomingBoundaries,
-            cycleRules: cycleRules ?? CycleRules(
-                sessionsPerCycle: sessionsPerCycle,
-                autoStartBreaks: continuesAutomatically,
-                autoStartFocus: continuesAutomatically
-            ),
+            state: state,
+            kind: kind,
             notificationChoices: notificationChoices
         )))
     }
@@ -65,28 +46,28 @@ actor PhaseCompletionController {
     }
 
     private func handle(_ event: PhaseCompletionEvent) async {
-        switch event.stateChange.kind {
+        switch event.kind {
         case .started, .resumed, .startedNext:
-            guard case .running = event.stateChange.render else { return }
-            latestRunningSchedule = (event.upcomingBoundaries, event.cycleRules)
+            guard case .running = event.state.render else { return }
+            latestRunningSchedule = (event.state.upcomingBoundaries, event.state.cycleRules)
             await notifier.scheduleChain(
-                event.upcomingBoundaries,
-                cycleRules: event.cycleRules,
+                event.state.upcomingBoundaries,
+                cycleRules: event.state.cycleRules,
                 choices: event.notificationChoices
             )
         case .reanchored, .reconciled:
-            guard case .running = event.stateChange.render else {
+            guard case .running = event.state.render else {
                 latestRunningSchedule = nil
                 await notifier.cancelPending()
                 return
             }
-            latestRunningSchedule = (event.upcomingBoundaries, event.cycleRules)
+            latestRunningSchedule = (event.state.upcomingBoundaries, event.state.cycleRules)
             await notifier.scheduleChain(
-                event.upcomingBoundaries,
-                cycleRules: event.cycleRules,
+                event.state.upcomingBoundaries,
+                cycleRules: event.state.cycleRules,
                 choices: event.notificationChoices
             )
-        case .completed where event.stateChange.continuesAutomatically:
+        case .completed where event.state.continuesAutomatically:
             break
         case .paused, .reset, .skipped, .completed:
             latestRunningSchedule = nil
@@ -105,9 +86,8 @@ actor PhaseCompletionController {
 }
 
 nonisolated private struct PhaseCompletionEvent: Sendable {
-    let stateChange: StateChangeEvent
-    let upcomingBoundaries: [PhaseBoundary]
-    let cycleRules: CycleRules
+    let state: TimerSyncState
+    let kind: TimerEngine.TransitionKind
     let notificationChoices: PhaseNotificationChoices
 }
 

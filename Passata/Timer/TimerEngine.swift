@@ -23,7 +23,7 @@ import Observation
     @ObservationIgnored private var pendingAutoAdvanceEndDate: Date?
     var onPhaseCompleted: (() -> Void)?
     enum TransitionKind { case started, resumed, paused, completed, skipped, startedNext, reset, reconciled, reanchored }
-    var onStateChange: ((_ phase: Phase, _ sessionIndex: Int, _ render: RenderState, _ kind: TransitionKind) -> Void)?
+    var onStateChange: ((_ state: TimerSyncState, _ kind: TransitionKind) -> Void)?
 
     @ObservationIgnored
     private var autoAdvanceTask: Task<Void, Never>?
@@ -39,7 +39,7 @@ import Observation
         persister: any TimerStatePersisting = UserDefaultsTimerStateStore(),
         autoAdvanceDelay: any AutoAdvanceDelaying = SystemAutoAdvanceDelay(),
         onPhaseCompleted: (() -> Void)? = nil,
-        onStateChange: ((_ phase: Phase, _ sessionIndex: Int, _ render: RenderState, _ kind: TransitionKind) -> Void)? = nil
+        onStateChange: ((_ state: TimerSyncState, _ kind: TransitionKind) -> Void)? = nil
     ) {
         self.durationProvider = durationProvider
         self.dateProvider = dateProvider
@@ -54,7 +54,7 @@ import Observation
             let timeRemaining: TimeInterval = snapshot.status == .paused
                 ? (snapshot.pausedRemaining ?? 0)
                 : max(0, (snapshot.endDate ?? .distantPast).timeIntervalSince(dateProvider.now))
-            let phaseDuration = snapshot.phaseDuration ?? max(fallbackDuration, Int(timeRemaining.rounded(.up)))
+            let phaseDuration = snapshot.phaseDuration ?? max(fallbackDuration, Self.roundedUpSeconds(timeRemaining))
             state = TimerRunState(
                 status: snapshot.status,
                 endDate: snapshot.endDate,
@@ -235,9 +235,9 @@ import Observation
     func recomputeRemaining() {
         switch state {
         case .running(_, let endDate):
-            remainingSeconds = max(0, Int(ceil(endDate.timeIntervalSince(dateProvider.now))))
+            remainingSeconds = Self.roundedUpSeconds(endDate.timeIntervalSince(dateProvider.now))
         case .paused(_, let remaining):
-            remainingSeconds = max(0, Int(ceil(remaining)))
+            remainingSeconds = Self.roundedUpSeconds(remaining)
         case .idle, .complete:
             break
         }
@@ -284,7 +284,7 @@ import Observation
         if phaseEnd > now {
             let phaseDuration = durationProvider.duration(for: phase)
             state = .running(phaseDuration: phaseDuration, endDate: phaseEnd)
-            remainingSeconds = max(0, Int(ceil(phaseEnd.timeIntervalSince(now))))
+            remainingSeconds = Self.roundedUpSeconds(phaseEnd.timeIntervalSince(now))
         } else {
             state = .complete
             remainingSeconds = 0
@@ -374,13 +374,23 @@ import Observation
                        endDate: (startDate ?? dateProvider.now).addingTimeInterval(TimeInterval(fullDuration)))
             : .idle
         if case .running(_, let endDate) = state {
-            remainingSeconds = max(0, Int(ceil(endDate.timeIntervalSince(dateProvider.now))))
+            remainingSeconds = Self.roundedUpSeconds(endDate.timeIntervalSince(dateProvider.now))
         }
         persist()
     }
 
     private func emitStateChange(_ kind: TransitionKind) {
-        onStateChange?(phase, sessionIndex, currentRenderState, kind)
+        onStateChange?(syncState, kind)
+    }
+
+    var syncState: TimerSyncState {
+        TimerSyncState(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            render: currentRenderState,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries
+        )
     }
 
     private func advancePhaseOccurrence() {
@@ -400,12 +410,16 @@ import Observation
             return .idle(phaseDurationSeconds: durationProvider.duration(for: phase))
         case .paused(let phaseDuration, let remaining):
             return .paused(
-                remainingSeconds: Int(ceil(remaining)),
+                remainingSeconds: Self.roundedUpSeconds(remaining),
                 phaseDurationSeconds: phaseDuration
             )
         case .complete:
             return .complete
         }
+    }
+
+    private static func roundedUpSeconds(_ interval: TimeInterval) -> Int {
+        max(0, Int(ceil(interval)))
     }
 
     private func scheduleAutoAdvanceIfNeeded(after phaseEndDate: Date) {

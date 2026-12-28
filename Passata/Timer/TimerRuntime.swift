@@ -26,19 +26,9 @@ final class TimerRuntime {
 
     func reconcileBackgroundRefresh() async {
         BackgroundRefreshScheduler.reconcile(engine)
-        let continuesAutomatically = engine.cycleRules.continuesAutomatically(
-            after: engine.phase,
-            sessionIndex: engine.sessionIndex
-        )
-        if engine.status != .complete || !continuesAutomatically {
-            await liveActivityController.reconcileForBackgroundRefresh(
-                phase: engine.phase,
-                sessionIndex: engine.sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                render: engine.currentRenderState,
-                cycleRules: engine.cycleRules,
-                upcomingBoundaries: engine.upcomingBoundaries
-            )
+        let state = engine.syncState
+        if engine.status != .complete || !state.continuesAutomatically {
+            await liveActivityController.reconcileForBackgroundRefresh(state: state)
         }
         await liveActivityController.flush()
         await phaseCompletionController.flush()
@@ -47,32 +37,17 @@ final class TimerRuntime {
     func reconcileActivitiesWhenAppBecomesActive() async {
         engine.recomputeRemaining()
         engine.checkForCompletion()
-        let continuesAutomatically = engine.cycleRules.continuesAutomatically(
-            after: engine.phase,
-            sessionIndex: engine.sessionIndex
-        )
-        if engine.status == .complete, continuesAutomatically {
+        let state = engine.syncState
+        if engine.status == .complete, state.continuesAutomatically {
             await liveActivityController.flush()
             await phaseCompletionController.flush()
             return
         }
-        await liveActivityController.reconcileWhenAppBecomesActive(
-            phase: engine.phase,
-            sessionIndex: engine.sessionIndex,
-            sessionsPerCycle: engine.sessionsPerCycle,
-            render: engine.currentRenderState,
-            cycleRules: engine.cycleRules,
-            upcomingBoundaries: engine.upcomingBoundaries
-        )
+        await liveActivityController.reconcileWhenAppBecomesActive(state: state)
+        // TimerRuntime owns concrete controllers, so testing this interleaving needs a broader injection seam.
         phaseCompletionController.submit(
-            phase: engine.phase,
-            sessionIndex: engine.sessionIndex,
-            sessionsPerCycle: engine.sessionsPerCycle,
-            render: engine.currentRenderState,
+            state: engine.syncState,
             kind: .reconciled,
-            continuesAutomatically: continuesAutomatically,
-            upcomingBoundaries: engine.upcomingBoundaries,
-            cycleRules: engine.cycleRules,
             notificationChoices: store.settings.notificationChoices
         )
         await liveActivityController.flush()
@@ -120,34 +95,14 @@ final class TimerRuntime {
             phaseCompletionController.updateNotificationChoices(choices)
         }
 
-        engine.onStateChange = { [weak engine] phase, sessionIndex, render, kind in
+        engine.onStateChange = { [weak engine] state, kind in
             guard let engine else { return }
-            let continuesAutomatically = engine.cycleRules.continuesAutomatically(
-                after: phase,
-                sessionIndex: sessionIndex
-            )
             #if canImport(ActivityKit) && !os(macOS)
-            liveActivityController.submit(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                render: render,
-                kind: kind,
-                continuesAutomatically: continuesAutomatically,
-                cycleRules: engine.cycleRules,
-                upcomingBoundaries: engine.upcomingBoundaries
-            )
+            liveActivityController.submit(state: state, kind: kind)
             #endif
-            let upcomingBoundaries = engine.status == .running ? engine.upcomingBoundaries : []
             phaseCompletionController.submit(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                render: render,
+                state: state,
                 kind: kind,
-                continuesAutomatically: continuesAutomatically,
-                upcomingBoundaries: upcomingBoundaries,
-                cycleRules: engine.cycleRules,
                 notificationChoices: store.settings.notificationChoices
             )
             #if os(iOS) && canImport(ActivityKit)
@@ -161,35 +116,18 @@ final class TimerRuntime {
             #endif
         }
 
+        let state = engine.syncState
         switch engine.status {
         case .running:
             phaseCompletionController.submit(
-                phase: engine.phase,
-                sessionIndex: engine.sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                render: engine.currentRenderState,
+                state: state,
                 kind: .started,
-                continuesAutomatically: engine.cycleRules.continuesAutomatically(
-                    after: engine.phase,
-                    sessionIndex: engine.sessionIndex
-                ),
-                upcomingBoundaries: engine.upcomingBoundaries,
-                cycleRules: engine.cycleRules,
                 notificationChoices: store.settings.notificationChoices
             )
         case .idle, .paused:
             phaseCompletionController.submit(
-                phase: engine.phase,
-                sessionIndex: engine.sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                render: engine.currentRenderState,
+                state: state,
                 kind: .reset,
-                continuesAutomatically: engine.cycleRules.continuesAutomatically(
-                    after: engine.phase,
-                    sessionIndex: engine.sessionIndex
-                ),
-                upcomingBoundaries: [],
-                cycleRules: engine.cycleRules,
                 notificationChoices: store.settings.notificationChoices
             )
         case .complete where !engine.cycleRules.continuesAutomatically(
@@ -197,14 +135,8 @@ final class TimerRuntime {
             sessionIndex: engine.sessionIndex
         ):
             phaseCompletionController.submit(
-                phase: engine.phase,
-                sessionIndex: engine.sessionIndex,
-                sessionsPerCycle: engine.sessionsPerCycle,
-                render: engine.currentRenderState,
+                state: state,
                 kind: .reset,
-                continuesAutomatically: false,
-                upcomingBoundaries: [],
-                cycleRules: engine.cycleRules,
                 notificationChoices: store.settings.notificationChoices
             )
         case .complete:
@@ -212,15 +144,7 @@ final class TimerRuntime {
         }
 
         #if canImport(ActivityKit) && !os(macOS)
-        liveActivityController.submitLaunchReconciliation(
-            phase: engine.phase,
-            sessionIndex: engine.sessionIndex,
-            sessionsPerCycle: engine.sessionsPerCycle,
-            status: engine.status,
-            render: engine.currentRenderState,
-            cycleRules: engine.cycleRules,
-            upcomingBoundaries: engine.upcomingBoundaries
-        )
+        liveActivityController.submitLaunchReconciliation(state: state)
         #endif
     }
 }

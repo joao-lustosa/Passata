@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 @testable import Passata
 
@@ -108,4 +109,30 @@ func finalShortBreakShowsCycleCompleteWhenLongBreakIsDisabled() {
     ) == "4 sessions done. Well earned.")
     #expect(CompletionCopy.actionTitle(for: .shortBreak, sessionIndex: 4, cycleRules: rules) == "Start a new cycle")
     #expect(CompletionCopy.showsDoneForNow(for: .shortBreak, sessionIndex: 4, cycleRules: rules))
+}
+
+@Test
+@MainActor
+func completionOverlayUsesMockupDimensionsWhenThereIsRoom() {
+    let metrics = CompletionOverlayLayout.metrics(forAvailableHeight: 812)
+
+    #expect(metrics.checkmarkDiameter == 208)
+    #expect(metrics.middleHaloDiameter == 264)
+    #expect(metrics.outerHaloDiameter == 332)
+    #expect(metrics.stackSpacing == 24)
+    #expect(metrics.verticalPadding == 24)
+    #expect(metrics.titleGapAfterRings == 26)
+}
+
+@Test(arguments: [CGFloat(620), CGFloat(667)])
+@MainActor
+func completionOverlayShrinksItsRingsForShortScreens(availableHeight: CGFloat) {
+    let metrics = CompletionOverlayLayout.metrics(forAvailableHeight: availableHeight)
+
+    #expect(metrics.outerHaloDiameter < CompletionOverlayLayout.outerHaloDiameter)
+    #expect(metrics.outerHaloDiameter <= 240)
+    #expect(metrics.stackSpacing < 24)
+    #expect(metrics.verticalPadding < 24)
+    #expect(abs(metrics.titleGapAfterRings +
+                (metrics.outerHaloDiameter - metrics.checkmarkDiameter) / 2 - 88) < 0.001)
 }

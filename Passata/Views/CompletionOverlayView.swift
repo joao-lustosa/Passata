@@ -34,10 +34,11 @@ struct CompletionOverlayView: View {
     var body: some View {
         GeometryReader { geometry in
             let contentWidth = min(420, max(0, geometry.size.width - 48))
+            let metrics = CompletionOverlayLayout.metrics(forAvailableHeight: geometry.size.height)
             ScrollView {
-                VStack(spacing: 24) {
+                VStack(spacing: metrics.stackSpacing) {
                     if isAutoAdvancePending {
-                        CompletionCheckmark(isAnimating: true)
+                        CompletionCheckmark(isAnimating: true, metrics: metrics)
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(
                                 CompletionCopy.automaticAdvanceAccessibilityLabel(
@@ -55,10 +56,10 @@ struct CompletionOverlayView: View {
                             .font(.subheadline.weight(.semibold))
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
-                        VStack(spacing: CompletionOverlayLayout.titleGapAfterRings) {
-                            CompletionCheckmark(isAnimating: false)
+                        VStack(spacing: metrics.titleGapAfterRings) {
+                            CompletionCheckmark(isAnimating: false, metrics: metrics)
                                 .accessibilityHidden(true)
-                            VStack(spacing: CompletionOverlayLayout.contentSpacing) {
+                            VStack(spacing: metrics.contentSpacing) {
                                 Text(title)
                                     .font(.largeTitle.bold())
                                     .fixedSize(horizontal: false, vertical: true)
@@ -128,7 +129,7 @@ struct CompletionOverlayView: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: contentWidth)
                 .padding(.horizontal, 24)
-                .padding(.vertical, 24)
+                .padding(.vertical, metrics.verticalPadding)
                 .frame(width: geometry.size.width)
                 .frame(minHeight: geometry.size.height)
                 .environment(\.colorScheme, .dark)
@@ -141,17 +142,49 @@ struct CompletionOverlayView: View {
     }
 }
 
-private enum CompletionOverlayLayout {
+enum CompletionOverlayLayout {
+    struct Metrics: Equatable {
+        let checkmarkDiameter: CGFloat
+        let middleHaloDiameter: CGFloat
+        let outerHaloDiameter: CGFloat
+        let scale: CGFloat
+        let contentSpacing: CGFloat
+        let stackSpacing: CGFloat
+        let verticalPadding: CGFloat
+        let titleGapAfterRings: CGFloat
+    }
+
     static let checkmarkDiameter: CGFloat = 208
     static let middleHaloDiameter: CGFloat = 264
     static let outerHaloDiameter: CGFloat = 332
     static let contentSpacing: CGFloat = 16
     static let titleGapBelowCheckmark: CGFloat = 88
-    static let titleGapAfterRings = titleGapBelowCheckmark - (outerHaloDiameter - checkmarkDiameter) / 2
+    static let compactHeight: CGFloat = 620
+    static let fullSizeHeight: CGFloat = 740
+    static let minimumScale: CGFloat = 0.54
+
+    static func metrics(forAvailableHeight height: CGFloat) -> Metrics {
+        let progress = min(1, max(0, (height - compactHeight) / (fullSizeHeight - compactHeight)))
+        let scale = minimumScale + ((1 - minimumScale) * progress)
+        let checkmarkDiameter = self.checkmarkDiameter * scale
+        let outerHaloDiameter = self.outerHaloDiameter * scale
+
+        return Metrics(
+            checkmarkDiameter: checkmarkDiameter,
+            middleHaloDiameter: middleHaloDiameter * scale,
+            outerHaloDiameter: outerHaloDiameter,
+            scale: scale,
+            contentSpacing: contentSpacing * scale,
+            stackSpacing: 12 + (12 * progress),
+            verticalPadding: 12 + (12 * progress),
+            titleGapAfterRings: titleGapBelowCheckmark - ((outerHaloDiameter - checkmarkDiameter) / 2)
+        )
+    }
 }
 
 private struct CompletionCheckmark: View {
     let isAnimating: Bool
+    let metrics: CompletionOverlayLayout.Metrics
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var checkmarkProgress: CGFloat = 0
@@ -159,31 +192,31 @@ private struct CompletionCheckmark: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(.white.opacity(0.2), lineWidth: 2)
+                .stroke(.white.opacity(0.2), lineWidth: 2 * metrics.scale)
                 .frame(
-                    width: CompletionOverlayLayout.outerHaloDiameter,
-                    height: CompletionOverlayLayout.outerHaloDiameter
+                    width: metrics.outerHaloDiameter,
+                    height: metrics.outerHaloDiameter
                 )
             Circle()
-                .stroke(.white.opacity(0.45), lineWidth: 3)
+                .stroke(.white.opacity(0.45), lineWidth: 3 * metrics.scale)
                 .frame(
-                    width: CompletionOverlayLayout.middleHaloDiameter,
-                    height: CompletionOverlayLayout.middleHaloDiameter
+                    width: metrics.middleHaloDiameter,
+                    height: metrics.middleHaloDiameter
                 )
             Circle()
-                .stroke(.white, lineWidth: 12)
+                .stroke(.white, lineWidth: 12 * metrics.scale)
                 .frame(
-                    width: CompletionOverlayLayout.checkmarkDiameter,
-                    height: CompletionOverlayLayout.checkmarkDiameter
+                    width: metrics.checkmarkDiameter,
+                    height: metrics.checkmarkDiameter
                 )
             CompletionCheckmarkShape()
                 .trim(from: 0, to: checkmarkProgress)
-                .stroke(.white, style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
-                .frame(width: 88, height: 66)
+                .stroke(.white, style: StrokeStyle(lineWidth: 14 * metrics.scale, lineCap: .round, lineJoin: .round))
+                .frame(width: 88 * metrics.scale, height: 66 * metrics.scale)
         }
         .frame(
-            width: CompletionOverlayLayout.outerHaloDiameter,
-            height: CompletionOverlayLayout.outerHaloDiameter
+            width: metrics.outerHaloDiameter,
+            height: metrics.outerHaloDiameter
         )
         .onAppear(perform: updateCheckmarkProgress)
         .onChange(of: isAnimating) { _, _ in updateCheckmarkProgress() }

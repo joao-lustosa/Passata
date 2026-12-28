@@ -41,11 +41,11 @@ enum DurationChangeRule {
     // The composition root creates the store before TimerEngine, then assigns this reference.
     weak var engine: TimerEngine?
 
-    private let persister: any SettingsPersisting
+    private let persister: any ValuePersisting<TimerSettings>
     private var rememberedDurationChange: RememberedDurationChange?
 
     init(
-        persister: any SettingsPersisting = UserDefaultsSettingsStore(),
+        persister: any ValuePersisting<TimerSettings>,
         engine: TimerEngine? = nil
     ) {
         self.persister = persister

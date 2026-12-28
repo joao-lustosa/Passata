@@ -341,7 +341,7 @@ final class TimerSettingsStoreTests: XCTestCase {
 
         let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 2_500))
         let settingsStore = TimerSettingsStore(persister: SettingsSpy())
-        let stateStore = UserDefaultsTimerStateStore(defaults: defaults, key: "timer-state")
+        let stateStore = UserDefaultsJSONStore<TimerSnapshot>(defaults: defaults, key: "timer-state")
         let engine = TimerEngine(durationProvider: settingsStore, dateProvider: clock, persister: stateStore)
         settingsStore.engine = engine
         engine.start()
@@ -637,7 +637,7 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 }
 
-private final class SettingsSpy: SettingsPersisting {
+private final class SettingsSpy: ValuePersisting<TimerSettings> {
     var stored: TimerSettings?
     var saveCount = 0
     init(stored: TimerSettings? = nil) { self.stored = stored }

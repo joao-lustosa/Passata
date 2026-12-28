@@ -57,7 +57,7 @@ final class TestDurationProvider: DurationProviding {
 }
 
 @MainActor
-final class TestTimerStateStore: TimerStatePersisting {
+final class TestTimerStateStore: ValuePersisting<TimerSnapshot> {
     var snapshot: TimerSnapshot?
     var latest: TimerSnapshot? { snapshot }
 

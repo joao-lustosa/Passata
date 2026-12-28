@@ -29,14 +29,14 @@ import Observation
     private var autoAdvanceTask: Task<Void, Never>?
     private let durationProvider: any DurationProviding
     private let dateProvider: any DateProviding
-    private let persister: any TimerStatePersisting
+    private let persister: any ValuePersisting<TimerSnapshot>
     private let autoAdvanceDelay: any AutoAdvanceDelaying
     private let completionLatenessTolerance: TimeInterval = 2
 
     init(
         durationProvider: any DurationProviding,
         dateProvider: any DateProviding = SystemDateProvider(),
-        persister: any TimerStatePersisting = UserDefaultsTimerStateStore(),
+        persister: any ValuePersisting<TimerSnapshot>,
         autoAdvanceDelay: any AutoAdvanceDelaying = SystemAutoAdvanceDelay(),
         onPhaseCompleted: (() -> Void)? = nil,
         onStateChange: ((_ state: TimerSyncState, _ kind: TransitionKind) -> Void)? = nil

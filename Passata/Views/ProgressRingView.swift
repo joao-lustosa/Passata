@@ -97,7 +97,11 @@ enum TimerHintCopy {
 }
 
 #Preview("Paused focus ring") {
-    let engine = TimerEngine(durationProvider: PreviewDurationProvider(), persister: NoOpTimerStateStore())
+    let previewDefaults = UserDefaults(suiteName: "Passata.Previews")!
+    let engine = TimerEngine(
+        durationProvider: PreviewDurationProvider(),
+        persister: UserDefaultsJSONStore<TimerSnapshot>(defaults: previewDefaults, key: "timer-state")
+    )
     engine.start()
     engine.pause()
 

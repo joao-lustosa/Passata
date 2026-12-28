@@ -68,7 +68,9 @@ final class TimerRuntime {
     #endif
 
     init() {
-        let store = TimerSettingsStore(persister: UserDefaultsSettingsStore())
+        let store = TimerSettingsStore(
+            persister: UserDefaultsJSONStore<TimerSettings>(defaults: .standard, key: "app.passata.timer-settings")
+        )
         let phaseCompletionController = PhaseCompletionController(notifier: SystemPhaseCompletionNotifier())
         #if os(iOS)
         let chimePlayer = SystemCompletionChimePlayer()
@@ -90,7 +92,7 @@ final class TimerRuntime {
         let engine = TimerEngine(
             durationProvider: store,
             dateProvider: SystemDateProvider(),
-            persister: UserDefaultsTimerStateStore(),
+            persister: UserDefaultsJSONStore<TimerSnapshot>(defaults: .standard, key: "app.passata.timer-state"),
             onPhaseCompleted: { [store] in
                 feedback.play(
                     soundOn: store.settings.soundOn,

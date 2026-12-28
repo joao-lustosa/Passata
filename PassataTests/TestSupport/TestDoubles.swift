@@ -57,7 +57,7 @@ final class TestDurationProvider: DurationProviding {
 }
 
 @MainActor
-final class TestTimerStateStore: ValuePersisting<TimerSnapshot> {
+final class TestTimerStateStore {
     var snapshot: TimerSnapshot?
     var latest: TimerSnapshot? { snapshot }
 
@@ -68,3 +68,5 @@ final class TestTimerStateStore: ValuePersisting<TimerSnapshot> {
     func load() -> TimerSnapshot? { snapshot }
     func save(_ snapshot: TimerSnapshot) { self.snapshot = snapshot }
 }
+
+extension TestTimerStateStore: @MainActor ValuePersisting<TimerSnapshot> {}

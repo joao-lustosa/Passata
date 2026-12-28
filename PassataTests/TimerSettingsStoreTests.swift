@@ -637,13 +637,15 @@ final class TimerSettingsStoreTests: XCTestCase {
     }
 }
 
-@MainActor private final class SettingsSpy: ValuePersisting<TimerSettings> {
+@MainActor private final class SettingsSpy {
     var stored: TimerSettings?
     var saveCount = 0
     init(stored: TimerSettings? = nil) { self.stored = stored }
     func load() -> TimerSettings? { stored }
     func save(_ settings: TimerSettings) { stored = settings; saveCount += 1 }
 }
+
+extension SettingsSpy: @MainActor ValuePersisting<TimerSettings> {}
 
 extension TimerSettingsStore {
     func adjustDuration(

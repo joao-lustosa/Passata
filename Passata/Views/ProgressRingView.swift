@@ -54,11 +54,13 @@ struct ProgressRingView: View {
                         value: engine.remainingSeconds
                     )
                 if showsHintInsideRing {
-                    TimerHintView(phase: engine.phase, status: engine.status)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                    if let hint = TimerHintCopy.text(phase: engine.phase, status: engine.status) {
+                        Text(hint)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
                 }
                 if let sessionCaption {
                     Text(sessionCaption)
@@ -77,46 +79,21 @@ struct ProgressRingView: View {
     }
 }
 
-struct TimerHintView: View {
-    let phase: Phase
-    let status: RunStatus
-
-    @ViewBuilder
-    var body: some View {
+enum TimerHintCopy {
+    static func text(phase: Phase, status: RunStatus) -> String? {
         switch status {
         case .idle:
-            Text("Ready when you are")
+            String(localized: "Ready when you are")
         case .running where phase == .focus:
-            Text("Stay with it")
+            String(localized: "Stay with it")
         case .running:
-            Text("Breathe")
+            String(localized: "Breathe")
         case .paused:
-            Text("Paused")
+            String(localized: "Paused")
         case .complete:
-            EmptyView()
+            nil
         }
     }
-}
-
-struct TimerPhaseHeaderView: View {
-    let phase: Phase
-    let sessionIndex: Int
-    let sessionsPerCycle: Int
-
-    var body: some View {
-        VStack(spacing: 4) {
-            phaseTitle
-                .font(.title2.weight(.bold))
-                .foregroundStyle(.white)
-                .accessibilityAddTraits(.isHeader)
-            Text(phase.sessionCaption(sessionIndex: sessionIndex, sessionsPerCycle: sessionsPerCycle))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-        }
-        .multilineTextAlignment(.center)
-    }
-
-    private var phaseTitle: some View { Text(phase.displayName) }
 }
 
 #Preview("Paused focus ring") {

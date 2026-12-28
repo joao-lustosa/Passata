@@ -144,22 +144,32 @@ struct TimerScreen: View {
                 Spacer(minLength: 0)
             }
             VStack(spacing: 12) {
-                TimerPhaseHeaderView(
-                    phase: engine.phase,
-                    sessionIndex: engine.sessionIndex,
-                    sessionsPerCycle: engine.sessionsPerCycle
-                )
+                VStack(spacing: 4) {
+                    Text(engine.phase.displayName)
+                        .font(.title2.weight(.bold))
+                        .foregroundStyle(.white)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(engine.phase.sessionCaption(
+                        sessionIndex: engine.sessionIndex,
+                        sessionsPerCycle: engine.sessionsPerCycle
+                    ))
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                }
+                .multilineTextAlignment(.center)
                 ProgressRingView(
                     engine: engine,
                     showsHintInsideRing: !dynamicTypeSize.isAccessibilitySize
                 )
                 .frame(minWidth: 160, maxWidth: maximumRingDiameter, minHeight: 160, idealHeight: 160, maxHeight: maximumRingDiameter)
                 if dynamicTypeSize.isAccessibilitySize {
-                    TimerHintView(phase: engine.phase, status: engine.status)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .multilineTextAlignment(.center)
+                    if let hint = TimerHintCopy.text(phase: engine.phase, status: engine.status) {
+                        Text(hint)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .multilineTextAlignment(.center)
+                    }
                 }
             }
             if !landscape {

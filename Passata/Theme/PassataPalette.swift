@@ -18,37 +18,23 @@ enum PassataPalette {
     }
 
     static func colours(for phase: Phase) -> PhaseColours {
-        let family = colourFamily(for: phase)
+        let assetName = colourAssetName(for: phase)
         return PhaseColours(
-            background: Color("\(family.assetName)Base"),
-            glow: Color("\(family.assetName)Glow"),
-            onBlack: Color("\(family.assetName)OnBlack")
+            background: Color("\(assetName)Base"),
+            glow: Color("\(assetName)Glow"),
+            onBlack: Color("\(assetName)OnBlack")
         )
     }
 
     static func backgroundAssetName(for phase: Phase) -> String {
-        "\(colourFamily(for: phase).assetName)Base"
+        "\(colourAssetName(for: phase))Base"
     }
 
-    private static func colourFamily(for phase: Phase) -> ColourFamily {
+    private static func colourAssetName(for phase: Phase) -> String {
         switch phase {
-        case .focus: .tomatoPuree
-        case .shortBreak: .lushMeadow
-        case .longBreak: .classicBlue
-        }
-    }
-}
-
-private enum ColourFamily {
-    case tomatoPuree
-    case lushMeadow
-    case classicBlue
-
-    var assetName: String {
-        switch self {
-        case .tomatoPuree: "TomatoPuree"
-        case .lushMeadow: "LushMeadow"
-        case .classicBlue: "ClassicBlue"
+        case .focus: "TomatoPuree"
+        case .shortBreak: "LushMeadow"
+        case .longBreak: "ClassicBlue"
         }
     }
 }

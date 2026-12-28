@@ -136,18 +136,44 @@ struct LivingBackgroundView: View {
             y: size.height * 0.91 + cos(drift * 0.9) * 40 * scale * amplitude
         )
 
-        if isTransitioning {
-            fillRadialGlow(in: &context, center: first, radius: 230 * scale, colour: previousGlow, opacity: 0.85 * (1 - glowBlend))
-            fillRadialGlow(in: &context, center: first, radius: 230 * scale, colour: nextGlow, opacity: 0.85 * glowBlend)
-        } else {
-            fillRadialGlow(in: &context, center: first, radius: 230 * scale, colour: nextGlow, opacity: 0.85)
-        }
+        drawPhaseGlow(
+            in: &context,
+            center: first,
+            radius: 230 * scale,
+            previous: previousGlow,
+            next: nextGlow,
+            blend: glowBlend,
+            transitioning: isTransitioning,
+            opacity: 0.85
+        )
         fillRadialGlow(in: &context, center: shade, radius: 280 * scale, colour: .black, opacity: 0.3)
-        if isTransitioning {
-            fillRadialGlow(in: &context, center: third, radius: 170 * scale, colour: previousGlow, opacity: 0.9 * (1 - glowBlend))
-            fillRadialGlow(in: &context, center: third, radius: 170 * scale, colour: nextGlow, opacity: 0.9 * glowBlend)
+        drawPhaseGlow(
+            in: &context,
+            center: third,
+            radius: 170 * scale,
+            previous: previousGlow,
+            next: nextGlow,
+            blend: glowBlend,
+            transitioning: isTransitioning,
+            opacity: 0.9
+        )
+    }
+
+    private func drawPhaseGlow(
+        in context: inout GraphicsContext,
+        center: CGPoint,
+        radius: CGFloat,
+        previous: Color,
+        next: Color,
+        blend: Double,
+        transitioning: Bool,
+        opacity: Double
+    ) {
+        if transitioning {
+            fillRadialGlow(in: &context, center: center, radius: radius, colour: previous, opacity: opacity * (1 - blend))
+            fillRadialGlow(in: &context, center: center, radius: radius, colour: next, opacity: opacity * blend)
         } else {
-            fillRadialGlow(in: &context, center: third, radius: 170 * scale, colour: nextGlow, opacity: 0.9)
+            fillRadialGlow(in: &context, center: center, radius: radius, colour: next, opacity: opacity)
         }
     }
 

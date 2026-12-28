@@ -41,7 +41,11 @@ nonisolated struct SystemPhaseCompletionNotifier: PhaseCompletionNotifying {
             let kind = PhaseNotificationKind.forCompletedBoundary(boundary, cycleRules: cycleRules)
             content.title = String(localized: Self.title(for: kind))
             content.body = String(localized: Self.body(for: kind))
+            #if os(macOS)
+            content.sound = nil
+            #else
             content.sound = .default
+            #endif
 
             let components = Calendar.current.dateComponents(
                 [.year, .month, .day, .hour, .minute, .second],

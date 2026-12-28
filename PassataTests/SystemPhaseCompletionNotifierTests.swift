@@ -20,7 +20,11 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         XCTAssertEqual(request.identifier, "phase-completion-0")
         XCTAssertEqual(request.content.title, "Focus session complete")
         XCTAssertEqual(request.content.body, "Time for a break.")
+        #if os(macOS)
+        XCTAssertNil(request.content.sound)
+        #else
         XCTAssertNotNil(request.content.sound)
+        #endif
         let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
         XCTAssertFalse(trigger.repeats)
         XCTAssertEqual(trigger.dateComponents, Calendar.current.dateComponents(
@@ -71,6 +75,17 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         XCTAssertEqual(request.content.title, "Break complete")
         XCTAssertEqual(request.content.body, "Ready for your next focus session.")
     }
+
+    #if os(macOS)
+    func testMacNotificationIsScheduledWithoutSound() async throws {
+        let center = FakeUserNotificationScheduling()
+
+        await schedule(SystemPhaseCompletionNotifier(center: center), at: deadline, phase: .focus)
+
+        let request = try XCTUnwrap(center.addedRequests.first)
+        XCTAssertNil(request.content.sound)
+    }
+    #endif
 
     func testAddErrorIsSwallowedAndLaterSchedulingStillWorks() async {
         let center = FakeUserNotificationScheduling()

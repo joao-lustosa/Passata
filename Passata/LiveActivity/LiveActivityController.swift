@@ -346,10 +346,38 @@ actor LiveActivityController {
                     upcomingBoundaries: upcomingBoundaries
                 )
             } else {
-                await letVisibleCardCarry(futureCard)
+                await reconcileWithoutBooking(
+                    phase: phase,
+                    sessionIndex: sessionIndex,
+                    sessionsPerCycle: sessionsPerCycle,
+                    render: render,
+                    cycleRules: cycleRules,
+                    upcomingBoundaries: upcomingBoundaries
+                )
             }
             break
         }
+    }
+
+    private func reconcileWithoutBooking(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        cycleRules: CycleRules,
+        upcomingBoundaries: [PhaseBoundary]
+    ) async {
+        await reconcile(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            sessionsPerCycle: sessionsPerCycle,
+            render: render,
+            cycleRules: cycleRules,
+            upcomingBoundaries: upcomingBoundaries,
+            mayCreateVisibleCard: false,
+            mayBookMissingCards: false,
+            isInitialLaunch: false
+        )
     }
 
     private func visibleActivityIsInSync(
@@ -467,33 +495,6 @@ actor LiveActivityController {
         }
     }
 
-    private func letVisibleCardCarry(_ failedCard: LiveActivityCardPlan) async {
-        guard case .running(_, let phaseEnd) = failedCard.render else { return }
-        let activities = await publisher.activities()
-        guard let precedingActivity = activities
-            .filter({
-                guard let staleDate = $0.card.staleDate else { return false }
-                return abs(staleDate.timeIntervalSince(failedCard.relevanceDate)) <= 0.5
-            })
-            .max(by: { $0.card.relevanceDate < $1.card.relevanceDate }) else { return }
-        let fallback = precedingActivity.card.carrying(.phase(
-            phase: failedCard.phase,
-            sessionIndex: failedCard.sessionIndex,
-            phaseStart: failedCard.relevanceDate,
-            phaseEnd: phaseEnd
-        ))
-        let alertPhase = precedingActivity.lifecycle == .pending
-            ? fallback.alertPhase ?? fallback.phase
-            : nil
-        if await publisher.update(
-            activityID: precedingActivity.id,
-            card: fallback,
-            alertPhase: alertPhase
-        ) {
-            log(action: "carrying refused phase", card: fallback)
-        }
-    }
-
     private func recoverAfterCapacityRefusal(
         phase: Phase,
         sessionIndex: Int,
@@ -546,7 +547,14 @@ actor LiveActivityController {
             for futureCard in plan.futureCardsToBook {
                 guard let refusal = await request(futureCard) else { continue }
                 guard refusal is LiveActivityBookingRefusal else {
-                    await letVisibleCardCarry(futureCard)
+                    await reconcileWithoutBooking(
+                        phase: phase,
+                        sessionIndex: sessionIndex,
+                        sessionsPerCycle: sessionsPerCycle,
+                        render: render,
+                        cycleRules: cycleRules,
+                        upcomingBoundaries: upcomingBoundaries
+                    )
                     return
                 }
                 activities = await publisher.activities()

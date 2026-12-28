@@ -22,7 +22,7 @@ private struct PhaseOccurrence: Hashable {
 #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
 @MainActor
 final class LiveActivityControllerTests: XCTestCase {
-    func testCapacityLimitedStoreKeepsDevelopCoverageAfterStartReopenAndRefresh() async throws {
+    func testLimitedStorePreservesCoverageAcrossStartPhaseChangesAndRefreshes() async throws {
         let durations = PhaseDurations(focusSeconds: 60, shortBreakSeconds: 30, longBreakSeconds: 60)
         let rulesFor: (Int) -> CycleRules = { sessions in
             CycleRules(sessionsPerCycle: sessions, autoStartBreaks: true, autoStartFocus: true)
@@ -79,6 +79,57 @@ final class LiveActivityControllerTests: XCTestCase {
                         phaseStart: phaseStart
                     )
                     let render = RenderState.running(phaseStart: phaseStart, phaseEnd: currentBoundary.phaseEnd)
+                    let coverageBeforeBoundary = coveredOccurrences(
+                        in: publisher.snapshot().activities,
+                        upcomingBoundaries: remainingBoundaries
+                    )
+                    let planAtBoundary = LiveActivityPlanner.plan(
+                        phase: currentBoundary.phase,
+                        sessionIndex: currentBoundary.sessionIndex,
+                        sessionsPerCycle: sessionsPerCycle,
+                        render: render,
+                        cycleRules: rulesFor(sessionsPerCycle),
+                        upcomingBoundaries: remainingBoundaries,
+                        activities: publisher.snapshot().activities,
+                        now: Date.now
+                    )
+                    let shouldRefuseBoundaryBooking = !planAtBoundary.futureCardsToBook.isEmpty
+                    let visibilityRefusalsBeforeBoundary = publisher.snapshot().visibilityRefusalCount
+                    if shouldRefuseBoundaryBooking {
+                        publisher.refuseNextRequestForVisibility()
+                    }
+                    let boundaryController = LiveActivityController(
+                        publisher: publisher,
+                        cancellationWaiter: RecordingLiveActivityCancellationWaiter()
+                    )
+                    boundaryController.submit(
+                        phase: currentBoundary.phase,
+                        sessionIndex: currentBoundary.sessionIndex,
+                        sessionsPerCycle: sessionsPerCycle,
+                        render: render,
+                        kind: .reconciled,
+                        continuesAutomatically: true,
+                        cycleRules: rulesFor(sessionsPerCycle),
+                        upcomingBoundaries: remainingBoundaries
+                    )
+                    await boundaryController.flush()
+                    let boundarySnapshot = publisher.snapshot()
+                    if shouldRefuseBoundaryBooking {
+                        XCTAssertEqual(
+                            boundarySnapshot.visibilityRefusalCount,
+                            visibilityRefusalsBeforeBoundary + 1,
+                            "The phase reconciliation should encounter the visibility refusal before any refresh."
+                        )
+                    }
+                    let coverageAfterBoundary = coveredOccurrences(
+                        in: boundarySnapshot.activities,
+                        upcomingBoundaries: remainingBoundaries
+                    )
+                    XCTAssertTrue(
+                        coverageBeforeBoundary.isSubset(of: coverageAfterBoundary),
+                        "Phase reconciliation with booking refused for visibility lost coverage before refresh at boundary \(boundaryIndex), \(sessionsPerCycle) sessions, limit \(activityLimit)."
+                    )
+
                     let reopenController = LiveActivityController(
                         publisher: publisher,
                         cancellationWaiter: RecordingLiveActivityCancellationWaiter()
@@ -127,21 +178,7 @@ final class LiveActivityControllerTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let expectedOccurrences = Set(upcomingBoundaries.map(PhaseOccurrence.init))
-        var coveredOccurrences: Set<PhaseOccurrence> = []
-        for activity in activities {
-            let card = activity.card
-            let ownOccurrence = PhaseOccurrence(phase: card.phase, sessionIndex: card.sessionIndex)
-            if expectedOccurrences.contains(ownOccurrence) {
-                coveredOccurrences.insert(ownOccurrence)
-            }
-            if case .phase(let phase, let sessionIndex, _, _) = card.followUp {
-                let followUpOccurrence = PhaseOccurrence(phase: phase, sessionIndex: sessionIndex)
-                if expectedOccurrences.contains(followUpOccurrence) {
-                    coveredOccurrences.insert(followUpOccurrence)
-                }
-            }
-        }
+        let coveredOccurrences = coveredOccurrences(in: activities, upcomingBoundaries: upcomingBoundaries)
         let expectedBaseline = Set(upcomingBoundaries.map(PhaseOccurrence.init))
             .intersection(baselineOccurrences)
         let coveredDescription = coveredOccurrences
@@ -161,6 +198,28 @@ final class LiveActivityControllerTests: XCTestCase {
             file: file,
             line: line
         )
+    }
+
+    private func coveredOccurrences(
+        in activities: [LiveActivityActivitySnapshot],
+        upcomingBoundaries: [PhaseBoundary]
+    ) -> Set<PhaseOccurrence> {
+        let expectedOccurrences = Set(upcomingBoundaries.map(PhaseOccurrence.init))
+        var coveredOccurrences: Set<PhaseOccurrence> = []
+        for activity in activities {
+            let card = activity.card
+            let ownOccurrence = PhaseOccurrence(phase: card.phase, sessionIndex: card.sessionIndex)
+            if expectedOccurrences.contains(ownOccurrence) {
+                coveredOccurrences.insert(ownOccurrence)
+            }
+            if case .phase(let phase, let sessionIndex, _, _) = card.followUp {
+                let followUpOccurrence = PhaseOccurrence(phase: phase, sessionIndex: sessionIndex)
+                if expectedOccurrences.contains(followUpOccurrence) {
+                    coveredOccurrences.insert(followUpOccurrence)
+                }
+            }
+        }
+        return coveredOccurrences
     }
 
     func testLegacyActivityStateWithThemeDecodesWithoutTheRemovedField() throws {
@@ -1762,6 +1821,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     struct Snapshot {
         let requestCount: Int
         let requestFailureCount: Int
+        let visibilityRefusalCount: Int
         let updateAttemptCount: Int
         let pendingUpdateRejectionCount: Int
         let updatedPendingAlertPhases: [Phase]
@@ -1795,12 +1855,14 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     private let capacityRefusingRequestNumbers: Set<Int>
     private let maximumActivityCount: Int?
     private var requestFailureCount = 0
+    private var visibilityRefusalCount = 0
+    private var shouldRefuseNextRequestForVisibility = false
     private var activeLookupCount = 0
     private var shouldSuspendNextActiveLookup = false
     private var suspendedActiveLookup: CheckedContinuation<Void, Never>?
     private var shouldSuspendNextUpdate = false
     private var suspendedUpdate: CheckedContinuation<Void, Never>?
-    private enum RequestError: Error { case unavailable }
+    private enum RequestError: Error { case unavailable, visibility }
 
     init(
         active: Bool = false,
@@ -1818,6 +1880,10 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
 
     func setActivities(_ activities: [LiveActivityActivitySnapshot]) {
         lock.withLock { self.activities = activities }
+    }
+
+    func refuseNextRequestForVisibility() {
+        lock.withLock { shouldRefuseNextRequestForVisibility = true }
     }
 
     func setActivityLifecycle(_ id: String, lifecycle: PlannedActivityLifecycle) {
@@ -1897,6 +1963,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
             Snapshot(
                 requestCount: requestCount,
                 requestFailureCount: requestFailureCount,
+                visibilityRefusalCount: visibilityRefusalCount,
                 updateAttemptCount: updateAttemptCount,
                 pendingUpdateRejectionCount: pendingUpdateRejectionCount,
                 updatedPendingAlertPhases: updatedPendingAlertPhases,
@@ -1959,6 +2026,12 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
             if capacityRefusingRequestNumbers.contains(requestCount) {
                 requestFailureCount += 1
                 throw LiveActivityBookingRefusal.capacityLimit
+            }
+            if shouldRefuseNextRequestForVisibility {
+                shouldRefuseNextRequestForVisibility = false
+                visibilityRefusalCount += 1
+                requestFailureCount += 1
+                throw RequestError.visibility
             }
             if let maximumActivityCount, activities.count >= maximumActivityCount {
                 requestFailureCount += 1

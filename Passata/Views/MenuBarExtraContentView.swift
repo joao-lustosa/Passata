@@ -5,7 +5,6 @@ struct MenuBarExtraContentView: View {
     let engine: TimerEngine
     var motion: BackgroundMotion = .off
 
-    @State private var isShowingRestartCycleConfirmation = false
     @Namespace private var controlGlassNamespace
 
     @Environment(\.openWindow) private var openWindow
@@ -16,10 +15,6 @@ struct MenuBarExtraContentView: View {
 
     private var primaryIcon: String {
         engine.status == .running ? "pause.fill" : "play.fill"
-    }
-
-    private var resetAction: ResetControlAction {
-        ResetControlRule.action(for: engine.phase, sessionIndex: engine.sessionIndex, status: engine.status)
     }
 
     private var sessionDescription: String {
@@ -67,33 +62,23 @@ struct MenuBarExtraContentView: View {
 
                 GlassEffectContainer(spacing: 12) {
                     HStack(spacing: 24) {
-                        controlButton(
-                            symbol: "arrow.counterclockwise",
-                            label: Text("Reset"),
-                            isEnabled: resetAction != .disabled,
-                            glassID: "reset"
-                        ) {
-                            performReset()
-                        }
-                        .accessibilityHint(ResetControlRule.accessibilityHint(for: resetAction))
-                        .accessibilityAction(named: Text("Restart Cycle"), requestRestartCycle)
-                        .contextMenu {
-                            Button("Restart Cycle", systemImage: "arrow.counterclockwise", action: requestRestartCycle)
-                        }
+                        ResetCycleControl(engine: engine, namespace: controlGlassNamespace)
 
-                        controlButton(
+                        TimerControlButton(
                             symbol: primaryIcon,
                             label: Text(verbatim: primaryLabel),
                             isEnabled: engine.status != .complete,
                             glassID: "primary",
+                            namespace: controlGlassNamespace,
                             action: engine.togglePrimary
                         )
 
-                        controlButton(
+                        TimerControlButton(
                             symbol: "forward.fill",
                             label: Text("Skip"),
                             isEnabled: engine.status != .complete,
                             glassID: "skip",
+                            namespace: controlGlassNamespace,
                             action: engine.onSkip
                         )
                     }
@@ -117,50 +102,10 @@ struct MenuBarExtraContentView: View {
         }
         .background(PassataPalette.background)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .alert("Restart cycle?", isPresented: $isShowingRestartCycleConfirmation) {
-            Button("Restart Cycle", role: .destructive) { engine.restartCycle() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Your progress in this cycle will be lost.")
-        }
     }
 
     var label: some View {
         menuBarLabel
     }
 
-    private func controlButton(
-        symbol: String,
-        label: Text,
-        isEnabled: Bool,
-        glassID: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .contentShape(Circle())
-                .glassEffect(.regular.interactive(), in: Circle())
-                .glassEffectID(glassID, in: controlGlassNamespace)
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .opacity(isEnabled ? 1 : 0.35)
-        .accessibilityLabel(label)
-        .passataMacHoverFeedback()
-    }
-
-    private func performReset() {
-        resetAction.perform(on: engine)
-    }
-
-    private func requestRestartCycle() {
-        if ResetControlRule.requiresRestartCycleConfirmation(for: engine.status) {
-            isShowingRestartCycleConfirmation = true
-        } else {
-            engine.restartCycle()
-        }
-    }
 }

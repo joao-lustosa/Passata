@@ -18,6 +18,10 @@ enum ResetControlAction: Equatable {
 }
 
 enum ResetControlRule {
+    static func showsResetAndSkip(phase: Phase, sessionIndex: Int, status: RunStatus) -> Bool {
+        status != .idle || phase != .focus || sessionIndex != 1
+    }
+
     static func action(for phase: Phase, sessionIndex: Int, status: RunStatus) -> ResetControlAction {
         if status == .idle, phase == .focus, sessionIndex == 1 {
             return .disabled

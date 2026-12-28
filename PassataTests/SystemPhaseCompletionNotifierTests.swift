@@ -76,6 +76,15 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         XCTAssertEqual(request.content.body, "Ready for your next focus session.")
     }
 
+    func testPhaseAlertTitleAndBodyMapFocusAndBreakPhases() {
+        XCTAssertEqual(String(localized: SystemPhaseCompletionNotifier.title(for: Phase.focus)), "Focus session complete")
+        XCTAssertEqual(String(localized: SystemPhaseCompletionNotifier.body(for: Phase.focus)), "Time for a break.")
+        XCTAssertEqual(String(localized: SystemPhaseCompletionNotifier.title(for: Phase.shortBreak)), "Break complete")
+        XCTAssertEqual(String(localized: SystemPhaseCompletionNotifier.body(for: Phase.shortBreak)), "Ready for your next focus session.")
+        XCTAssertEqual(String(localized: SystemPhaseCompletionNotifier.title(for: Phase.longBreak)), "Break complete")
+        XCTAssertEqual(String(localized: SystemPhaseCompletionNotifier.body(for: Phase.longBreak)), "Ready for your next focus session.")
+    }
+
     #if os(macOS)
     func testMacNotificationIsScheduledWithoutSound() async throws {
         let center = FakeUserNotificationScheduling()

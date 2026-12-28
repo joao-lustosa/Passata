@@ -31,6 +31,38 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(completedEvents, 1)
     }
 
+    func testTogglePrimaryDispatchesToEachStatusAppropriateAction() {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+
+        let idle = makeEngine(clock: TestDateProvider(now: now))
+        idle.togglePrimary()
+        XCTAssertEqual(idle.status, .running)
+
+        let running = makeEngine(clock: TestDateProvider(now: now))
+        running.start()
+        running.togglePrimary()
+        XCTAssertEqual(running.status, .paused)
+
+        let paused = makeEngine(clock: TestDateProvider(now: now))
+        paused.start()
+        paused.pause()
+        paused.togglePrimary()
+        XCTAssertEqual(paused.status, .running)
+
+        let complete = makeEngine(
+            clock: TestDateProvider(now: now),
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
+                phase: .focus,
+                status: .complete,
+                sessionIndex: 1,
+                endDate: nil,
+                pausedRemaining: nil
+            ))
+        )
+        complete.togglePrimary()
+        XCTAssertEqual(complete.status, .complete)
+    }
+
     func testControlFeedbackTokenTracksManualActionsButNotTimerCompletion() async {
         let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
         let delay = ManualAutoAdvanceDelay()
@@ -263,6 +295,44 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(waiting.status, .idle)
         XCTAssertEqual(waitingEvents.count, 1)
         if case .reconciled = waitingEvents[0] {} else { XCTFail("Waiting phase should emit one reconciled state") }
+    }
+
+    func testIdleCardSkipOnlyReconcilesTheCurrentOccurrence() {
+        let engine = makeEngine(clock: TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000)))
+        var events: [TimerEngine.TransitionKind] = []
+        engine.onStateChange = { _, kind in events.append(kind) }
+        let controlFeedbackToken = engine.controlFeedbackToken
+
+        engine.performCardCommand(.skip, expectedPhase: .focus, expectedSession: 1)
+
+        XCTAssertEqual(engine.phase, .focus)
+        XCTAssertEqual(engine.sessionIndex, 1)
+        XCTAssertEqual(engine.status, .idle)
+        XCTAssertEqual(events.count, 1)
+        if case .reconciled = events[0] {} else { XCTFail("An idle skip should reconcile the existing card") }
+        XCTAssertEqual(engine.controlFeedbackToken, controlFeedbackToken)
+    }
+
+    func testCycleRuleChangeCancelsPendingAutomaticAdvance() async {
+        let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
+        let delay = ManualAutoAdvanceDelay()
+        let durationProvider = TestDurationProvider()
+        let engine = makeEngine(clock: clock, autoAdvanceDelay: delay, durationProvider: durationProvider)
+        engine.start()
+        clock.now = clock.now.addingTimeInterval(TimeInterval(engine.currentPhaseDuration))
+        engine.checkForCompletion()
+        await delay.waitForCallCount(1)
+        XCTAssertTrue(engine.isAutoAdvancePending)
+
+        durationProvider.cycleRules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: false)
+        engine.cancelPendingAutomaticAdvanceIfDisabled()
+
+        await delay.waitForCancellationCount(1)
+        XCTAssertFalse(engine.isAutoAdvancePending)
+        delay.resumeNext()
+        for _ in 0..<10_000 where engine.status != .complete { await Task.yield() }
+        XCTAssertEqual(engine.phase, .focus)
+        XCTAssertEqual(engine.status, .complete)
     }
 
     func testStaleCardCommandOnlyReconcilesAndCannotSkipTwice() {

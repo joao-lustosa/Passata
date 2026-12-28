@@ -101,6 +101,61 @@ final class LiveActivityPlannerTests: XCTestCase {
         XCTAssertEqual(plan.activeCardsToEnd, [])
     }
 
+    func testPlannerSelectsNewestRelevanceDateWhenMatchingVisibleCardsHaveEqualPriority() throws {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let rules = CycleRules(sessionsPerCycle: 4)
+        let schedule = PhaseSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: now.addingTimeInterval(120),
+            rules: rules,
+            durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
+        )
+        let initialPlan = LiveActivityPlanner.plan(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(phaseStart: now, phaseEnd: now.addingTimeInterval(120)),
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries,
+            activities: [],
+            now: now
+        )
+        let current = try XCTUnwrap(initialPlan.currentCard)
+        let older = LiveActivityCardPlan(
+            phase: current.phase,
+            sessionIndex: current.sessionIndex,
+            sessionsPerCycle: current.sessionsPerCycle,
+            render: current.render,
+            followUp: current.followUp,
+            relevanceDate: now.addingTimeInterval(-60)
+        )
+        let newer = LiveActivityCardPlan(
+            phase: current.phase,
+            sessionIndex: current.sessionIndex,
+            sessionsPerCycle: current.sessionsPerCycle,
+            render: current.render,
+            followUp: current.followUp,
+            relevanceDate: now.addingTimeInterval(60)
+        )
+
+        let plan = LiveActivityPlanner.plan(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: current.render,
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries,
+            activities: [
+                LiveActivityActivitySnapshot(id: "older", lifecycle: .active, card: older),
+                LiveActivityActivitySnapshot(id: "newer", lifecycle: .active, card: newer)
+            ],
+            now: now
+        )
+
+        XCTAssertEqual(plan.visibleActivityID, "newer")
+    }
+
     func testPlannerKeepsCurrentCardAndEndsAllCardsWhenIdle() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let rules = CycleRules(sessionsPerCycle: 4)

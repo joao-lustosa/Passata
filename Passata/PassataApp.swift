@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-#if canImport(AppIntents) && canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+#if canImport(AppIntents) && canImport(ActivityKit) && !os(macOS)
 import AppIntents
 #endif
 
@@ -26,7 +26,7 @@ struct PassataApp: App {
     init() {
         let runtime = TimerRuntime()
 
-        #if canImport(AppIntents) && canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+        #if canImport(AppIntents) && canImport(ActivityKit) && !os(macOS)
         let liveActivityCommands = runtime.liveActivityCommands
         AppDependencyManager.shared.add(dependency: liveActivityCommands)
         #endif

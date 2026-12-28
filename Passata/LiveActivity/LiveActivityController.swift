@@ -100,31 +100,6 @@ actor LiveActivityController {
         }
     }
 
-    func reconcileOnLaunch(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        status _: RunStatus,
-        render: RenderState,
-        cycleRules: CycleRules? = nil,
-        upcomingBoundaries: [PhaseBoundary] = []
-    ) async {
-        let launch = LiveActivityLaunchState(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            sessionsPerCycle: sessionsPerCycle,
-            render: render,
-            cycleRules: cycleRules ?? CycleRules(sessionsPerCycle: sessionsPerCycle),
-            upcomingBoundaries: upcomingBoundaries,
-            mayCreateVisibleCard: true,
-            mayBookMissingCards: false,
-            isInitialLaunch: true
-        )
-        await withCheckedContinuation { continuation in
-            relay.submit(.launchReconciliation(launch, continuation))
-        }
-    }
-
     func reconcileForBackgroundRefresh(
         phase: Phase,
         sessionIndex: Int,

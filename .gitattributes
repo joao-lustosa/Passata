@@ -2,7 +2,7 @@
 * text=auto
 
 # Xcode project files
-*.pbxproj          text merge=union
+*.pbxproj          text
 *.xcworkspacedata  text
 *.xcsettings       text
 

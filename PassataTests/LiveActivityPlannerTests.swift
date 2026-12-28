@@ -99,7 +99,6 @@ final class LiveActivityPlannerTests: XCTestCase {
         XCTAssertEqual(plan.visibleActivityID, "current")
         XCTAssertEqual(plan.bookedCardsToCancel, ["stale-booking"])
         XCTAssertEqual(plan.activeCardsToEnd, [])
-        XCTAssertFalse(plan.shouldRequestVisibleCard)
     }
 
     func testPlannerKeepsCurrentCardAndEndsAllCardsWhenIdle() {

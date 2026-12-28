@@ -12,12 +12,6 @@ protocol LiveActivityPublishing {
     nonisolated func end(activityID: String) async
 }
 
-extension LiveActivityPublishing {
-    nonisolated func endImmediately(activityID: String) async {
-        await end(activityID: activityID)
-    }
-}
-
 // ActivityKit's async update/end APIs import as @concurrent although Activity lacks Sendable.
 // This bridges that SDK annotation gap. Revisit if ActivityKit ships Sendable itself.
 extension Activity: @retroactive @unchecked Sendable {}

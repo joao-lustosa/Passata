@@ -12,6 +12,11 @@ nonisolated struct SystemLiveActivityCancellationWaiter: LiveActivityCancellatio
 }
 
 actor LiveActivityController {
+    private enum ActivityFollowUpCondition: Equatable {
+        case activeOrGone
+        case gone
+    }
+
     private let publisher: any LiveActivityPublishing
     private let cancellationWaiter: any LiveActivityCancellationWaiting
     private let logger = Logger(subsystem: "app.passata.Passata", category: "live-activity")
@@ -90,20 +95,11 @@ actor LiveActivityController {
         let isInitialLaunch = policy.isInitialLaunch
         let phase = state.phase
         let sessionIndex = state.sessionIndex
-        let sessionsPerCycle = state.sessionsPerCycle
-        let render = state.render
-        let cycleRules = state.cycleRules
-        let upcomingBoundaries = state.upcomingBoundaries
         let activities = await publisher.activities()
         var currentActivities = activities
         log(activities: activities, context: "observed")
         var plan = makePlan(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            sessionsPerCycle: sessionsPerCycle,
-            render: render,
-            cycleRules: cycleRules,
-            upcomingBoundaries: upcomingBoundaries,
+            state: state,
             activities: activities,
             mayBookMissingCards: mayBookMissingCards
         )
@@ -113,43 +109,41 @@ actor LiveActivityController {
         if plan.pendingCurrentActivityID == nil,
            let currentCard = plan.currentCard,
            let visibleActivityID = plan.visibleActivityID {
-            if await updateVisibleCardIfNeeded(
+            let visibleCardWasUpdated = await updateVisibleCardIfNeeded(
                 activityID: visibleActivityID,
                 card: currentCard,
                 activities: currentActivities,
                 action: "updated visible"
-            ) {
+            )
+            recordVisibleCardRequestResult(visibleCardWasUpdated, isInitialLaunch: isInitialLaunch)
+            if visibleCardWasUpdated {
                 readyVisibleActivityID = visibleActivityID
-                launchVisibleCardRequestWasRefused = false
-            } else if isInitialLaunch {
-                launchVisibleCardRequestWasRefused = true
             }
         }
 
         if !plan.bookedCardsToCancel.isEmpty {
-            await cancelBookedCards(plan.bookedCardsToCancel, from: activities)
-            currentActivities = await waitForCancelledCardsToDisappear(plan.bookedCardsToCancel)
+            await endActivities(plan.bookedCardsToCancel, from: activities, action: "cancel booked")
+            let activitiesAfterCancellation = await publisher.activities()
+            currentActivities = await waitForActivityFollowUp(
+                plan.bookedCardsToCancel,
+                startingWith: activitiesAfterCancellation,
+                until: .gone
+            )
             plan = makePlan(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                sessionsPerCycle: sessionsPerCycle,
-                render: render,
-                cycleRules: cycleRules,
-                upcomingBoundaries: upcomingBoundaries,
+                state: state,
                 activities: currentActivities,
                 mayBookMissingCards: mayBookMissingCards
             )
         }
 
         if let pendingCurrentActivityID = plan.pendingCurrentActivityID {
-            currentActivities = await waitForCurrentCardToStart(pendingCurrentActivityID, currentActivities)
+            currentActivities = await waitForActivityFollowUp(
+                [pendingCurrentActivityID],
+                startingWith: currentActivities,
+                until: .activeOrGone
+            )
             plan = makePlan(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                sessionsPerCycle: sessionsPerCycle,
-                render: render,
-                cycleRules: cycleRules,
-                upcomingBoundaries: upcomingBoundaries,
+                state: state,
                 activities: currentActivities,
                 mayBookMissingCards: mayBookMissingCards
             )
@@ -162,8 +156,8 @@ actor LiveActivityController {
         }
 
         guard let currentCard = plan.currentCard else {
-            if isInitialLaunch { launchVisibleCardRequestWasRefused = false }
-            await endActivities(plan.activeCardsToEnd, from: currentActivities)
+            recordVisibleCardRequestResult(nil, isInitialLaunch: isInitialLaunch)
+            await endActivities(plan.activeCardsToEnd, from: currentActivities, action: "end obsolete")
             return
         }
 
@@ -177,44 +171,48 @@ actor LiveActivityController {
                 activities: currentActivities,
                 action: "updated visible"
             )
-            if visibleCardIsReady {
-                launchVisibleCardRequestWasRefused = false
-            } else if isInitialLaunch {
-                launchVisibleCardRequestWasRefused = true
-            }
+            recordVisibleCardRequestResult(visibleCardIsReady, isInitialLaunch: isInitialLaunch)
         } else {
             if mayCreateVisibleCard {
-                visibleCardIsReady = await request(currentCard) == nil
-                if visibleCardIsReady {
-                    launchVisibleCardRequestWasRefused = false
-                } else if isInitialLaunch {
-                    launchVisibleCardRequestWasRefused = true
+                do {
+                    _ = try publisher.request(currentCard)
+                    log(action: currentCard.relevanceDate > .now ? "booked" : "requested", card: currentCard)
+                    visibleCardIsReady = true
+                } catch {
+                    logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
+                    visibleCardIsReady = false
                 }
+                recordVisibleCardRequestResult(visibleCardIsReady, isInitialLaunch: isInitialLaunch)
             } else {
                 visibleCardIsReady = false
-                if isInitialLaunch { launchVisibleCardRequestWasRefused = false }
+                recordVisibleCardRequestResult(nil, isInitialLaunch: isInitialLaunch)
             }
         }
 
         guard visibleCardIsReady else { return }
-        await endActivities(plan.activeCardsToEnd, from: currentActivities)
+        await endActivities(plan.activeCardsToEnd, from: currentActivities, action: "end obsolete")
         guard mayBookMissingCards else { return }
         for futureCard in plan.futureCardsToBook {
-            guard let refusal = await request(futureCard) else { continue }
-            logger.error("activity booking stopped after refusal code=\((refusal as NSError).code, privacy: .public)")
-            if refusal is LiveActivityBookingRefusal {
-                await recoverAfterCapacityRefusal(state: state)
-            } else {
-                await reconcileWithoutBooking(state: state)
+            do {
+                _ = try publisher.request(futureCard)
+                log(action: futureCard.relevanceDate > .now ? "booked" : "requested", card: futureCard)
+            } catch {
+                logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
+                logger.error("activity booking stopped after refusal code=\((error as NSError).code, privacy: .public)")
+                if error is LiveActivityBookingRefusal {
+                    await recoverAfterCapacityRefusal(state: state)
+                } else {
+                    await reconcileWithoutBooking(state: state)
+                }
+                break
             }
-            break
         }
     }
 
     private func reconcileWithoutBooking(state: TimerSyncState) async {
         await reconcile(LiveActivityReconciliationRequest(
             state: state,
-            policy: .noBooking
+            policy: .backgroundRefresh
         ))
     }
 
@@ -234,6 +232,18 @@ actor LiveActivityController {
         return true
     }
 
+    private func recordVisibleCardRequestResult(_ succeeded: Bool?, isInitialLaunch: Bool) {
+        guard let succeeded else {
+            if isInitialLaunch { launchVisibleCardRequestWasRefused = false }
+            return
+        }
+        if succeeded {
+            launchVisibleCardRequestWasRefused = false
+        } else if isInitialLaunch {
+            launchVisibleCardRequestWasRefused = true
+        }
+    }
+
     private func updateBookedCard(
         _ update: LiveActivityCardUpdate,
         among activities: [LiveActivityActivitySnapshot]
@@ -250,23 +260,13 @@ actor LiveActivityController {
     }
 
     private func makePlan(
-        phase: Phase,
-        sessionIndex: Int,
-        sessionsPerCycle: Int,
-        render: RenderState,
-        cycleRules: CycleRules,
-        upcomingBoundaries: [PhaseBoundary],
+        state: TimerSyncState,
         activities: [LiveActivityActivitySnapshot],
         mayBookMissingCards: Bool = true,
         maximumBookedCards: Int = LiveActivityPlanner.maximumBookedCards
     ) -> LiveActivityReconciliationPlan {
         LiveActivityPlanner.plan(
-            phase: phase,
-            sessionIndex: sessionIndex,
-            sessionsPerCycle: sessionsPerCycle,
-            render: render,
-            cycleRules: cycleRules,
-            upcomingBoundaries: upcomingBoundaries,
+            state: state,
             activities: activities,
             now: .now,
             mayBookMissingCards: mayBookMissingCards,
@@ -274,79 +274,59 @@ actor LiveActivityController {
         )
     }
 
-    private func cancelBookedCards(_ identifiers: [String], from activities: [LiveActivityActivitySnapshot]) async {
-        for identifier in identifiers {
-            guard let activity = activities.first(where: { $0.id == identifier }) else { continue }
-            log(action: "cancel booked", card: activity.card)
-            await publisher.end(activityID: identifier)
-        }
-    }
-
-    private func waitForCancelledCardsToDisappear(
-        _ identifiers: [String]
-    ) async -> [LiveActivityActivitySnapshot] {
-        var activities = await publisher.activities()
-        for _ in 0..<20 where identifiers.contains(where: { identifier in activities.contains(where: { $0.id == identifier }) }) {
-            await cancellationWaiter.wait()
-            activities = await publisher.activities()
-        }
-        let stillPending = identifiers.filter { identifier in
-            activities.contains(where: { $0.id == identifier })
-        }
-        if !stillPending.isEmpty {
-            await cancelBookedCards(stillPending, from: activities)
-            activities = await publisher.activities()
-        }
-        return activities
-    }
-
-    private func waitForCurrentCardToStart(
-        _ identifier: String,
-        _ initialActivities: [LiveActivityActivitySnapshot]
+    private func waitForActivityFollowUp(
+        _ identifiers: [String],
+        startingWith initialActivities: [LiveActivityActivitySnapshot],
+        until condition: ActivityFollowUpCondition
     ) async -> [LiveActivityActivitySnapshot] {
         var activities = initialActivities
         for _ in 0..<20 {
-            guard let current = activities.first(where: { $0.id == identifier }) else { return activities }
-            guard current.lifecycle == .pending else { return activities }
+            let isStillWaiting = identifiers.contains { identifier in
+                guard let current = activities.first(where: { $0.id == identifier }) else { return false }
+                switch condition {
+                case .activeOrGone: return current.lifecycle == .pending
+                case .gone: return true
+                }
+            }
+            guard isStillWaiting else { return activities }
             await cancellationWaiter.wait()
             activities = await publisher.activities()
         }
 
-        guard activities.contains(where: { $0.id == identifier && $0.lifecycle == .pending }) else {
-            return activities
+        let identifiersToEnd = identifiers.filter { identifier in
+            guard let current = activities.first(where: { $0.id == identifier }) else { return false }
+            switch condition {
+            case .activeOrGone: return current.lifecycle == .pending
+            case .gone: return true
+            }
         }
-        if let pending = activities.first(where: { $0.id == identifier }) {
-            log(action: "cancel pending card that did not start", card: pending.card)
+        for identifier in identifiersToEnd {
+            guard let activity = activities.first(where: { $0.id == identifier }) else { continue }
+            let action = condition == .activeOrGone ? "cancel pending card that did not start" : "cancel booked"
+            log(action: action, card: activity.card)
             await publisher.end(activityID: identifier)
         }
-        return await waitForCancelledCardsToDisappear([identifier])
+
+        guard !identifiersToEnd.isEmpty else { return activities }
+        let activitiesAfterEnding = await publisher.activities()
+        guard condition == .activeOrGone else { return activitiesAfterEnding }
+        return await waitForActivityFollowUp(identifiers, startingWith: activitiesAfterEnding, until: .gone)
     }
 
-    private func endActivities(_ identifiers: [String], from activities: [LiveActivityActivitySnapshot]) async {
+    private func endActivities(
+        _ identifiers: [String],
+        from activities: [LiveActivityActivitySnapshot],
+        action: String
+    ) async {
         for identifier in identifiers {
             guard let activity = activities.first(where: { $0.id == identifier }) else { continue }
-            log(action: "end obsolete", card: activity.card)
+            log(action: action, card: activity.card)
             await publisher.end(activityID: identifier)
-        }
-    }
-
-    private func request(_ card: LiveActivityCardPlan) async -> Error? {
-        do {
-            _ = try publisher.request(card)
-            log(action: card.relevanceDate > .now ? "booked" : "requested", card: card)
-            return nil
-        } catch {
-            logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
-            return error
         }
     }
 
     private func recoverAfterCapacityRefusal(state: TimerSyncState) async {
-        let phase = state.phase
-        let sessionIndex = state.sessionIndex
         let sessionsPerCycle = state.sessionsPerCycle
-        let render = state.render
-        let cycleRules = state.cycleRules
         let upcomingBoundaries = state.upcomingBoundaries
         var activities = await publisher.activities()
         var maximumBookedCards = bookedFutureCardCount(
@@ -357,12 +337,7 @@ actor LiveActivityController {
 
         for _ in 0...LiveActivityPlanner.maximumBookedCards {
             let plan = makePlan(
-                phase: phase,
-                sessionIndex: sessionIndex,
-                sessionsPerCycle: sessionsPerCycle,
-                render: render,
-                cycleRules: cycleRules,
-                upcomingBoundaries: upcomingBoundaries,
+                state: state,
                 activities: activities,
                 maximumBookedCards: maximumBookedCards
             )
@@ -383,27 +358,37 @@ actor LiveActivityController {
             }
 
             if !plan.bookedCardsToCancel.isEmpty {
-                await cancelBookedCards(plan.bookedCardsToCancel, from: activities)
-                activities = await waitForCancelledCardsToDisappear(plan.bookedCardsToCancel)
+                await endActivities(plan.bookedCardsToCancel, from: activities, action: "cancel booked")
+                let activitiesAfterCancellation = await publisher.activities()
+                activities = await waitForActivityFollowUp(
+                    plan.bookedCardsToCancel,
+                    startingWith: activitiesAfterCancellation,
+                    until: .gone
+                )
             }
 
             var capacityWasRefusedAgain = false
             for futureCard in plan.futureCardsToBook {
-                guard let refusal = await request(futureCard) else { continue }
-                guard refusal is LiveActivityBookingRefusal else {
-                    await reconcileWithoutBooking(state: state)
-                    return
+                do {
+                    _ = try publisher.request(futureCard)
+                    log(action: futureCard.relevanceDate > .now ? "booked" : "requested", card: futureCard)
+                } catch {
+                    logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
+                    guard error is LiveActivityBookingRefusal else {
+                        await reconcileWithoutBooking(state: state)
+                        return
+                    }
+                    activities = await publisher.activities()
+                    let reducedCapacity = bookedFutureCardCount(
+                        in: activities,
+                        sessionsPerCycle: sessionsPerCycle,
+                        upcomingBoundaries: upcomingBoundaries
+                    )
+                    guard reducedCapacity < maximumBookedCards else { return }
+                    maximumBookedCards = reducedCapacity
+                    capacityWasRefusedAgain = true
+                    break
                 }
-                activities = await publisher.activities()
-                let reducedCapacity = bookedFutureCardCount(
-                    in: activities,
-                    sessionsPerCycle: sessionsPerCycle,
-                    upcomingBoundaries: upcomingBoundaries
-                )
-                guard reducedCapacity < maximumBookedCards else { return }
-                maximumBookedCards = reducedCapacity
-                capacityWasRefusedAgain = true
-                break
             }
             guard capacityWasRefusedAgain else { return }
         }
@@ -428,7 +413,8 @@ actor LiveActivityController {
                         phaseEnd: boundary.phaseEnd
                     ),
                     followUp: nil,
-                    relevanceDate: upcomingBoundaries[index - 1].phaseEnd
+                    relevanceDate: upcomingBoundaries[index - 1].phaseEnd,
+                    alertPhase: nil
                 )
                 if activities.contains(where: { $0.card.matchesOccurrence(of: expected) }) {
                     count += 1
@@ -469,13 +455,12 @@ nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
     case launch
     case active(launchVisibleCardRequestWasRefused: Bool)
     case backgroundRefresh
-    case noBooking
 
     var mayCreateVisibleCard: Bool {
         switch self {
         case .launch: true
         case .active(let wasRefused): wasRefused
-        case .backgroundRefresh, .noBooking: false
+        case .backgroundRefresh: false
         case .transition(let kind): switch kind {
         case .started, .startedNext, .reconciled: true
         case .resumed, .paused, .completed, .skipped, .reset, .reanchored: false
@@ -486,7 +471,7 @@ nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
     var mayBookMissingCards: Bool {
         switch self {
         case .active: true
-        case .launch, .backgroundRefresh, .noBooking: false
+        case .launch, .backgroundRefresh: false
         case .transition(let kind): switch kind {
         case .started, .resumed, .startedNext, .reconciled, .reanchored: true
         case .paused, .completed, .skipped, .reset: false

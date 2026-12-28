@@ -479,3 +479,53 @@ final class LiveActivityPlannerTests: XCTestCase {
         phases.append("\(phase.rawValue)-\(sessionIndex)")
     }
 }
+
+extension LiveActivityCardPlan {
+    init(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        followUp: PassataActivityFollowUp?,
+        relevanceDate: Date
+    ) {
+        self.init(
+            phase: phase,
+            sessionIndex: sessionIndex,
+            sessionsPerCycle: sessionsPerCycle,
+            render: render,
+            followUp: followUp,
+            relevanceDate: relevanceDate,
+            alertPhase: nil
+        )
+    }
+}
+
+extension LiveActivityPlanner {
+    static func plan(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        cycleRules: CycleRules,
+        upcomingBoundaries: [PhaseBoundary],
+        activities: [LiveActivityActivitySnapshot],
+        now: Date,
+        mayBookMissingCards: Bool = true,
+        maximumBookedCards: Int = LiveActivityPlanner.maximumBookedCards
+    ) -> LiveActivityReconciliationPlan {
+        plan(
+            state: TimerSyncState(
+                phase: phase,
+                sessionIndex: sessionIndex,
+                render: render,
+                cycleRules: cycleRules,
+                upcomingBoundaries: upcomingBoundaries
+            ),
+            activities: activities,
+            now: now,
+            mayBookMissingCards: mayBookMissingCards,
+            maximumBookedCards: maximumBookedCards
+        )
+    }
+}

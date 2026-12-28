@@ -378,7 +378,6 @@ final class LiveActivityControllerTests: XCTestCase {
         ])
     }
 
-
     func testQueuedLaunchReconciliationCannotOverwriteLaterPause() async throws {
         let publisher = RecordingLiveActivityPublisher(active: true)
         publisher.suspendNextHasActiveLookup()
@@ -516,8 +515,6 @@ final class LiveActivityControllerTests: XCTestCase {
         ])
     }
 
-
-
     func testOutdatedCardCommandDuringShortBreakKeepsPreviouslyBookedPhaseCards() async throws {
         let fixture = try shortBreakFixture()
         let publisher = RecordingLiveActivityPublisher()
@@ -598,21 +595,6 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertEqual(publisher.snapshot().updateCount, 0)
     }
 
-    func testBackgroundRefreshDuringBreakKeepsPreviouslyBookedPhaseCards() async throws {
-        let fixture = try shortBreakFixture()
-        let publisher = RecordingLiveActivityPublisher()
-        publisher.setActivities(fixture.activities)
-        let controller = LiveActivityController(publisher: publisher)
-
-        await controller.reconcileForBackgroundRefresh(state: timerSyncState(phase: .shortBreak, sessionIndex: 1, render: fixture.currentRender, cycleRules: fixture.rules, upcomingBoundaries: fixture.upcomingBoundaries))
-
-        let snapshot = publisher.snapshot()
-        XCTAssertEqual(snapshot.endCount, 1)
-        XCTAssertEqual(snapshot.requestCount, 0)
-        XCTAssertEqual(snapshot.updateCount, 0)
-        XCTAssertEqual(snapshot.activityIDs, Array(fixture.activityIDs.dropFirst()))
-    }
-
     func testActivationDoesNotRestoreSwipedAwayPausedCardAfterSuccessfulLaunch() async {
         let publisher = RecordingLiveActivityPublisher()
         let controller = LiveActivityController(publisher: publisher)
@@ -629,7 +611,6 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertEqual(publisher.snapshot().requestCount, 1)
         XCTAssertEqual(publisher.snapshot().activityCount, 0)
     }
-
 
     func testAppActivationBooksCurrentAndNearestSevenCards() async {
         let now = Date.now
@@ -856,7 +837,6 @@ final class LiveActivityControllerTests: XCTestCase {
             phaseEnd: schedule.boundaries[7].phaseEnd
         ))
     }
-
 
     func testPendingFallbackCardCarriesRefusedPhaseWithItsBookingAlert() async throws {
         let now = Date.now

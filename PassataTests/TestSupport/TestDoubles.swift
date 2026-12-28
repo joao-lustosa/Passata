@@ -71,25 +71,6 @@ final class TestTimerStateStore {
 
 extension TestTimerStateStore: @MainActor ValuePersisting<TimerSnapshot> {}
 
-@MainActor
-func timerSnapshot(
-    phase: Phase,
-    status: RunStatus,
-    sessionIndex: Int,
-    endDate: Date?,
-    pausedRemaining: TimeInterval?,
-    phaseDuration: Int? = nil
-) -> TimerSnapshot {
-    TimerSnapshot(
-        phase: phase,
-        status: status,
-        sessionIndex: sessionIndex,
-        endDate: endDate,
-        pausedRemaining: pausedRemaining,
-        phaseDuration: phaseDuration
-    )
-}
-
 func timerSyncState(
     phase: Phase,
     sessionIndex: Int,

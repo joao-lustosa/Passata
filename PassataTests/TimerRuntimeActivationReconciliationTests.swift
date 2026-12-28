@@ -19,16 +19,20 @@ final class TimerRuntimeActivationReconciliationTests: XCTestCase {
                 persister: TestTimerStateStore()
             )
             engine.start()
+            let settingsStore = TimerSettingsStore(persister: ActivationSettingsPersister())
             let gate = SuspendedLiveActivityReconciliation()
             var submittedState: TimerSyncState?
+            var submittedChoices: PhaseNotificationChoices?
             var flushOrder: [String] = []
 
             let reconciliation = Task { @MainActor in
                 await TimerRuntimeActivationReconciliation.run(
                     engine: engine,
-                    notificationChoices: PhaseNotificationChoices(),
                     reconcileLiveActivity: { _ in await gate.wait() },
-                    submitNotifications: { state, _ in submittedState = state },
+                    submitNotifications: { state in
+                        submittedState = state
+                        submittedChoices = settingsStore.settings.notificationChoices
+                    },
                     flushLiveActivities: { flushOrder.append("activities") },
                     flushNotifications: { flushOrder.append("notifications") }
                 )
@@ -36,10 +40,13 @@ final class TimerRuntimeActivationReconciliationTests: XCTestCase {
             await gate.waitUntilSuspended()
 
             action(engine)
+            settingsStore.setNotificationsEnabled(false, for: .focus)
             gate.resume()
             await reconciliation.value
 
             XCTAssertEqual(submittedState, engine.syncState, name)
+            XCTAssertEqual(submittedChoices, settingsStore.settings.notificationChoices, name)
+            XCTAssertFalse(submittedChoices?.focus ?? true, name)
             XCTAssertEqual(flushOrder, ["activities", "notifications"], name)
         }
     }
@@ -63,9 +70,8 @@ final class TimerRuntimeActivationReconciliationTests: XCTestCase {
         var flushOrder: [String] = []
         await TimerRuntimeActivationReconciliation.run(
             engine: engine,
-            notificationChoices: PhaseNotificationChoices(),
             reconcileLiveActivity: { _ in reconciled = true },
-            submitNotifications: { _, _ in XCTFail("Automatic completion should not resubmit notifications") },
+            submitNotifications: { _ in XCTFail("Automatic completion should not resubmit notifications") },
             flushLiveActivities: { flushOrder.append("activities") },
             flushNotifications: { flushOrder.append("notifications") }
         )
@@ -97,3 +103,14 @@ private final class SuspendedLiveActivityReconciliation {
         continuation = nil
     }
 }
+
+@MainActor
+private final class ActivationSettingsPersister {
+    private var settings: TimerSettings?
+
+    func load() -> TimerSettings? { settings }
+
+    func save(_ value: TimerSettings) { settings = value }
+}
+
+extension ActivationSettingsPersister: @MainActor ValuePersisting<TimerSettings> {}

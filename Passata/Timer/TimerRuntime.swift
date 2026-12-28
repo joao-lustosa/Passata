@@ -39,15 +39,14 @@ final class TimerRuntime {
     func reconcileActivitiesWhenAppBecomesActive() async {
         await TimerRuntimeActivationReconciliation.run(
             engine: engine,
-            notificationChoices: store.settings.notificationChoices,
             reconcileLiveActivity: { state in
                 await liveActivityController.reconcileWhenAppBecomesActive(state: state)
             },
-            submitNotifications: { state, choices in
+            submitNotifications: { state in
                 phaseCompletionController.submit(
                     state: state,
                     kind: .reconciled,
-                    notificationChoices: choices
+                    notificationChoices: store.settings.notificationChoices
                 )
             },
             flushLiveActivities: { await liveActivityController.flush() },
@@ -160,9 +159,8 @@ final class TimerRuntime {
 enum TimerRuntimeActivationReconciliation {
     static func run(
         engine: TimerEngine,
-        notificationChoices: PhaseNotificationChoices,
         reconcileLiveActivity: (TimerSyncState) async -> Void,
-        submitNotifications: (TimerSyncState, PhaseNotificationChoices) -> Void,
+        submitNotifications: (TimerSyncState) -> Void,
         flushLiveActivities: () async -> Void,
         flushNotifications: () async -> Void
     ) async {
@@ -176,7 +174,7 @@ enum TimerRuntimeActivationReconciliation {
 
         await reconcileLiveActivity(state)
         // Read the state again: the timer may have changed during the wait.
-        submitNotifications(engine.syncState, notificationChoices)
+        submitNotifications(engine.syncState)
         await flushLiveActivities()
         await flushNotifications()
     }

@@ -54,7 +54,7 @@ final class TimerEngineTests: XCTestCase {
 
         let complete = makeEngine(
             clock: TestDateProvider(now: now),
-            store: TestTimerStateStore(snapshot: timerSnapshot(
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .complete,
                 sessionIndex: 1,
@@ -192,7 +192,7 @@ final class TimerEngineTests: XCTestCase {
 
         let completed = makeEngine(
             clock: TestDateProvider(now: now),
-            store: TestTimerStateStore(snapshot: timerSnapshot(
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .complete,
                 sessionIndex: 1,
@@ -206,7 +206,7 @@ final class TimerEngineTests: XCTestCase {
 
         let longBreak = makeEngine(
             clock: TestDateProvider(now: now),
-            store: TestTimerStateStore(snapshot: timerSnapshot(
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .longBreak,
                 status: .idle,
                 sessionIndex: 4,
@@ -221,7 +221,7 @@ final class TimerEngineTests: XCTestCase {
 
         let cycleComplete = makeEngine(
             clock: TestDateProvider(now: now),
-            store: TestTimerStateStore(snapshot: timerSnapshot(
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .longBreak,
                 status: .complete,
                 sessionIndex: 4,
@@ -333,7 +333,6 @@ final class TimerEngineTests: XCTestCase {
         await delay.waitForCancellationCount(1)
         XCTAssertFalse(engine.isAutoAdvancePending)
         delay.resumeNext()
-        for _ in 0..<10_000 where engine.status != .complete { await Task.yield() }
         XCTAssertEqual(engine.phase, .focus)
         XCTAssertEqual(engine.status, .complete)
     }
@@ -441,7 +440,7 @@ final class TimerEngineTests: XCTestCase {
 
         let middle = makeEngine(
             clock: TestDateProvider(now: now),
-            store: TestTimerStateStore(snapshot: timerSnapshot(
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .complete,
                 sessionIndex: 2,
@@ -456,7 +455,7 @@ final class TimerEngineTests: XCTestCase {
 
         let last = makeEngine(
             clock: TestDateProvider(now: now),
-            store: TestTimerStateStore(snapshot: timerSnapshot(
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .complete,
                 sessionIndex: 4,
@@ -471,7 +470,7 @@ final class TimerEngineTests: XCTestCase {
 
         let waiting = makeEngine(
             clock: TestDateProvider(now: now),
-            store: TestTimerStateStore(snapshot: timerSnapshot(
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .complete,
                 sessionIndex: 2,
@@ -487,7 +486,7 @@ final class TimerEngineTests: XCTestCase {
 
         let notFocus = makeEngine(
             clock: TestDateProvider(now: now),
-            store: TestTimerStateStore(snapshot: timerSnapshot(
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .shortBreak,
                 status: .complete,
                 sessionIndex: 2,
@@ -615,7 +614,7 @@ final class TimerEngineTests: XCTestCase {
                     let engine = TimerEngine(
                         durationProvider: TestDurationProvider(cycleRules: rules),
                         dateProvider: TestDateProvider(now: boundary.addingTimeInterval(10_000)),
-                        persister: TestTimerStateStore(snapshot: timerSnapshot(
+                        persister: TestTimerStateStore(snapshot: TimerSnapshot(
                             phase: .focus,
                             status: .running,
                             sessionIndex: 1,
@@ -643,7 +642,7 @@ final class TimerEngineTests: XCTestCase {
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(cycleRules: CycleRules(sessionsPerCycle: 12)),
             dateProvider: TestDateProvider(now: boundary.addingTimeInterval(1_380)),
-            persister: TestTimerStateStore(snapshot: timerSnapshot(
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 1,
@@ -875,7 +874,7 @@ final class TimerEngineTests: XCTestCase {
         for phase in Phase.allCases {
             for sessionIndex in 1...TimerSettings.classicSessionsPerCycle {
                 let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-                let store = TestTimerStateStore(snapshot: timerSnapshot(
+                let store = TestTimerStateStore(snapshot: TimerSnapshot(
                     phase: phase,
                     status: .paused,
                     sessionIndex: sessionIndex,
@@ -903,7 +902,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testInitRestoresRunningSnapshotWithoutDeadlineAsIdle() {
         let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let store = TestTimerStateStore(snapshot: timerSnapshot(
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .shortBreak,
             status: .running,
             sessionIndex: 2,
@@ -928,7 +927,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testInitRestoresIdleDurationFromProviderIgnoringStaleSnapshotFields() {
         let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let store = TestTimerStateStore(snapshot: timerSnapshot(
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .longBreak,
             status: .idle,
             sessionIndex: 4,
@@ -949,7 +948,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testInitRestoresPausedSnapshotWithoutRemainingTimeAsIdle() {
         let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let store = TestTimerStateStore(snapshot: timerSnapshot(
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .focus,
             status: .paused,
             sessionIndex: 3,
@@ -969,7 +968,7 @@ final class TimerEngineTests: XCTestCase {
     func testInitExpiredSnapshotPublishesCompletedStateChange() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let clock = TestDateProvider(now: now)
-        let store = TestTimerStateStore(snapshot: timerSnapshot(
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .focus,
             status: .running,
             sessionIndex: 2,
@@ -1070,7 +1069,7 @@ final class TimerEngineTests: XCTestCase {
 
     func testInitRestoresPausedAndIdleSnapshots() {
         let clock = TestDateProvider(now: Date(timeIntervalSinceReferenceDate: 1_000))
-        let pausedStore = TestTimerStateStore(snapshot: timerSnapshot(
+        let pausedStore = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .shortBreak,
             status: .paused,
             sessionIndex: 3,
@@ -1083,7 +1082,7 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(pausedEngine.sessionIndex, 3)
         XCTAssertEqual(pausedEngine.remainingSeconds, 42)
 
-        let idleStore = TestTimerStateStore(snapshot: timerSnapshot(
+        let idleStore = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .longBreak,
             status: .idle,
             sessionIndex: 4,
@@ -1112,7 +1111,7 @@ final class TimerEngineTests: XCTestCase {
         XCTAssertEqual(disabledCallCount, 0)
 
         let longBreakClock = TestDateProvider(now: now)
-        let longBreakStore = TestTimerStateStore(snapshot: timerSnapshot(
+        let longBreakStore = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .longBreak,
             status: .running,
             sessionIndex: 4,
@@ -1189,7 +1188,7 @@ final class TimerEngineTests: XCTestCase {
     func testRestoredPendingAutomaticAdvanceContinuesFromSavedEndDate() {
         let phaseEnd = Date(timeIntervalSinceReferenceDate: 1_120)
         let clock = TestDateProvider(now: phaseEnd.addingTimeInterval(10))
-        let store = TestTimerStateStore(snapshot: timerSnapshot(
+        let store = TestTimerStateStore(snapshot: TimerSnapshot(
             phase: .focus,
             status: .complete,
             sessionIndex: 1,
@@ -1211,7 +1210,7 @@ final class TimerEngineTests: XCTestCase {
     func testMissedBoundaryWalkLandsInCurrentPhaseWithOriginalDeadline() {
         let now = Date(timeIntervalSinceReferenceDate: 1_000)
         let clock = TestDateProvider(now: now)
-        let snapshot = timerSnapshot(
+        let snapshot = TimerSnapshot(
             phase: .focus,
             status: .running,
             sessionIndex: 1,
@@ -1247,7 +1246,7 @@ final class TimerEngineTests: XCTestCase {
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(),
             dateProvider: clock,
-            persister: TestTimerStateStore(snapshot: timerSnapshot(
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 1,
@@ -1263,7 +1262,7 @@ final class TimerEngineTests: XCTestCase {
         let longBreakEngine = TimerEngine(
             durationProvider: TestDurationProvider(),
             dateProvider: TestDateProvider(now: longBreakNow),
-            persister: TestTimerStateStore(snapshot: timerSnapshot(
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 4,
@@ -1281,7 +1280,7 @@ final class TimerEngineTests: XCTestCase {
         let engine = TimerEngine(
             durationProvider: TestDurationProvider(autoStartNext: false),
             dateProvider: TestDateProvider(now: now),
-            persister: TestTimerStateStore(snapshot: timerSnapshot(
+            persister: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .focus,
                 status: .running,
                 sessionIndex: 2,
@@ -1346,7 +1345,7 @@ final class TimerEngineTests: XCTestCase {
 
         let finalShortBreak = makeEngine(
             clock: clock,
-            store: TestTimerStateStore(snapshot: timerSnapshot(
+            store: TestTimerStateStore(snapshot: TimerSnapshot(
                 phase: .shortBreak,
                 status: .complete,
                 sessionIndex: 4,

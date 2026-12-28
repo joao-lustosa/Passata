@@ -85,9 +85,6 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         XCTAssertEqual(String(localized: SystemPhaseCompletionNotifier.body(for: Phase.longBreak)), "Ready for your next focus session.")
     }
 
-    #if os(macOS)
-    #endif
-
     func testAddErrorIsSwallowedAndLaterSchedulingStillWorks() async {
         let center = FakeUserNotificationScheduling()
         center.addResult = .failure(TestError.unavailable)

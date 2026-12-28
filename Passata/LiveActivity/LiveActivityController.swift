@@ -12,6 +12,9 @@ nonisolated struct SystemLiveActivityCancellationWaiter: LiveActivityCancellatio
 }
 
 actor LiveActivityController {
+    // Planner count excludes the visible card, so three future cards seed four paired cards total.
+    private static let pairedStartFutureCardLimit = 3
+
     private enum ActivityFollowUpCondition: Equatable {
         case activeOrGone
         case gone
@@ -22,6 +25,7 @@ actor LiveActivityController {
     private let logger = Logger(subsystem: "app.passata.Passata", category: "live-activity")
     private let relay = StateChangeRelay<LiveActivityControllerEvent>()
     private var launchVisibleCardRequestWasRefused = false
+    private var pairedCoverageCapacityRefusal: LiveActivityPhaseKey?
 
     init(
         publisher: any LiveActivityPublishing = SystemLiveActivityPublisher(),
@@ -89,19 +93,38 @@ actor LiveActivityController {
     private func reconcile(_ reconciliation: LiveActivityReconciliationRequest) async {
         let state = reconciliation.state
         let policy = reconciliation.policy
+        if case .backgroundRefresh = policy {
+            launchVisibleCardRequestWasRefused = false
+        }
         if case .transition(.completed) = policy, state.continuesAutomatically { return }
+        let phaseKey = LiveActivityPhaseKey(state: state)
+        let pairedCoverageWasRefusedForCurrentPhase = phaseKey != nil
+            && pairedCoverageCapacityRefusal == phaseKey
+        if !pairedCoverageWasRefusedForCurrentPhase {
+            pairedCoverageCapacityRefusal = nil
+        }
         let mayCreateVisibleCard = policy.mayCreateVisibleCard
-        let mayBookMissingCards = policy.mayBookMissingCards
+        let mayBookMissingCards = policy.mayBookMissingCards && !pairedCoverageWasRefusedForCurrentPhase
         let isInitialLaunch = policy.isInitialLaunch
         let phase = state.phase
         let sessionIndex = state.sessionIndex
         let activities = await publisher.activities()
+        let startsWithPairedCoverage = policy.mayBookMissingCards
+            && state.upcomingBoundaries.count > 1
+            && !hasUpcomingPhaseCard(in: activities, boundaries: state.upcomingBoundaries)
+        let usesPairedCoverage = startsWithPairedCoverage || pairedCoverageWasRefusedForCurrentPhase
+        let maximumBookedCards = startsWithPairedCoverage
+            ? Self.pairedStartFutureCardLimit
+            : pairedCoverageWasRefusedForCurrentPhase
+                ? Self.pairedStartFutureCardLimit
+                : LiveActivityPlanner.maximumBookedCards
         var currentActivities = activities
         log(activities: activities, context: "observed")
         var plan = makePlan(
             state: state,
             activities: activities,
-            mayBookMissingCards: mayBookMissingCards
+            mayBookMissingCards: mayBookMissingCards,
+            maximumBookedCards: maximumBookedCards
         )
         log(plan: plan, phase: phase, sessionIndex: sessionIndex)
 
@@ -132,7 +155,8 @@ actor LiveActivityController {
             plan = makePlan(
                 state: state,
                 activities: currentActivities,
-                mayBookMissingCards: mayBookMissingCards
+                mayBookMissingCards: mayBookMissingCards,
+                maximumBookedCards: maximumBookedCards
             )
         }
 
@@ -145,7 +169,8 @@ actor LiveActivityController {
             plan = makePlan(
                 state: state,
                 activities: currentActivities,
-                mayBookMissingCards: mayBookMissingCards
+                mayBookMissingCards: mayBookMissingCards,
+                maximumBookedCards: maximumBookedCards
             )
         }
 
@@ -192,20 +217,27 @@ actor LiveActivityController {
         guard visibleCardIsReady else { return }
         await endActivities(plan.activeCardsToEnd, from: currentActivities, action: "end obsolete")
         guard mayBookMissingCards else { return }
+        var bookingWasRefused = false
         for futureCard in plan.futureCardsToBook {
             do {
                 _ = try publisher.request(futureCard)
                 log(action: futureCard.relevanceDate > .now ? "booked" : "requested", card: futureCard)
             } catch {
+                bookingWasRefused = true
                 logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
                 logger.error("activity booking stopped after refusal code=\((error as NSError).code, privacy: .public)")
-                if error is LiveActivityBookingRefusal, policy.mayRecoverAfterCapacityRefusal {
+                if error is LiveActivityBookingRefusal, usesPairedCoverage {
+                    pairedCoverageCapacityRefusal = phaseKey
+                } else if error is LiveActivityBookingRefusal {
                     await recoverAfterCapacityRefusal(state: state)
-                } else {
+                } else if !(error is LiveActivityBookingRefusal) {
                     await reconcileWithoutBooking(state: state)
                 }
                 break
             }
+        }
+        if startsWithPairedCoverage && !bookingWasRefused {
+            await expandPairedStartCoverage(state: state)
         }
     }
 
@@ -213,13 +245,6 @@ actor LiveActivityController {
         await reconcile(LiveActivityReconciliationRequest(
             state: state,
             policy: .backgroundRefresh
-        ))
-    }
-
-    private func retryMissingBookingsAfterRefusal(state: TimerSyncState) async {
-        await reconcile(LiveActivityReconciliationRequest(
-            state: state,
-            policy: .retryMissingBookings
         ))
     }
 
@@ -279,6 +304,89 @@ actor LiveActivityController {
             mayBookMissingCards: mayBookMissingCards,
             maximumBookedCards: maximumBookedCards
         )
+    }
+
+    private func hasUpcomingPhaseCard(
+        in activities: [LiveActivityActivitySnapshot],
+        boundaries: [PhaseBoundary]
+    ) -> Bool {
+        let upcomingBoundaries = boundaries.dropFirst()
+        return activities.contains { activity in
+            upcomingBoundaries.contains { boundary in
+                activity.card.phase == boundary.phase
+                    && activity.card.sessionIndex == boundary.sessionIndex
+            }
+        }
+    }
+
+    private func expandPairedStartCoverage(state: TimerSyncState) async {
+        let activities = await publisher.activities()
+        let plan = makePlan(
+            state: state,
+            activities: activities,
+            maximumBookedCards: LiveActivityPlanner.maximumBookedCards
+        )
+
+        let firstExpansionBoundaryIndex = (Self.pairedStartFutureCardLimit + 1) * 2
+
+        // Continue beyond the four-card seed before filling earlier phases already covered by pairs.
+        let expansionCards = plan.futureCardsToBook.sorted { first, second in
+            let firstIndex = boundaryIndex(
+                phase: first.phase,
+                sessionIndex: first.sessionIndex,
+                in: state.upcomingBoundaries
+            ) ?? Int.max
+            let secondIndex = boundaryIndex(
+                phase: second.phase,
+                sessionIndex: second.sessionIndex,
+                in: state.upcomingBoundaries
+            ) ?? Int.max
+            let firstContinuesCoverage = firstIndex == firstExpansionBoundaryIndex
+            let secondContinuesCoverage = secondIndex == firstExpansionBoundaryIndex
+            if firstContinuesCoverage != secondContinuesCoverage {
+                return firstContinuesCoverage
+            }
+            return firstIndex < secondIndex
+        }
+
+        // Keep the accepted paired cards intact if the system refuses any expansion request.
+        for futureCard in expansionCards {
+            do {
+                _ = try publisher.request(futureCard)
+                log(action: futureCard.relevanceDate > .now ? "booked" : "requested", card: futureCard)
+            } catch {
+                pairedCoverageCapacityRefusal = LiveActivityPhaseKey(state: state)
+                logger.error("activity expansion stopped after refusal code=\((error as NSError).code, privacy: .public)")
+                return
+            }
+        }
+
+        if let currentCard = plan.currentCard,
+           let visibleActivityID = plan.visibleActivityID {
+            _ = await updateVisibleCardIfNeeded(
+                activityID: visibleActivityID,
+                card: currentCard,
+                activities: activities,
+                action: "updated visible after paired coverage expansion"
+            )
+        }
+        for update in plan.bookedCardsToUpdate {
+            if await updateBookedCard(update, among: activities) {
+                log(action: "updated booked after paired coverage expansion", card: update.card)
+            }
+        }
+        await endActivities(plan.bookedCardsToCancel, from: activities, action: "cancel obsolete booked after expansion")
+        await endActivities(plan.activeCardsToEnd, from: activities, action: "end obsolete after expansion")
+    }
+
+    private func boundaryIndex(
+        phase: Phase,
+        sessionIndex: Int,
+        in boundaries: [PhaseBoundary]
+    ) -> Int? {
+        boundaries.firstIndex {
+            $0.phase == phase && $0.sessionIndex == sessionIndex
+        }
     }
 
     private func waitForActivityFollowUp(
@@ -382,7 +490,7 @@ actor LiveActivityController {
                 } catch {
                     logger.error("activity request refused code=\((error as NSError).code, privacy: .public)")
                     guard error is LiveActivityBookingRefusal else {
-                        await retryMissingBookingsAfterRefusal(state: state)
+                        await reconcileWithoutBooking(state: state)
                         return
                     }
                     activities = await publisher.activities()
@@ -457,19 +565,32 @@ nonisolated private struct LiveActivityReconciliationRequest: Sendable {
     let policy: LiveActivityReconciliationPolicy
 }
 
+nonisolated private struct LiveActivityPhaseKey: Equatable, Sendable {
+    let phase: Phase
+    let sessionIndex: Int
+    let cycleRules: CycleRules
+    let upcomingBoundaries: [PhaseBoundary]
+
+    init?(state: TimerSyncState) {
+        guard !state.upcomingBoundaries.isEmpty else { return nil }
+        self.phase = state.phase
+        self.sessionIndex = state.sessionIndex
+        self.cycleRules = state.cycleRules
+        self.upcomingBoundaries = state.upcomingBoundaries
+    }
+}
+
 nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
     case transition(TimerEngine.TransitionKind)
     case launch
     case active(launchVisibleCardRequestWasRefused: Bool)
     case backgroundRefresh
-    case retryMissingBookings
 
     var mayCreateVisibleCard: Bool {
         switch self {
         case .launch: true
         case .active(let wasRefused): wasRefused
         case .backgroundRefresh: false
-        case .retryMissingBookings: false
         case .transition(let kind): switch kind {
         case .started, .startedNext, .reconciled: true
         case .resumed, .paused, .completed, .skipped, .reset, .reanchored: false
@@ -481,7 +602,6 @@ nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
         switch self {
         case .active: true
         case .launch, .backgroundRefresh: false
-        case .retryMissingBookings: true
         case .transition(let kind): switch kind {
         case .started, .resumed, .startedNext, .reconciled, .reanchored: true
         case .paused, .completed, .skipped, .reset: false
@@ -494,10 +614,6 @@ nonisolated private enum LiveActivityReconciliationPolicy: Sendable {
         return false
     }
 
-    var mayRecoverAfterCapacityRefusal: Bool {
-        if case .retryMissingBookings = self { return false }
-        return true
-    }
 }
 
 nonisolated private enum LiveActivityControllerEvent: Sendable {

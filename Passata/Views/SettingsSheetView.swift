@@ -163,13 +163,17 @@ struct SettingsSheetView: View {
     private var footer: some View {
         VStack(spacing: 3) {
             Text("Passata")
-            Text("Version 1.0")
+            Text("Version \(appVersion)")
         }
         .font(.system(size: footerFontSize))
         .foregroundStyle(.white.opacity(0.7))
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
+    }
+
+    private var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—"
     }
 
     private var durationConfirmationBinding: Binding<Bool> {

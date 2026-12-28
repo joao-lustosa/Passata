@@ -42,22 +42,27 @@ nonisolated final class SystemLiveActivityPublisher: LiveActivityPublishing {
     }
 
     func request(_ card: LiveActivityCardPlan) throws -> String {
-        let activity: Activity<PassataActivityAttributes>
-        if card.relevanceDate > .now {
-            activity = try Activity<PassataActivityAttributes>.request(
-                attributes: PassataActivityAttributes(),
-                content: Self.content(for: card),
-                style: .standard,
-                alertConfiguration: Self.alert(for: card.alertPhase ?? card.phase),
-                start: card.relevanceDate
-            )
-        } else {
-            activity = try Activity<PassataActivityAttributes>.request(
-                attributes: PassataActivityAttributes(),
-                content: Self.content(for: card)
-            )
+        do {
+            let activity: Activity<PassataActivityAttributes>
+            if card.relevanceDate > .now {
+                activity = try Activity<PassataActivityAttributes>.request(
+                    attributes: PassataActivityAttributes(),
+                    content: Self.content(for: card),
+                    style: .standard,
+                    alertConfiguration: Self.alert(for: card.alertPhase ?? card.phase),
+                    start: card.relevanceDate
+                )
+            } else {
+                activity = try Activity<PassataActivityAttributes>.request(
+                    attributes: PassataActivityAttributes(),
+                    content: Self.content(for: card)
+                )
+            }
+            return activity.id
+        } catch let error as ActivityAuthorizationError {
+            guard error == .targetMaximumExceeded || error == .globalMaximumExceeded else { throw error }
+            throw LiveActivityBookingRefusal.capacityLimit
         }
-        return activity.id
     }
 
     func update(activityID: String, card: LiveActivityCardPlan) async -> Bool {

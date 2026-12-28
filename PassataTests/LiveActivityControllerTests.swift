@@ -695,7 +695,8 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertEqual(publisher.snapshot().publications.first?.content?.followUp, .complete)
         XCTAssertEqual(
             publisher.snapshot().publications.dropFirst().compactMap { $0.content?.phase },
-            Array(schedule.boundaries.dropFirst().prefix(7).map(\.phase))
+            ([schedule.boundaries[1]] + stride(from: 2, to: 14, by: 2).map { schedule.boundaries[$0] })
+                .map(\.phase)
         )
     }
 
@@ -809,6 +810,55 @@ final class LiveActivityControllerTests: XCTestCase {
         XCTAssertEqual(snapshot.activityIDs, ["visible-break", "legacy-booking"])
         XCTAssertEqual(snapshot.publications.first?.content?.phase, .focus)
         XCTAssertEqual(snapshot.publications.first?.content?.followUp, .complete)
+    }
+
+    func testCapacityRefusalKeepsBookedPhasesAndUsesAnExistingCardForTheNextPhase() async {
+        let now = Date.now
+        let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
+        let schedule = PhaseSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: now.addingTimeInterval(120),
+            rules: rules,
+            durations: PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
+        )
+        let publisher = RecordingLiveActivityPublisher(capacityRefusingRequestNumbers: [6])
+        let controller = LiveActivityController(publisher: publisher)
+        let render = RenderState.running(phaseStart: now, phaseEnd: now.addingTimeInterval(120))
+
+        await controller.reconcileOnLaunch(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            status: .running,
+            render: render,
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries
+        )
+        await controller.reconcileWhenAppBecomesActive(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: render,
+            cycleRules: rules,
+            upcomingBoundaries: schedule.boundaries
+        )
+
+        let snapshot = publisher.snapshot()
+        XCTAssertEqual(snapshot.requestCount, 6, "The refused capacity request must not be retried unchanged.")
+        XCTAssertEqual(snapshot.requestFailureCount, 1)
+        XCTAssertEqual(snapshot.activityCount, 5)
+        XCTAssertEqual(snapshot.endCount, 0, "Valid phase bookings remain in place when fitting the cycle to capacity.")
+        XCTAssertEqual(snapshot.updateCount, 1)
+        XCTAssertEqual(snapshot.publications.last?.action, "update")
+        XCTAssertEqual(snapshot.publications.last?.content?.phase, .focus)
+        XCTAssertEqual(snapshot.publications.last?.content?.sessionIndex, 3)
+        XCTAssertEqual(snapshot.publications.last?.content?.followUp, .phase(
+            phase: .shortBreak,
+            sessionIndex: 3,
+            phaseStart: schedule.boundaries[4].phaseEnd,
+            phaseEnd: schedule.boundaries[5].phaseEnd
+        ))
     }
 
     func testPendingCurrentCardIsCancelledBeforeVisibleFallbackIsUpdated() async throws {
@@ -1444,6 +1494,7 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     private var publications: [Publication] = []
     private var failNextRequest: Bool
     private let refusingRequestNumbers: Set<Int>
+    private let capacityRefusingRequestNumbers: Set<Int>
     private var requestFailureCount = 0
     private var activeLookupCount = 0
     private var shouldSuspendNextActiveLookup = false
@@ -1455,10 +1506,12 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
     init(
         active: Bool = false,
         failNextRequest: Bool = false,
-        refusingRequestNumbers: Set<Int> = []
+        refusingRequestNumbers: Set<Int> = [],
+        capacityRefusingRequestNumbers: Set<Int> = []
     ) {
         self.failNextRequest = failNextRequest
         self.refusingRequestNumbers = refusingRequestNumbers
+        self.capacityRefusingRequestNumbers = capacityRefusingRequestNumbers
         if active { setActive(true) }
     }
 
@@ -1584,6 +1637,10 @@ nonisolated private final class RecordingLiveActivityPublisher: LiveActivityPubl
             let content = Self.content(for: card)
             let staleDate = card.staleDate
             publications.append(.init(action: "request", content: content, staleDate: staleDate))
+            if capacityRefusingRequestNumbers.contains(requestCount) {
+                requestFailureCount += 1
+                throw LiveActivityBookingRefusal.capacityLimit
+            }
             if failNextRequest || refusingRequestNumbers.contains(requestCount) {
                 failNextRequest = false
                 requestFailureCount += 1

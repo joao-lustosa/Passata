@@ -76,6 +76,10 @@ nonisolated struct LiveActivityCardUpdate: Equatable, Sendable {
     let card: LiveActivityCardPlan
 }
 
+nonisolated enum LiveActivityBookingRefusal: Error, Sendable {
+    case capacityLimit
+}
+
 nonisolated struct LiveActivityReconciliationPlan: Equatable, Sendable {
     let currentCard: LiveActivityCardPlan?
     let visibleActivityID: String?
@@ -107,7 +111,8 @@ nonisolated enum LiveActivityPlanner {
                 sessionsPerCycle: sessionsPerCycle,
                 cycleRules: cycleRules,
                 upcomingBoundaries: upcomingBoundaries,
-                maximumBookedCards: maximumBookedCards
+                maximumBookedCards: maximumBookedCards,
+                activities: activities
             )
             : []
         let currentCard = currentCard(
@@ -117,7 +122,14 @@ nonisolated enum LiveActivityPlanner {
             render: render,
             cycleRules: cycleRules,
             upcomingBoundaries: upcomingBoundaries,
-            hasDedicatedNextPhase: !futureCards.isEmpty,
+            hasDedicatedNextPhase: upcomingBoundaries.count > 1 && futureCards.contains {
+                $0.matchesOccurrence(of: phaseCard(
+                    at: 1,
+                    sessionsPerCycle: sessionsPerCycle,
+                    boundaries: upcomingBoundaries,
+                    followUp: nil
+                ))
+            },
             now: now
         )
         let desiredCards = [currentCard].compactMap { $0 } + futureCards
@@ -235,35 +247,93 @@ nonisolated enum LiveActivityPlanner {
         sessionsPerCycle: Int,
         cycleRules: CycleRules,
         upcomingBoundaries: [PhaseBoundary],
-        maximumBookedCards: Int
+        maximumBookedCards: Int,
+        activities: [LiveActivityActivitySnapshot]
     ) -> [LiveActivityCardPlan] {
-        let lastBookedBoundaryIndex = min(upcomingBoundaries.count - 1, max(0, maximumBookedCards))
-        guard lastBookedBoundaryIndex >= 1 else { return [] }
-        return (1...lastBookedBoundaryIndex).map { index in
-            let boundary = upcomingBoundaries[index]
-            let phaseStart = upcomingBoundaries[index - 1].phaseEnd
-            let hasDedicatedNextPhase = index < lastBookedBoundaryIndex
-            let nextPhaseFollowUp: PassataActivityFollowUp?
-            if index + 1 < upcomingBoundaries.count {
-                nextPhaseFollowUp = hasDedicatedNextPhase
-                    ? .complete
-                    : phaseFollowUp(at: index + 1, boundaries: upcomingBoundaries)
+        guard upcomingBoundaries.count > 1, maximumBookedCards > 0 else { return [] }
+        var groups = [[1]]
+        let remainingIndices = Array(2..<upcomingBoundaries.count)
+        let remainingSlots = max(0, maximumBookedCards - 1)
+        let coveredRemainingCount = min(remainingIndices.count, remainingSlots * 2)
+        let groupCount = min(remainingSlots, coveredRemainingCount)
+        let singlePhaseGroupCount = min(coveredRemainingCount, max(0, 2 * groupCount - coveredRemainingCount))
+        let singles = remainingIndices.prefix(singlePhaseGroupCount)
+        groups.append(contentsOf: singles.map { [$0] })
+        let pairedIndices = Array(remainingIndices.dropFirst(singlePhaseGroupCount).prefix(coveredRemainingCount - singlePhaseGroupCount))
+        for pairStart in stride(from: 0, to: pairedIndices.count, by: 2) {
+            let pairEnd = min(pairStart + 2, pairedIndices.count)
+            groups.append(Array(pairedIndices[pairStart..<pairEnd]))
+        }
+
+        let existingBoundaryIndices = Set((1..<upcomingBoundaries.count).filter { index in
+            let expected = phaseCard(
+                at: index,
+                sessionsPerCycle: sessionsPerCycle,
+                boundaries: upcomingBoundaries,
+                followUp: nil
+            )
+            return activities.contains { $0.card.matchesOccurrence(of: expected) }
+        })
+        for index in existingBoundaryIndices.sorted() {
+            if let groupIndex = groups.firstIndex(where: { $0.contains(index) }) {
+                if groups[groupIndex].first != index {
+                    let firstIndex = groups[groupIndex][0]
+                    groups.replaceSubrange(groupIndex...groupIndex, with: [[firstIndex], [index]])
+                }
             } else {
-                nextPhaseFollowUp = cycleRules.endsCycle(after: boundary.phase, sessionIndex: boundary.sessionIndex)
+                groups.append([index])
+                groups.sort { $0[0] < $1[0] }
+            }
+        }
+
+        while groups.count > maximumBookedCards {
+            guard let groupIndex = groups.indices.reversed().first(where: { group in
+                !groups[group].contains(where: existingBoundaryIndices.contains)
+            }) else { break }
+            groups.remove(at: groupIndex)
+        }
+
+        return groups.map { group in
+            let firstIndex = group[0]
+            let firstBoundary = upcomingBoundaries[firstIndex]
+            let followUp: PassataActivityFollowUp?
+            if group.count > 1 {
+                followUp = phaseFollowUp(at: group[1], boundaries: upcomingBoundaries)
+            } else if firstIndex + 1 < upcomingBoundaries.count {
+                followUp = groups.contains(where: { $0.contains(firstIndex + 1) })
+                    ? .complete
+                    : phaseFollowUp(at: firstIndex + 1, boundaries: upcomingBoundaries)
+            } else {
+                followUp = cycleRules.endsCycle(after: firstBoundary.phase, sessionIndex: firstBoundary.sessionIndex)
                     ? .complete
                     : .waiting
             }
-            let render = RenderState.running(phaseStart: phaseStart, phaseEnd: boundary.phaseEnd)
-            return LiveActivityCardPlan(
-                phase: boundary.phase,
-                sessionIndex: boundary.sessionIndex,
+            return phaseCard(
+                at: firstIndex,
                 sessionsPerCycle: sessionsPerCycle,
-                render: render,
-                followUp: nextPhaseFollowUp,
-                relevanceDate: phaseStart,
-                alertPhase: upcomingBoundaries[index - 1].phase
+                boundaries: upcomingBoundaries,
+                followUp: followUp
             )
         }
+    }
+
+    private static func phaseCard(
+        at index: Int,
+        sessionsPerCycle: Int,
+        boundaries: [PhaseBoundary],
+        followUp: PassataActivityFollowUp?
+    ) -> LiveActivityCardPlan {
+        let boundary = boundaries[index]
+        let phaseStart = boundaries[index - 1].phaseEnd
+        return LiveActivityCardPlan(
+            phase: boundary.phase,
+            sessionIndex: boundary.sessionIndex,
+            sessionsPerCycle: sessionsPerCycle,
+            render: .running(phaseStart: phaseStart, phaseEnd: boundary.phaseEnd),
+            followUp: followUp,
+            relevanceDate: phaseStart,
+            alertPhase: boundaries[index - 1].phase
+        )
     }
 
     private static func currentFollowUp(

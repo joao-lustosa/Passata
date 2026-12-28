@@ -329,7 +329,18 @@ actor LiveActivityController {
         for futureCard in plan.futureCardsToBook {
             guard let refusal = await request(futureCard) else { continue }
             logger.error("activity booking stopped after refusal code=\((refusal as NSError).code, privacy: .public)")
-            await letVisibleCardCarry(futureCard)
+            if refusal is LiveActivityBookingRefusal {
+                await recoverAfterCapacityRefusal(
+                    phase: phase,
+                    sessionIndex: sessionIndex,
+                    sessionsPerCycle: sessionsPerCycle,
+                    render: render,
+                    cycleRules: cycleRules,
+                    upcomingBoundaries: upcomingBoundaries
+                )
+            } else {
+                await letVisibleCardCarry(futureCard)
+            }
             break
         }
     }
@@ -349,7 +360,8 @@ actor LiveActivityController {
         render: RenderState,
         cycleRules: CycleRules,
         upcomingBoundaries: [PhaseBoundary],
-        activities: [LiveActivityActivitySnapshot]
+        activities: [LiveActivityActivitySnapshot],
+        maximumBookedCards: Int = LiveActivityPlanner.maximumBookedCards
     ) -> LiveActivityReconciliationPlan {
         LiveActivityPlanner.plan(
             phase: phase,
@@ -359,7 +371,8 @@ actor LiveActivityController {
             cycleRules: cycleRules,
             upcomingBoundaries: upcomingBoundaries,
             activities: activities,
-            now: .now
+            now: .now,
+            maximumBookedCards: maximumBookedCards
         )
     }
 
@@ -448,6 +461,99 @@ actor LiveActivityController {
         if await publisher.update(activityID: precedingActivity.id, card: fallback) {
             log(action: "carrying refused phase", card: fallback)
         }
+    }
+
+    private func recoverAfterCapacityRefusal(
+        phase: Phase,
+        sessionIndex: Int,
+        sessionsPerCycle: Int,
+        render: RenderState,
+        cycleRules: CycleRules,
+        upcomingBoundaries: [PhaseBoundary]
+    ) async {
+        var activities = await publisher.activities()
+        var maximumBookedCards = bookedFutureCardCount(
+            in: activities,
+            sessionsPerCycle: sessionsPerCycle,
+            upcomingBoundaries: upcomingBoundaries
+        )
+
+        for _ in 0...LiveActivityPlanner.maximumBookedCards {
+            let plan = makePlan(
+                phase: phase,
+                sessionIndex: sessionIndex,
+                sessionsPerCycle: sessionsPerCycle,
+                render: render,
+                cycleRules: cycleRules,
+                upcomingBoundaries: upcomingBoundaries,
+                activities: activities,
+                maximumBookedCards: maximumBookedCards
+            )
+
+            if let currentCard = plan.currentCard,
+               let visibleActivityID = plan.visibleActivityID,
+               !visibleActivityIsInSync(
+                   activityID: visibleActivityID,
+                   card: currentCard,
+                   activities: activities
+               ),
+               await publisher.update(activityID: visibleActivityID, card: currentCard) {
+                log(action: "updated visible after capacity refusal", card: currentCard)
+            }
+            for update in plan.bookedCardsToUpdate {
+                if await publisher.update(activityID: update.activityID, card: update.card) {
+                    log(action: "updated booked after capacity refusal", card: update.card)
+                }
+            }
+
+            var capacityWasRefusedAgain = false
+            for futureCard in plan.futureCardsToBook {
+                guard let refusal = await request(futureCard) else { continue }
+                guard refusal is LiveActivityBookingRefusal else {
+                    await letVisibleCardCarry(futureCard)
+                    return
+                }
+                activities = await publisher.activities()
+                let reducedCapacity = bookedFutureCardCount(
+                    in: activities,
+                    sessionsPerCycle: sessionsPerCycle,
+                    upcomingBoundaries: upcomingBoundaries
+                )
+                guard reducedCapacity < maximumBookedCards else { return }
+                maximumBookedCards = reducedCapacity
+                capacityWasRefusedAgain = true
+                break
+            }
+            guard capacityWasRefusedAgain else { return }
+        }
+    }
+
+    private func bookedFutureCardCount(
+        in activities: [LiveActivityActivitySnapshot],
+        sessionsPerCycle: Int,
+        upcomingBoundaries: [PhaseBoundary]
+    ) -> Int {
+        guard upcomingBoundaries.count > 1 else { return 0 }
+        return min(
+            LiveActivityPlanner.maximumBookedCards,
+            (1..<upcomingBoundaries.count).reduce(into: 0) { count, index in
+                let boundary = upcomingBoundaries[index]
+                let expected = LiveActivityCardPlan(
+                    phase: boundary.phase,
+                    sessionIndex: boundary.sessionIndex,
+                    sessionsPerCycle: sessionsPerCycle,
+                    render: .running(
+                        phaseStart: upcomingBoundaries[index - 1].phaseEnd,
+                        phaseEnd: boundary.phaseEnd
+                    ),
+                    followUp: nil,
+                    relevanceDate: upcomingBoundaries[index - 1].phaseEnd
+                )
+                if activities.contains(where: { $0.card.matchesOccurrence(of: expected) }) {
+                    count += 1
+                }
+            }
+        )
     }
 
     private func log(activities: [LiveActivityActivitySnapshot], context: String) {

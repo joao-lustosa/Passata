@@ -171,12 +171,128 @@ final class LiveActivityPlannerTests: XCTestCase {
         )
 
         XCTAssertEqual(plan.futureCardsToBook.count, 7)
-        let bookedBoundaries = Array(schedule.boundaries.dropFirst().prefix(7))
+        let bookedBoundaries = [schedule.boundaries[1]] + stride(from: 2, to: 14, by: 2).map {
+            schedule.boundaries[$0]
+        }
         XCTAssertEqual(plan.futureCardsToBook.map(\.phase), bookedBoundaries.map(\.phase))
         XCTAssertEqual(
             plan.futureCardsToBook.map(\.sessionIndex),
             bookedBoundaries.map(\.sessionIndex)
         )
+    }
+
+    func testPlannerFitsUpcomingPhasesWithinActivityLimitsWithoutDuplicates() throws {
+        let now = Date(timeIntervalSinceReferenceDate: 1_000)
+        let durations = PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
+        for sessions in [2, 4] {
+            for activityLimit in [1, 3, 5, 8] {
+                let rules = CycleRules(sessionsPerCycle: sessions, autoStartBreaks: true, autoStartFocus: true)
+                let schedule = PhaseSchedule(
+                    startingPhase: .focus,
+                    sessionIndex: 1,
+                    firstPhaseEnd: now.addingTimeInterval(120),
+                    rules: rules,
+                    durations: durations
+                )
+                let plan = LiveActivityPlanner.plan(
+                    phase: .focus,
+                    sessionIndex: 1,
+                    sessionsPerCycle: sessions,
+                    render: .running(phaseStart: now, phaseEnd: now.addingTimeInterval(120)),
+                    cycleRules: rules,
+                    upcomingBoundaries: schedule.boundaries,
+                    activities: [],
+                    now: now,
+                    maximumBookedCards: activityLimit - 1
+                )
+                let currentCard = try XCTUnwrap(plan.currentCard)
+                var representedPhases = ["\(currentCard.phase.rawValue)-\(currentCard.sessionIndex)"]
+                appendFollowUpPhase(currentCard.followUp, to: &representedPhases)
+                for card in plan.futureCardsToBook {
+                    representedPhases.append("\(card.phase.rawValue)-\(card.sessionIndex)")
+                    appendFollowUpPhase(card.followUp, to: &representedPhases)
+                }
+                let expectedCoverage = min(schedule.boundaries.count, max(2, 2 * (activityLimit - 1)))
+
+                XCTAssertLessThanOrEqual(plan.futureCardsToBook.count, activityLimit - 1)
+                XCTAssertEqual(representedPhases.count, Set(representedPhases).count, "Duplicate phase in cap \(activityLimit), sessions \(sessions).")
+                XCTAssertEqual(representedPhases.count, expectedCoverage, "Unexpected coverage at cap \(activityLimit), sessions \(sessions).")
+                if activityLimit > 1 {
+                    XCTAssertEqual(plan.futureCardsToBook.first?.phase, .shortBreak)
+                } else {
+                    XCTAssertEqual(currentCard.followUp, .phase(
+                        phase: .shortBreak,
+                        sessionIndex: 1,
+                        phaseStart: schedule.boundaries[0].phaseEnd,
+                        phaseEnd: schedule.boundaries[1].phaseEnd
+                    ))
+                }
+            }
+        }
+    }
+
+    func testPlannerKeepsFutureBookingsAtEveryBackgroundWakePhase() throws {
+        let start = Date(timeIntervalSinceReferenceDate: 1_000)
+        let rules = CycleRules(sessionsPerCycle: 4, autoStartBreaks: true, autoStartFocus: true)
+        let durations = PhaseDurations(focusSeconds: 120, shortBreakSeconds: 60, longBreakSeconds: 180)
+        let initialSchedule = PhaseSchedule(
+            startingPhase: .focus,
+            sessionIndex: 1,
+            firstPhaseEnd: start.addingTimeInterval(120),
+            rules: rules,
+            durations: durations
+        )
+        let initialPlan = LiveActivityPlanner.plan(
+            phase: .focus,
+            sessionIndex: 1,
+            sessionsPerCycle: 4,
+            render: .running(phaseStart: start, phaseEnd: initialSchedule.boundaries[0].phaseEnd),
+            cycleRules: rules,
+            upcomingBoundaries: initialSchedule.boundaries,
+            activities: [],
+            now: start
+        )
+        let initialCards = [try XCTUnwrap(initialPlan.currentCard)] + initialPlan.futureCardsToBook
+        let booked = initialCards.enumerated().map { index, card in
+            LiveActivityActivitySnapshot(
+                id: "phase-\(index)",
+                lifecycle: index == 0 ? .stale : .pending,
+                card: card
+            )
+        }
+
+        for currentIndex in 1..<initialSchedule.boundaries.count {
+            let currentBoundary = initialSchedule.boundaries[currentIndex]
+            let phaseStart = initialSchedule.boundaries[currentIndex - 1].phaseEnd
+            let wakeSchedule = PhaseSchedule(
+                startingPhase: currentBoundary.phase,
+                sessionIndex: currentBoundary.sessionIndex,
+                firstPhaseEnd: currentBoundary.phaseEnd,
+                rules: rules,
+                durations: durations
+            )
+            let activities = booked.enumerated().map { index, activity in
+                LiveActivityActivitySnapshot(
+                    id: activity.id,
+                    lifecycle: index < currentIndex ? .stale : index == currentIndex ? .active : .pending,
+                    card: activity.card
+                )
+            }
+            let plan = LiveActivityPlanner.plan(
+                phase: currentBoundary.phase,
+                sessionIndex: currentBoundary.sessionIndex,
+                sessionsPerCycle: 4,
+                render: .running(phaseStart: phaseStart, phaseEnd: currentBoundary.phaseEnd),
+                cycleRules: rules,
+                upcomingBoundaries: wakeSchedule.boundaries,
+                activities: activities,
+                now: phaseStart
+            )
+
+            XCTAssertEqual(plan.visibleActivityID, "phase-\(currentIndex)")
+            XCTAssertEqual(plan.bookedCardsToCancel, [], "Future bookings were canceled at phase boundary \(currentIndex).")
+            XCTAssertEqual(plan.futureCardsToBook, [], "A valid phase card was re-requested at boundary \(currentIndex).")
+        }
     }
 
     func testBookedCardAlertDescribesThePhaseThatJustEnded() throws {
@@ -352,5 +468,10 @@ final class LiveActivityPlannerTests: XCTestCase {
         boundaries: [PhaseBoundary]
     ) -> PassataActivityFollowUp {
         boundaries.count > 1 || rules.endsCycle(after: phase, sessionIndex: session) ? .complete : .waiting
+    }
+
+    private func appendFollowUpPhase(_ followUp: PassataActivityFollowUp?, to phases: inout [String]) {
+        guard case .phase(let phase, let sessionIndex, _, _) = followUp else { return }
+        phases.append("\(phase.rawValue)-\(sessionIndex)")
     }
 }

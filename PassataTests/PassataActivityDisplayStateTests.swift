@@ -1,4 +1,4 @@
-#if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+#if canImport(ActivityKit) && !os(macOS)
 import ActivityKit
 import Foundation
 import XCTest

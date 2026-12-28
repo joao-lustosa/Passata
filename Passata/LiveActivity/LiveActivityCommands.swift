@@ -1,4 +1,4 @@
-#if canImport(ActivityKit) && canImport(AppIntents) && !os(macOS) && !os(visionOS)
+#if canImport(ActivityKit) && canImport(AppIntents) && !os(macOS)
 import ActivityKit
 import AppIntents
 

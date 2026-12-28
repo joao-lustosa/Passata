@@ -8,7 +8,7 @@ final class TimerRuntime {
     let engine: TimerEngine
     let phaseCompletionController: PhaseCompletionController
 
-    #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+    #if canImport(ActivityKit) && !os(macOS)
     let liveActivityController: LiveActivityController
 
     var liveActivityCommands: LiveActivityCommands {
@@ -96,7 +96,7 @@ final class TimerRuntime {
         let store = TimerSettingsStore(persister: UserDefaultsSettingsStore())
         let phaseCompletionController = PhaseCompletionController(notifier: SystemPhaseCompletionNotifier())
         let feedback = SystemCompletionFeedback()
-        #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+        #if canImport(ActivityKit) && !os(macOS)
         let liveActivityController = LiveActivityController(publisher: SystemLiveActivityPublisher())
         self.liveActivityController = liveActivityController
         #endif
@@ -126,7 +126,7 @@ final class TimerRuntime {
                 after: phase,
                 sessionIndex: sessionIndex
             )
-            #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+            #if canImport(ActivityKit) && !os(macOS)
             liveActivityController.submit(
                 phase: phase,
                 sessionIndex: sessionIndex,
@@ -150,7 +150,7 @@ final class TimerRuntime {
                 cycleRules: engine.cycleRules,
                 notificationChoices: store.settings.notificationChoices
             )
-            #if os(iOS) && canImport(ActivityKit) && !os(visionOS)
+            #if os(iOS) && canImport(ActivityKit)
             Self.keepActivityUpdatesRunningUntilQueuesFlush(
                 liveActivityController: liveActivityController,
                 phaseCompletionController: phaseCompletionController
@@ -211,7 +211,7 @@ final class TimerRuntime {
             break
         }
 
-        #if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+        #if canImport(ActivityKit) && !os(macOS)
         liveActivityController.submitLaunchReconciliation(
             phase: engine.phase,
             sessionIndex: engine.sessionIndex,

@@ -1,4 +1,4 @@
-#if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+#if canImport(ActivityKit) && !os(macOS)
 import ActivityKit
 #endif
 import Foundation
@@ -19,7 +19,7 @@ private struct PhaseOccurrence: Hashable {
     }
 }
 
-#if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+#if canImport(ActivityKit) && !os(macOS)
 @MainActor
 final class LiveActivityControllerTests: XCTestCase {
     func testLimitedStorePreservesCoverageAcrossStartPhaseChangesAndRefreshes() async throws {
@@ -1784,7 +1784,7 @@ private func waitForSuspendedFakeOperation(_ condition: @escaping () -> Bool) as
     XCTFail("Timed out waiting for the fake operation to suspend")
 }
 
-#if canImport(ActivityKit) && !os(macOS) && !os(visionOS)
+#if canImport(ActivityKit) && !os(macOS)
 @MainActor
 private final class LiveActivityTestClock: DateProviding {
     var now = Date(timeIntervalSinceReferenceDate: 100)

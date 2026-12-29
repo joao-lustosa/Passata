@@ -6,16 +6,18 @@ script_directory="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repository_root="$(cd "$script_directory/.." && pwd)"
 export_options="$script_directory/TestFlightExportOptions.plist"
 mode=""
+platform="ios"
 requested_build_number=""
 requested_marketing_version=""
 
 usage() {
     cat <<'EOF'
-Usage: Scripts/upload-testflight.sh --dry-run [--build-number NUMBER] [--marketing-version VERSION]
-       Scripts/upload-testflight.sh --upload [--build-number NUMBER] [--marketing-version VERSION]
+Usage: Scripts/upload-testflight.sh --dry-run [--platform ios|macos] [--build-number NUMBER] [--marketing-version VERSION]
+       Scripts/upload-testflight.sh --upload [--platform ios|macos] [--build-number NUMBER] [--marketing-version VERSION]
 
 --dry-run archives and exports locally without uploading.
 --upload exports directly to App Store Connect and requires explicit approval.
+--platform selects the app platform; ios is the default.
 EOF
 }
 
@@ -28,6 +30,14 @@ while (($#)); do
             fi
             mode="$1"
             shift
+            ;;
+        --platform)
+            (($# >= 2)) || { echo "--platform requires ios or macos." >&2; exit 2; }
+            case "$2" in
+                ios|macos) platform="$2" ;;
+                *) echo "Platform must be ios or macos." >&2; exit 2 ;;
+            esac
+            shift 2
             ;;
         --build-number)
             (($# >= 2)) || { echo "--build-number requires a value." >&2; exit 2; }
@@ -56,6 +66,17 @@ if [[ -z "$mode" ]]; then
     exit 2
 fi
 
+case "$platform" in
+    ios)
+        sdk="iphoneos"
+        destination="generic/platform=iOS"
+        ;;
+    macos)
+        sdk="macosx"
+        destination="generic/platform=macOS"
+        ;;
+esac
+
 if [[ -n "$requested_build_number" ]]; then
     [[ "$requested_build_number" =~ ^[0-9]+$ ]] || { echo "Build number must be a positive integer." >&2; exit 2; }
     [[ ! "$requested_build_number" =~ ^0+$ ]] || { echo "Build number must be greater than zero." >&2; exit 2; }
@@ -80,7 +101,7 @@ signing_arguments=(
 if [[ -n "$requested_build_number" ]]; then
     build_number="$requested_build_number"
 else
-    if ! build_settings="$(xcodebuild -project "$repository_root/Passata.xcodeproj" -scheme Passata -configuration Release -sdk iphoneos -showBuildSettings 2>/dev/null)"; then
+    if ! build_settings="$(xcodebuild -project "$repository_root/Passata.xcodeproj" -scheme Passata -configuration Release -sdk "$sdk" -showBuildSettings 2>/dev/null)"; then
         echo "Could not read Xcode build settings to determine CURRENT_PROJECT_VERSION." >&2
         exit 1
     fi
@@ -110,6 +131,35 @@ run_xcodebuild() {
         sed -e "s/${ASC_KEY_ID}/[REDACTED]/g" -e "s/${ASC_ISSUER_ID}/[REDACTED]/g" "$log_path" >&2
         return "$result"
     fi
+}
+
+validate_macos_app() {
+    local app_bundle="$1"
+    local app_description="$2"
+    local app_info="$app_bundle/Contents/Info.plist"
+    local entitlements_path="$temporary_directory/${app_description// /-}-entitlements.plist"
+
+    [[ -f "$app_info" ]] || { echo "$app_description Info.plist was not found." >&2; return 1; }
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$app_info")" == "false" ]] || {
+        echo "$app_description does not declare ITSAppUsesNonExemptEncryption as NO." >&2
+        return 1
+    }
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSApplicationCategoryType' "$app_info")" == "public.app-category.productivity" ]] || {
+        echo "$app_description does not declare the productivity App Store category." >&2
+        return 1
+    }
+    if [[ -e "$app_bundle/Contents/PlugIns/PassataWidgetExtension.appex" ]]; then
+        echo "$app_description unexpectedly contains the iOS widget extension." >&2
+        return 1
+    fi
+    if ! codesign -d --entitlements :- "$app_bundle" >"$entitlements_path" 2>/dev/null; then
+        echo "Could not inspect $app_description entitlements." >&2
+        return 1
+    fi
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.app-sandbox' "$entitlements_path" 2>/dev/null)" == "true" ]] || {
+        echo "$app_description does not carry the App Sandbox entitlement." >&2
+        return 1
+    }
 }
 
 update_project_build_number() {
@@ -174,25 +224,33 @@ run_xcodebuild "$temporary_directory/archive.log" \
     -project "$repository_root/Passata.xcodeproj" \
     -scheme Passata \
     -configuration Release \
-    -destination 'generic/platform=iOS' \
+    -destination "$destination" \
     -archivePath "$archive_path" \
     -derivedDataPath "$temporary_directory/DerivedData" \
     "${signing_arguments[@]}" \
     "${archive_overrides[@]}" \
     archive
 
-app_info="$archive_path/Products/Applications/Passata.app/Info.plist"
-widget_info="$archive_path/Products/Applications/Passata.app/PlugIns/PassataWidgetExtension.appex/Info.plist"
+app_bundle="$archive_path/Products/Applications/Passata.app"
+app_info="$app_bundle/Info.plist"
+widget_info="$app_bundle/PlugIns/PassataWidgetExtension.appex/Info.plist"
+if [[ "$platform" == "macos" ]]; then
+    app_info="$app_bundle/Contents/Info.plist"
+fi
 [[ -f "$app_info" ]] || { echo "Archived app Info.plist was not found." >&2; exit 1; }
-[[ -f "$widget_info" ]] || { echo "Archived widget extension Info.plist was not found." >&2; exit 1; }
 [[ "$(/usr/libexec/PlistBuddy -c 'Print :ITSAppUsesNonExemptEncryption' "$app_info")" == "false" ]] || {
     echo "Archived app does not declare ITSAppUsesNonExemptEncryption as NO." >&2
     exit 1
 }
-[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$widget_info")" == "Passata" ]] || {
-    echo "Archived widget extension does not declare CFBundleDisplayName as Passata." >&2
-    exit 1
-}
+if [[ "$platform" == "ios" ]]; then
+    [[ -f "$widget_info" ]] || { echo "Archived widget extension Info.plist was not found." >&2; exit 1; }
+    [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$widget_info")" == "Passata" ]] || {
+        echo "Archived widget extension does not declare CFBundleDisplayName as Passata." >&2
+        exit 1
+    }
+else
+    validate_macos_app "$app_bundle" "Archived Mac app"
+fi
 
 if [[ "$mode" == "--dry-run" ]]; then
     run_xcodebuild "$temporary_directory/export.log" \
@@ -201,8 +259,24 @@ if [[ "$mode" == "--dry-run" ]]; then
         -exportPath "$export_path" \
         -exportOptionsPlist "$export_options" \
         "${signing_arguments[@]}"
+    if [[ "$platform" == "macos" ]]; then
+        exported_app="$(find "$export_path" -type d -name 'Passata.app' -print -quit)"
+        if [[ -z "$exported_app" ]]; then
+            exported_package="$(find "$export_path" -maxdepth 2 -type f -name '*.pkg' -print -quit)"
+            if [[ -n "$exported_package" ]]; then
+                expanded_export_path="$temporary_directory/expanded-export"
+                if ! pkgutil --expand-full "$exported_package" "$expanded_export_path" >/dev/null 2>&1; then
+                    echo "Could not inspect the exported Mac App Store package." >&2
+                    exit 1
+                fi
+                exported_app="$(find "$expanded_export_path" -type d -name 'Passata.app' -print -quit)"
+            fi
+        fi
+        [[ -n "$exported_app" ]] || { echo "Exported Mac app bundle was not found." >&2; exit 1; }
+        validate_macos_app "$exported_app" "Exported Mac app"
+    fi
     actual_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_info")"
-    echo "Dry run succeeded: version ${requested_marketing_version:-$actual_version}, build $build_number. No upload was performed."
+    echo "Dry run succeeded for $platform: version ${requested_marketing_version:-$actual_version}, build $build_number. No upload was performed."
 else
     upload_options="$temporary_directory/UploadExportOptions.plist"
     cp "$export_options" "$upload_options"

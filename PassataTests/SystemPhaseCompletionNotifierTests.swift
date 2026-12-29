@@ -12,8 +12,14 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         center.status = .notDetermined
         let notifier = SystemPhaseCompletionNotifier(center: center)
 
-        await schedule(notifier, at: deadline, phase: .focus)
+        let initialResult = await schedule(notifier, at: deadline, phase: .focus)
+        XCTAssertEqual(initialResult, .authorizationRequired)
 
+        XCTAssertEqual(center.requestAuthorizationCallCount, 0)
+        let authorizationGranted = await notifier.requestAuthorization()
+        XCTAssertTrue(authorizationGranted)
+        let scheduledResult = await schedule(notifier, at: deadline, phase: .focus)
+        XCTAssertEqual(scheduledResult, .completed)
         XCTAssertEqual(center.requestAuthorizationCallCount, 1)
         XCTAssertEqual(center.addedRequests.count, 1)
         let request = try XCTUnwrap(center.addedRequests.first)
@@ -36,7 +42,11 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         center.status = .notDetermined
         center.requestAuthorizationResult = .success(false)
 
-        await schedule(SystemPhaseCompletionNotifier(center: center), at: deadline, phase: .focus)
+        let notifier = SystemPhaseCompletionNotifier(center: center)
+        let scheduleResult = await schedule(notifier, at: deadline, phase: .focus)
+        XCTAssertEqual(scheduleResult, .authorizationRequired)
+        let authorizationGranted = await notifier.requestAuthorization()
+        XCTAssertFalse(authorizationGranted)
 
         XCTAssertEqual(center.requestAuthorizationCallCount, 1)
         XCTAssertTrue(center.addedRequests.isEmpty)
@@ -47,7 +57,11 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         center.status = .notDetermined
         center.requestAuthorizationResult = .failure(TestError.unavailable)
 
-        await schedule(SystemPhaseCompletionNotifier(center: center), at: deadline, phase: .focus)
+        let notifier = SystemPhaseCompletionNotifier(center: center)
+        let scheduleResult = await schedule(notifier, at: deadline, phase: .focus)
+        XCTAssertEqual(scheduleResult, .authorizationRequired)
+        let authorizationGranted = await notifier.requestAuthorization()
+        XCTAssertFalse(authorizationGranted)
 
         XCTAssertEqual(center.requestAuthorizationCallCount, 1)
         XCTAssertTrue(center.addedRequests.isEmpty)
@@ -216,7 +230,7 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
         XCTAssertEqual(center.addedRequests.last?.content.title, "Break complete")
     }
 
-    private func schedule(_ notifier: SystemPhaseCompletionNotifier, at deadline: Date, phase: Phase) async {
+    private func schedule(_ notifier: SystemPhaseCompletionNotifier, at deadline: Date, phase: Phase) async -> PhaseCompletionScheduleResult {
         await notifier.scheduleChain(
             [PhaseBoundary(phase: phase, sessionIndex: 1, phaseEnd: deadline)],
             cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle),
@@ -228,7 +242,7 @@ final class SystemPhaseCompletionNotifierTests: XCTestCase {
 }
 
 private extension SystemPhaseCompletionNotifier {
-    func scheduleChain(_ boundaries: [PhaseBoundary]) async {
+    func scheduleChain(_ boundaries: [PhaseBoundary]) async -> PhaseCompletionScheduleResult {
         await scheduleChain(
             boundaries,
             cycleRules: CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle),
@@ -248,7 +262,9 @@ nonisolated private final class FakeUserNotificationScheduling: UserNotification
     func authorizationStatus() async -> UNAuthorizationStatus { status }
     func requestAuthorization() async throws -> Bool {
         requestAuthorizationCallCount += 1
-        return try requestAuthorizationResult.get()
+        let granted = try requestAuthorizationResult.get()
+        if granted { status = .authorized }
+        return granted
     }
     func add(_ request: UNNotificationRequest) async throws {
         addedRequests.append(request)

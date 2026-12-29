@@ -8,6 +8,7 @@ struct PhaseColours {
 
 enum PassataPalette {
     static let background = Color("PassataBackground")
+    static let durationValidationText = Color.white
 
     static func accent(for phase: Phase) -> Color {
         switch phase {

@@ -3,7 +3,12 @@ import Foundation
 actor PhaseCompletionController {
     private let notifier: any PhaseCompletionNotifying
     private let relay = StateChangeRelay<PhaseCompletionControllerEvent>()
-    private var latestRunningSchedule: (boundaries: [PhaseBoundary], cycleRules: CycleRules)?
+    private var latestRunningSchedule: (
+        boundaries: [PhaseBoundary],
+        cycleRules: CycleRules,
+        choices: PhaseNotificationChoices
+    )?
+    private var authorizationRequestInFlight = false
 
     init(notifier: any PhaseCompletionNotifying = SystemPhaseCompletionNotifier()) {
         self.notifier = notifier
@@ -16,6 +21,8 @@ actor PhaseCompletionController {
                     await self.handle(stateChange)
                 case .choicesChanged(let choices):
                     await self.applyNotificationChoices(choices)
+                case .authorizationCompleted(let granted):
+                    await self.authorizationRequestCompleted(granted: granted)
                 case .flush(let completion):
                     completion.resume()
                 }
@@ -49,24 +56,16 @@ actor PhaseCompletionController {
         switch event.kind {
         case .started, .resumed, .startedNext:
             guard case .running = event.state.render else { return }
-            latestRunningSchedule = (event.state.upcomingBoundaries, event.state.cycleRules)
-            await notifier.scheduleChain(
-                event.state.upcomingBoundaries,
-                cycleRules: event.state.cycleRules,
-                choices: event.notificationChoices
-            )
+            latestRunningSchedule = (event.state.upcomingBoundaries, event.state.cycleRules, event.notificationChoices)
+            await scheduleLatestRunningChain()
         case .reanchored, .reconciled:
             guard case .running = event.state.render else {
                 latestRunningSchedule = nil
                 await notifier.cancelPending()
                 return
             }
-            latestRunningSchedule = (event.state.upcomingBoundaries, event.state.cycleRules)
-            await notifier.scheduleChain(
-                event.state.upcomingBoundaries,
-                cycleRules: event.state.cycleRules,
-                choices: event.notificationChoices
-            )
+            latestRunningSchedule = (event.state.upcomingBoundaries, event.state.cycleRules, event.notificationChoices)
+            await scheduleLatestRunningChain()
         case .completed where event.state.continuesAutomatically:
             break
         case .paused, .reset, .skipped, .completed:
@@ -76,12 +75,34 @@ actor PhaseCompletionController {
     }
 
     private func applyNotificationChoices(_ choices: PhaseNotificationChoices) async {
+        guard latestRunningSchedule != nil else { return }
+        latestRunningSchedule?.choices = choices
+        await scheduleLatestRunningChain()
+    }
+
+    private func scheduleLatestRunningChain() async {
         guard let latestRunningSchedule else { return }
-        await notifier.scheduleChain(
+        let result = await notifier.scheduleChain(
             latestRunningSchedule.boundaries,
             cycleRules: latestRunningSchedule.cycleRules,
-            choices: choices
+            choices: latestRunningSchedule.choices
         )
+        guard result == .authorizationRequired, !authorizationRequestInFlight else { return }
+        authorizationRequestInFlight = true
+        Task { [weak self] in
+            await self?.requestAuthorizationAndSubmitResult()
+        }
+    }
+
+    private func requestAuthorizationAndSubmitResult() async {
+        let granted = await notifier.requestAuthorization()
+        relay.submit(.authorizationCompleted(granted))
+    }
+
+    private func authorizationRequestCompleted(granted: Bool) async {
+        authorizationRequestInFlight = false
+        guard granted else { return }
+        await scheduleLatestRunningChain()
     }
 }
 
@@ -94,5 +115,6 @@ nonisolated private struct PhaseCompletionEvent: Sendable {
 nonisolated private enum PhaseCompletionControllerEvent: Sendable {
     case stateChange(PhaseCompletionEvent)
     case choicesChanged(PhaseNotificationChoices)
+    case authorizationCompleted(Bool)
     case flush(CheckedContinuation<Void, Never>)
 }

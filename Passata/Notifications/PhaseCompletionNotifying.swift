@@ -1,12 +1,18 @@
 import Foundation
 import UserNotifications
 
+nonisolated enum PhaseCompletionScheduleResult: Equatable, Sendable {
+    case completed
+    case authorizationRequired
+}
+
 protocol PhaseCompletionNotifying {
     nonisolated func scheduleChain(
         _ boundaries: [PhaseBoundary],
         cycleRules: CycleRules,
         choices: PhaseNotificationChoices
-    ) async
+    ) async -> PhaseCompletionScheduleResult
+    nonisolated func requestAuthorization() async -> Bool
     nonisolated func cancelPending() async
 }
 
@@ -22,18 +28,18 @@ nonisolated struct SystemPhaseCompletionNotifier: PhaseCompletionNotifying {
         _ boundaries: [PhaseBoundary],
         cycleRules: CycleRules,
         choices: PhaseNotificationChoices
-    ) async {
+    ) async -> PhaseCompletionScheduleResult {
         center.removePendingNotificationRequests(withIdentifiers: notificationIdentifiers)
         let selectedBoundaries = boundaries.filter { boundary in
             let kind = PhaseNotificationKind.forCompletedBoundary(boundary, cycleRules: cycleRules)
             return choices.isEnabled(for: kind)
         }
-        guard !selectedBoundaries.isEmpty else { return }
+        guard !selectedBoundaries.isEmpty else { return .completed }
         let status = await center.authorizationStatus()
         if status == .notDetermined {
-            guard (try? await center.requestAuthorization()) == true else { return }
+            return .authorizationRequired
         } else if status == .denied {
-            return
+            return .completed
         }
 
         for (index, boundary) in selectedBoundaries.prefix(notificationIdentifiers.count).enumerated() {
@@ -59,6 +65,11 @@ nonisolated struct SystemPhaseCompletionNotifier: PhaseCompletionNotifying {
             )
             try? await center.add(request)
         }
+        return .completed
+    }
+
+    func requestAuthorization() async -> Bool {
+        (try? await center.requestAuthorization()) == true
     }
 
     func cancelPending() async {

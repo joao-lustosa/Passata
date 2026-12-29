@@ -2,57 +2,72 @@ import SwiftUI
 
 struct ProgressRingView: View {
     let engine: TimerEngine
-
-    let showsCaption: Bool
+    let showsHintInsideRing: Bool
+    var sessionCaption: String? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
 
-    private var accent: Color { PassataPalette.accent(for: engine.phase) }
+    private var colours: PhaseColours {
+        PassataPalette.colours(for: engine.phase)
+    }
 
-    private var progress: Double {
-        let duration = engine.currentPhaseDuration
-        guard duration > 0 else { return 0 }
-        return min(1, max(0, 1 - Double(engine.remainingSeconds) / Double(duration)))
+    private var remainingFraction: Double {
+        RemainingRingProgress.fraction(
+            remainingSeconds: engine.remainingSeconds,
+            phaseDurationSeconds: engine.currentPhaseDuration
+        )
     }
 
     var body: some View {
         ZStack {
             Circle()
-                .strokeBorder(PassataPalette.track, lineWidth: 10)
-            ZStack {
-                Circle()
-                    .inset(by: 5)
-                    .trim(from: 0, to: progress)
-                    .stroke(accent, style: StrokeStyle(lineWidth: 10, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .animation(
-                        engine.status == .idle
-                            ? PassataMotion.ringReset(reduceMotion: reduceMotion)
-                            : PassataMotion.ringProgress(reduceMotion: reduceMotion),
-                        value: progress
-                    )
-                    .id(engine.phase)
-                    .transition(.opacity)
-            }
-            .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
+                .strokeBorder(
+                    RingTrackColor.resolve(background: colours.background, scheme: colorScheme, reduceTransparency: reduceTransparency),
+                    lineWidth: 12
+                )
+            Circle()
+                .inset(by: 6)
+                .trim(from: 0, to: remainingFraction)
+                .stroke(.white, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(
+                    engine.status == .idle
+                        ? PassataMotion.ringReset(reduceMotion: reduceMotion)
+                        : PassataMotion.ringProgress(reduceMotion: reduceMotion),
+                    value: remainingFraction
+                )
+                .animation(PassataMotion.phaseChange(reduceMotion: reduceMotion), value: engine.phase)
 
-            VStack(spacing: 4) {
-                Text(engine.phase.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(accent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.35)
+            VStack(spacing: 8) {
                 Text(engine.remainingSeconds.asClockString)
-                    .font(.system(size: 80, weight: .light))
+                    .font(.system(size: 82, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .tracking(-2)
-                    .foregroundStyle(PassataPalette.ink)
+                    .foregroundStyle(.white)
                     .lineLimit(1)
                     .minimumScaleFactor(0.2)
-                if showsCaption {
-                    PhaseCaptionView(engine: engine)
+                    .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+                    .animation(
+                        reduceMotion ? nil : .linear(duration: 0.45),
+                        value: engine.remainingSeconds
+                    )
+                if showsHintInsideRing {
+                    if let hint = TimerHintCopy.text(phase: engine.phase, status: engine.status) {
+                        Text(hint)
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                    }
+                }
+                if let sessionCaption {
+                    Text(sessionCaption)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.6)
+                        .minimumScaleFactor(0.7)
                 }
             }
             .padding(.horizontal, 24)
@@ -64,32 +79,35 @@ struct ProgressRingView: View {
     }
 }
 
-struct PhaseCaptionView: View {
-    let engine: TimerEngine
-
-    var body: some View {
-        if engine.status == .paused {
-            Text("Paused")
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(PassataPalette.ink)
-        } else {
-            Text(engine.phase.nextPhaseCaption(
-                sessionIndex: engine.sessionIndex, sessionsPerCycle: engine.sessionsPerCycle
-            ))
-            .font(.subheadline)
-            .foregroundStyle(PassataPalette.ink2)
+enum TimerHintCopy {
+    static func text(phase: Phase, status: RunStatus) -> String? {
+        switch status {
+        case .idle:
+            String(localized: "Ready when you are")
+        case .running where phase == .focus:
+            String(localized: "Stay with it")
+        case .running:
+            String(localized: "Breathe")
+        case .paused:
+            String(localized: "Paused")
+        case .complete:
+            nil
         }
     }
 }
 
 #Preview("Paused focus ring") {
-    let engine = TimerEngine(durationProvider: PreviewDurationProvider(), persister: NoOpTimerStateStore())
+    let previewDefaults = UserDefaults(suiteName: "Passata.Previews")!
+    let engine = TimerEngine(
+        durationProvider: PreviewDurationProvider(),
+        persister: UserDefaultsJSONStore<TimerSnapshot>(defaults: previewDefaults, key: "timer-state")
+    )
     engine.start()
     engine.pause()
 
-    return ProgressRingView(engine: engine, showsCaption: true)
+    return ProgressRingView(engine: engine, showsHintInsideRing: true)
         .padding(28)
-        .background(Color("PassataBackground"))
+        .background(PassataPalette.colours(for: .focus).background)
 }
 
 private struct PreviewDurationProvider: DurationProviding {

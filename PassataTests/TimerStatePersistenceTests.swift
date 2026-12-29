@@ -15,10 +15,10 @@ func saveAndLoadRoundTripPreservesEverySnapshotField(snapshot: TimerSnapshot) th
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let key = "timer-state"
-    let writer = UserDefaultsTimerStateStore(defaults: defaults, key: key)
+    let writer = UserDefaultsJSONStore<TimerSnapshot>(defaults: defaults, key: key)
     writer.save(snapshot)
     #expect(defaults.data(forKey: key) != nil)
-    let reader = UserDefaultsTimerStateStore(defaults: defaults, key: key)
+    let reader = UserDefaultsJSONStore<TimerSnapshot>(defaults: defaults, key: key)
     let loaded = try #require(reader.load())
     #expect(loaded.phase == snapshot.phase)
     #expect(loaded.status == snapshot.status)
@@ -34,7 +34,7 @@ func missingKeyReturnsNilAndFallsBackToFreshTimer() throws {
     let suite = "PassataTests.TimerStatePersistence." + UUID().uuidString
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
-    let store = UserDefaultsTimerStateStore(defaults: defaults, key: "timer-state")
+    let store = UserDefaultsJSONStore<TimerSnapshot>(defaults: defaults, key: "timer-state")
     #expect(store.load() == nil)
 }
 
@@ -50,10 +50,10 @@ func malformedDataFallsBackToFreshTimer(_ value: any Sendable) throws {
     let defaults = try #require(UserDefaults(suiteName: suite))
     defer { defaults.removePersistentDomain(forName: suite) }
     let key = "timer-state"
-    let store = UserDefaultsTimerStateStore(defaults: defaults, key: key)
+    let store = UserDefaultsJSONStore<TimerSnapshot>(defaults: defaults, key: key)
     defaults.set(value, forKey: key)
     #expect(store.load() == nil)
-    let engine = TimerEngine(durationProvider: PersistenceDurationProvider(), persister: store)
+    let engine = TimerEngine(durationProvider: TestDurationProvider(durations: .classic), persister: store)
     #expect(engine.phase == .focus)
     #expect(engine.status == .idle)
     #expect(engine.sessionIndex == 1)
@@ -120,10 +120,10 @@ func preEditableRunningAndPausedSnapshotsRestoreWithSafeDurationFallback() throw
         pausedRemaining: nil
     )
     defaults.set(try JSONEncoder().encode(legacyRunningSnapshot), forKey: key)
-    let timerStateStore = UserDefaultsTimerStateStore(defaults: defaults, key: key)
+    let timerStateStore = UserDefaultsJSONStore<TimerSnapshot>(defaults: defaults, key: key)
     let runningEngine = TimerEngine(
-        durationProvider: PersistenceDurationProvider(),
-        dateProvider: PersistenceTestClock(now: now),
+        durationProvider: TestDurationProvider(durations: .classic),
+        dateProvider: TestDateProvider(now: now),
         persister: timerStateStore
     )
     #expect(runningEngine.status == .running)
@@ -141,8 +141,8 @@ func preEditableRunningAndPausedSnapshotsRestoreWithSafeDurationFallback() throw
     )
     defaults.set(try JSONEncoder().encode(legacyPausedSnapshot), forKey: key)
     let pausedEngine = TimerEngine(
-        durationProvider: PersistenceDurationProvider(),
-        dateProvider: PersistenceTestClock(now: now),
+        durationProvider: TestDurationProvider(durations: .classic),
+        dateProvider: TestDateProvider(now: now),
         persister: timerStateStore
     )
     #expect(pausedEngine.status == .paused)
@@ -164,9 +164,9 @@ func malformedTimerStateIsPreservedBeforeAnOrdinarySave(_ value: any Sendable) t
     defer { defaults.removePersistentDomain(forName: suite) }
     let key = "timer-state"
     defaults.set(value, forKey: key)
-    let store = UserDefaultsTimerStateStore(defaults: defaults, key: key)
+    let store = UserDefaultsJSONStore<TimerSnapshot>(defaults: defaults, key: key)
 
-    let engine = TimerEngine(durationProvider: PersistenceDurationProvider(), persister: store)
+    let engine = TimerEngine(durationProvider: TestDurationProvider(durations: .classic), persister: store)
     engine.start()
 
     let archived = try #require(defaults.object(forKey: key + ".unreadable"))
@@ -177,15 +177,4 @@ func malformedTimerStateIsPreservedBeforeAnOrdinarySave(_ value: any Sendable) t
     #expect(decoded.phase == .focus)
     #expect(decoded.status == .running)
     #expect(decoded.sessionIndex == 1)
-}
-
-private struct PersistenceDurationProvider: DurationProviding {
-    func duration(for phase: Phase) -> Int {
-        PhaseDurations.classic.seconds(for: phase)
-    }
-}
-
-private final class PersistenceTestClock: DateProviding {
-    var now: Date
-    init(now: Date) { self.now = now }
 }

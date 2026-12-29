@@ -1,43 +1,40 @@
 import SwiftUI
 
 struct DynamicIslandExpandedView: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
 
-    private var accent: Color { PassataPalette.accent(for: state.phase) }
+    private var accent: Color { PassataPalette.colours(for: state.phase).onBlack }
 
     var body: some View {
-        VStack(spacing: 8) {
-            LiveActivityTimeText(render: state.render)
-                .font(.system(size: 44, weight: .light))
-                .monospacedDigit()
-                .foregroundStyle(accent)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: 48)
-                .overlay(alignment: .trailing) {
-                    if case .paused = state.render {
-                        Text("Paused").font(.caption.weight(.semibold)).foregroundStyle(.white)
-                    }
-                }
-            LiveActivityLinearProgressBar(render: state.render, accent: accent, track: PassataPalette.activityTrack)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 0) {
+                LiveActivityTimeText(render: state.render)
+                    .font(.system(size: 48, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(accent)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                LiveActivityControlsView(state: state, surface: .dynamicIsland)
+                    .frame(width: 104, height: 48)
+            }
+            .frame(height: 48)
+            LiveActivityLinearProgressBar(render: state.render, accent: accent, track: .white.opacity(0.2))
                 .frame(height: 6)
         }
     }
 
     var phaseLabel: some View {
         Text(state.phase.displayName)
-            .font(.system(size: 13, weight: .semibold))
+            .font(.system(size: 15, weight: .bold))
             .foregroundStyle(accent)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
     }
 
-    var sessionCaption: some View {
-        Text(state.phase.sessionCaption(
-            sessionIndex: state.sessionIndex, sessionsPerCycle: state.sessionsPerCycle
-        ))
-        .font(.caption2)
+    var statusLabel: some View {
+        LiveActivityContextLabel(state: state)
+        .font(.system(size: 15, weight: .bold))
         .foregroundStyle(.white.opacity(0.7))
         .lineLimit(1)
         .minimumScaleFactor(0.7)
@@ -45,18 +42,20 @@ struct DynamicIslandExpandedView: View {
 }
 
 #Preview("Dynamic Island expanded progress states") {
-    let now = Date()
-    let states = [
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .idle(phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200))),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .paused(remainingSeconds: 600, phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .complete)
-    ]
-
     return VStack(spacing: 12) {
-        ForEach(Array(states.enumerated()), id: \.offset) { _, state in
-            DynamicIslandExpandedView(state: state)
-                .background(.black)
+        ForEach(Array(LiveActivityPreviewStates.all.enumerated()), id: \.offset) { _, state in
+            let view = DynamicIslandExpandedView(state: state)
+            VStack(spacing: 8) {
+                HStack {
+                    view.phaseLabel
+                    Spacer()
+                    view.statusLabel
+                }
+                view
+            }
+            .padding(16)
+            .frame(width: 358, alignment: .leading)
+            .background(.black)
         }
     }
 }

@@ -83,4 +83,12 @@ enum DurationBounds {
     static let longBreak = 30...3_600
     static let sessionsPerCycle = 1...12
     static let stepSeconds = 60
+
+    static func range(for phase: Phase) -> ClosedRange<Int> {
+        switch phase {
+        case .focus: focus
+        case .shortBreak: shortBreak
+        case .longBreak: longBreak
+        }
+    }
 }

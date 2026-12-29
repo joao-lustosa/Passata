@@ -1,12 +1,21 @@
 import SwiftUI
 
 struct DynamicIslandMinimalView: View {
-    let state: PassataActivityAttributes.ContentState
-
-    private var accent: Color { PassataPalette.accent(for: state.phase) }
+    let state: PassataActivityDisplayState
 
     var body: some View {
-        ActivityProgressView(render: state.render, accent: accent)
-            .frame(width: 19, height: 19)
+        LiveActivitySmallProgressRing(state: state)
+    }
+}
+
+struct LiveActivitySmallProgressRing: View {
+    let state: PassataActivityDisplayState
+
+    var body: some View {
+        ActivityProgressView(
+            render: state.render,
+            accent: PassataPalette.colours(for: state.phase).onBlack
+        )
+        .frame(width: 19, height: 19)
     }
 }

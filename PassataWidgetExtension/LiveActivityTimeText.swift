@@ -11,7 +11,25 @@ struct LiveActivityTimeText: View {
         case let .idle(seconds), let .paused(seconds, _):
             Text(seconds.asClockString)
         case .complete:
-            Text("0:00")
+            Text(verbatim: "0:00")
+        }
+    }
+}
+
+struct LiveActivityContextLabel: View {
+    let state: PassataActivityDisplayState
+
+    @ViewBuilder
+    var body: some View {
+        switch state.render {
+        case .running:
+            Text(state.phase.sessionCaption(sessionIndex: state.sessionIndex, sessionsPerCycle: state.sessionsPerCycle))
+        case .idle:
+            Text("Waiting")
+        case .paused:
+            Text("Paused")
+        case .complete:
+            Text("Complete")
         }
     }
 }

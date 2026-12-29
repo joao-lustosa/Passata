@@ -56,6 +56,11 @@ if [[ -z "$mode" ]]; then
     exit 2
 fi
 
+if [[ -n "$requested_build_number" ]]; then
+    [[ "$requested_build_number" =~ ^[0-9]+$ ]] || { echo "Build number must be a positive integer." >&2; exit 2; }
+    [[ ! "$requested_build_number" =~ ^0+$ ]] || { echo "Build number must be greater than zero." >&2; exit 2; }
+fi
+
 if [[ -z "${ASC_KEY_ID:-}" || -z "${ASC_ISSUER_ID:-}" ]]; then
     echo "Set ASC_KEY_ID and ASC_ISSUER_ID by sourcing ~/.appstoreconnect/passata.env." >&2
     exit 1
@@ -73,7 +78,6 @@ signing_arguments=(
 )
 
 if [[ -n "$requested_build_number" ]]; then
-    [[ "$requested_build_number" =~ ^[0-9]+$ ]] || { echo "Build number must be a positive integer." >&2; exit 2; }
     build_number="$requested_build_number"
 else
     if ! build_settings="$(xcodebuild -project "$repository_root/Passata.xcodeproj" -scheme Passata -configuration Release -sdk iphoneos -showBuildSettings 2>/dev/null)"; then
@@ -162,30 +166,20 @@ update_project_build_number() {
 }
 
 echo "Archiving Passata at build $build_number."
+archive_overrides=(CURRENT_PROJECT_VERSION="$build_number")
 if [[ -n "$requested_marketing_version" ]]; then
-    run_xcodebuild "$temporary_directory/archive.log" \
-        -project "$repository_root/Passata.xcodeproj" \
-        -scheme Passata \
-        -configuration Release \
-        -destination 'generic/platform=iOS' \
-        -archivePath "$archive_path" \
-        -derivedDataPath "$temporary_directory/DerivedData" \
-        "${signing_arguments[@]}" \
-        CURRENT_PROJECT_VERSION="$build_number" \
-        MARKETING_VERSION="$requested_marketing_version" \
-        archive
-else
-    run_xcodebuild "$temporary_directory/archive.log" \
-        -project "$repository_root/Passata.xcodeproj" \
-        -scheme Passata \
-        -configuration Release \
-        -destination 'generic/platform=iOS' \
-        -archivePath "$archive_path" \
-        -derivedDataPath "$temporary_directory/DerivedData" \
-        "${signing_arguments[@]}" \
-        CURRENT_PROJECT_VERSION="$build_number" \
-        archive
+    archive_overrides+=(MARKETING_VERSION="$requested_marketing_version")
 fi
+run_xcodebuild "$temporary_directory/archive.log" \
+    -project "$repository_root/Passata.xcodeproj" \
+    -scheme Passata \
+    -configuration Release \
+    -destination 'generic/platform=iOS' \
+    -archivePath "$archive_path" \
+    -derivedDataPath "$temporary_directory/DerivedData" \
+    "${signing_arguments[@]}" \
+    "${archive_overrides[@]}" \
+    archive
 
 app_info="$archive_path/Products/Applications/Passata.app/Info.plist"
 widget_info="$archive_path/Products/Applications/Passata.app/PlugIns/PassataWidgetExtension.appex/Info.plist"

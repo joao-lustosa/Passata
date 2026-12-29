@@ -1,14 +1,14 @@
 import SwiftUI
 
+struct PhaseColours {
+    let background: Color
+    let glow: Color
+    let onBlack: Color
+}
+
 enum PassataPalette {
     static let background = Color("PassataBackground")
-    static let surface = Color("PassataSurface")
-    static let track = Color("PassataTrack")
-    static let ink = Color("PassataInk")
-    static let ink2 = Color("PassataInk2")
-    static let onAccent = Color("PassataOnAccent")
-    static let activityBackground = Color("PassataActivityBackground")
-    static let activityTrack = Color("PassataActivityTrack")
+    static let durationValidationText = Color.white
 
     static func accent(for phase: Phase) -> Color {
         switch phase {
@@ -18,11 +18,24 @@ enum PassataPalette {
         }
     }
 
-    static func accentDeep(for phase: Phase) -> Color {
+    static func colours(for phase: Phase) -> PhaseColours {
+        let assetName = colourAssetName(for: phase)
+        return PhaseColours(
+            background: Color("\(assetName)Base"),
+            glow: Color("\(assetName)Glow"),
+            onBlack: Color("\(assetName)OnBlack")
+        )
+    }
+
+    static func backgroundAssetName(for phase: Phase) -> String {
+        "\(colourAssetName(for: phase))Base"
+    }
+
+    private static func colourAssetName(for phase: Phase) -> String {
         switch phase {
-        case .focus: Color("PassataFocusDeep")
-        case .shortBreak: Color("PassataShortBreakDeep")
-        case .longBreak: Color("PassataLongBreakDeep")
+        case .focus: "TomatoPuree"
+        case .shortBreak: "LushMeadow"
+        case .longBreak: "ClassicBlue"
         }
     }
 }

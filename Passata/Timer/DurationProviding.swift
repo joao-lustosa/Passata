@@ -1,8 +1,10 @@
 protocol DurationProviding {
     func duration(for phase: Phase) -> Int
-    var sessionsPerCycle: Int { get }
+    var cycleRules: CycleRules { get }
 }
 
 extension DurationProviding {
-    var sessionsPerCycle: Int { TimerSettings.classicSessionsPerCycle }
+    var cycleRules: CycleRules {
+        CycleRules(sessionsPerCycle: TimerSettings.classicSessionsPerCycle)
+    }
 }

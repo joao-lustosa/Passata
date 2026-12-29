@@ -1,13 +1,10 @@
 import SwiftUI
 
 struct DynamicIslandCompactLeadingView: View {
-    let state: PassataActivityAttributes.ContentState
-
-    private var accent: Color { PassataPalette.accent(for: state.phase) }
+    let state: PassataActivityDisplayState
 
     var body: some View {
-        ActivityProgressView(render: state.render, accent: accent)
-            .frame(width: 19, height: 19)
+        LiveActivitySmallProgressRing(state: state)
             .padding(.leading, 4)
             .padding(.trailing, 2)
     }
@@ -21,7 +18,7 @@ struct ActivityProgressView: View {
     var body: some View {
         switch render {
         case let .running(phaseStart, phaseEnd):
-            ProgressView(timerInterval: phaseStart...phaseEnd, countsDown: false) {
+            ProgressView(timerInterval: phaseStart...phaseEnd, countsDown: true) {
                 EmptyView()
             } currentValueLabel: {
                 EmptyView()
@@ -51,16 +48,8 @@ struct DeterminateCircularProgressView: View {
 }
 
 #Preview("Compact progress states") {
-    let now = Date()
-    let states = [
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .idle(phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200))),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .paused(remainingSeconds: 600, phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .complete)
-    ]
-
     return VStack(spacing: 12) {
-        ForEach(Array(states.enumerated()), id: \.offset) { _, state in
+        ForEach(Array(LiveActivityPreviewStates.all.enumerated()), id: \.offset) { _, state in
             DynamicIslandCompactLeadingView(state: state)
                 .background(.black)
         }
@@ -68,14 +57,14 @@ struct DeterminateCircularProgressView: View {
 }
 
 struct DynamicIslandCompactTrailingView: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
     let isDynamicIslandLimitedInWidth: Bool
 
     var body: some View {
         timeText
             .font(.system(size: 15, weight: .semibold))
             .monospacedDigit()
-            .foregroundStyle(PassataPalette.accent(for: state.phase))
+            .foregroundStyle(PassataPalette.colours(for: state.phase).onBlack)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
             .multilineTextAlignment(.trailing)
@@ -84,11 +73,12 @@ struct DynamicIslandCompactTrailingView: View {
 
     @ViewBuilder
     private var timeText: some View {
-        if isDynamicIslandLimitedInWidth {
-            LiveActivityLimitedWidthCountdown(render: state.render)
-        } else if case let .running(phaseStart, phaseEnd) = state.render {
+        if case let .running(phaseStart, phaseEnd) = state.render {
             // The host updates this discrete format; it also stops at zero after expiry.
             Text(.currentDate, format: CompactCountdownFormat.timerStyle(countingDownIn: phaseStart..<phaseEnd))
+        } else if isDynamicIslandLimitedInWidth,
+                  let label = CompactCountdownFormat.limitedWidthStaticLabel(for: state.render) {
+            Text(label)
         } else {
             LiveActivityTimeText(render: state.render)
         }
@@ -97,7 +87,7 @@ struct DynamicIslandCompactTrailingView: View {
 
 @available(iOS 27.0, *)
 struct DynamicIslandLimitedWidthCompactTrailingView: View {
-    let state: PassataActivityAttributes.ContentState
+    let state: PassataActivityDisplayState
 
     @Environment(\.isDynamicIslandLimitedInWidth) private var isDynamicIslandLimitedInWidth
 

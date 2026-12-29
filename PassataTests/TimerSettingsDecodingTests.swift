@@ -13,10 +13,36 @@ func preEditableDurationsBlobMigratesMinutesAndIgnoresPreset() throws {
 
     #expect(settings.durations == PhaseDurations(focusSeconds: 42 * 60, shortBreakSeconds: 7 * 60, longBreakSeconds: 20 * 60))
     #expect(settings.sessionsPerCycle == TimerSettings.classicSessionsPerCycle)
-    #expect(settings.autoStartNext == false)
+    #expect(!settings.autoStartBreaks)
+    #expect(!settings.autoStartFocus)
+    #expect(settings.longBreakEnabled)
     #expect(settings.soundOn == false)
     #expect(settings.hapticsOn == false)
     #expect(settings.respectSilentMode)
+}
+
+@Test(arguments: [
+    (#"{"autoStartNext":true}"#, true),
+    (#"{"autoStartNext":false}"#, false),
+    (#"{}"#, true)
+])
+@MainActor
+func legacyAutoStartSettingMigratesToBothNewSettings(json: String, expected: Bool) throws {
+    let settings = try JSONDecoder().decode(TimerSettings.self, from: Data(json.utf8))
+
+    #expect(settings.autoStartBreaks == expected)
+    #expect(settings.autoStartFocus == expected)
+}
+
+@Test
+@MainActor
+func newAutoStartSettingsOverrideTheLegacyValueIndependently() throws {
+    let json = Data(#"{"autoStartNext":false,"autoStartBreaks":true,"autoStartFocus":false}"#.utf8)
+
+    let settings = try JSONDecoder().decode(TimerSettings.self, from: json)
+
+    #expect(settings.autoStartBreaks)
+    #expect(!settings.autoStartFocus)
 }
 
 @Test
@@ -31,10 +57,46 @@ func preEditableSettingsBlobLoadsThroughUserDefaultsStore() throws {
         forKey: key
     )
 
-    let store = TimerSettingsStore(persister: UserDefaultsSettingsStore(defaults: defaults, key: key))
+    let store = TimerSettingsStore(persister: UserDefaultsJSONStore<TimerSettings>(defaults: defaults, key: key))
 
     #expect(store.settings.durations == PhaseDurations(focusSeconds: 2_520, shortBreakSeconds: 420, longBreakSeconds: 1_200))
     #expect(store.settings.sessionsPerCycle == TimerSettings.classicSessionsPerCycle)
+}
+
+@Test(arguments: ["dusk", "ocean"])
+@MainActor
+func legacyColourThemeIsIgnoredWhileOtherSettingsArePreserved(_ legacyTheme: String) throws {
+    let suite = "PassataTests.LegacyColourTheme." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let key = "timer-settings"
+    let data = try JSONSerialization.data(withJSONObject: [
+        "durations": ["focusSeconds": 2_520, "shortBreakSeconds": 480, "longBreakSeconds": 1_200],
+        "sessionsPerCycle": 5,
+        "autoStartBreaks": false,
+        "autoStartFocus": true,
+        "longBreakEnabled": false,
+        "colourTheme": legacyTheme,
+        "backgroundMotion": "gentle",
+        "keepScreenAwake": true,
+        "soundOn": false,
+        "hapticsOn": false,
+        "respectSilentMode": false
+    ])
+    defaults.set(data, forKey: key)
+
+    let store = TimerSettingsStore(persister: UserDefaultsJSONStore<TimerSettings>(defaults: defaults, key: key))
+
+    #expect(store.settings.durations == PhaseDurations(focusSeconds: 2_520, shortBreakSeconds: 480, longBreakSeconds: 1_200))
+    #expect(store.settings.sessionsPerCycle == 5)
+    #expect(!store.settings.autoStartBreaks)
+    #expect(store.settings.autoStartFocus)
+    #expect(!store.settings.longBreakEnabled)
+    #expect(store.settings.backgroundMotion == .gentle)
+    #expect(store.settings.keepScreenAwake)
+    #expect(!store.settings.soundOn)
+    #expect(!store.settings.hapticsOn)
+    #expect(!store.settings.respectSilentMode)
 }
 
 @Test
@@ -70,26 +132,37 @@ func timerSettingsEncodingRoundTrips() throws {
     var expected = TimerSettings()
     expected.durations = PhaseDurations(focusSeconds: 2_522, shortBreakSeconds: 445, longBreakSeconds: 1_202)
     expected.sessionsPerCycle = 7
-    expected.autoStartNext = false
+    expected.autoStartBreaks = false
+    expected.autoStartFocus = true
+    expected.longBreakEnabled = false
+    expected.backgroundMotion = .gentle
+    expected.keepScreenAwake = true
     expected.soundOn = false
     expected.hapticsOn = false
 
-    let decoded = try JSONDecoder().decode(TimerSettings.self, from: JSONEncoder().encode(expected))
+    let encoded = try JSONEncoder().encode(expected)
+    let object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+    let decoded = try JSONDecoder().decode(TimerSettings.self, from: encoded)
 
     #expect(decoded == expected)
+    #expect(object["autoStartNext"] == nil)
 }
 
 @Test
 @MainActor
 func everyMissingTimerSettingsFieldDefaultsIndependently() throws {
-    let json = Data(#"{"durations":{"focusSeconds":2520,"shortBreakSeconds":420,"longBreakSeconds":1200},"sessionsPerCycle":6,"autoStartNext":false,"soundOn":false,"hapticsOn":false,"respectSilentMode":false}"#.utf8)
+    let json = Data(#"{"durations":{"focusSeconds":2520,"shortBreakSeconds":420,"longBreakSeconds":1200},"sessionsPerCycle":6,"autoStartBreaks":false,"autoStartFocus":false,"longBreakEnabled":false,"soundOn":false,"hapticsOn":false,"respectSilentMode":false}"#.utf8)
     let decoder = JSONDecoder()
     let defaults = TimerSettings()
     let originalObject = try #require(JSONSerialization.jsonObject(with: json) as? [String: Any])
 
     let topLevelCases: [(String, (inout TimerSettings) -> Void)] = [
         ("sessionsPerCycle", { $0.sessionsPerCycle = defaults.sessionsPerCycle }),
-        ("autoStartNext", { $0.autoStartNext = defaults.autoStartNext }),
+        ("autoStartBreaks", { $0.autoStartBreaks = defaults.autoStartBreaks }),
+        ("autoStartFocus", { $0.autoStartFocus = defaults.autoStartFocus }),
+        ("longBreakEnabled", { $0.longBreakEnabled = defaults.longBreakEnabled }),
+        ("backgroundMotion", { $0.backgroundMotion = defaults.backgroundMotion }),
+        ("keepScreenAwake", { $0.keepScreenAwake = defaults.keepScreenAwake }),
         ("soundOn", { $0.soundOn = defaults.soundOn }),
         ("hapticsOn", { $0.hapticsOn = defaults.hapticsOn }),
         ("respectSilentMode", { $0.respectSilentMode = defaults.respectSilentMode }),
@@ -122,6 +195,17 @@ func everyMissingTimerSettingsFieldDefaultsIndependently() throws {
     }
 }
 
+@Test
+@MainActor
+func unknownBackgroundMotionUsesTheDefault() throws {
+    let settings = try JSONDecoder().decode(
+        TimerSettings.self,
+        from: Data(#"{"backgroundMotion":"unknown-motion"}"#.utf8)
+    )
+
+    #expect(settings.backgroundMotion == TimerSettings().backgroundMotion)
+}
+
 @Test(arguments: [
     "not stored as Data",
     Data("not JSON".utf8)
@@ -133,10 +217,10 @@ func malformedSettingsArePreservedAndCanBeReplacedByAnOrdinarySave(_ value: any 
     defer { defaults.removePersistentDomain(forName: suite) }
     let key = "timer-settings"
     defaults.set(value, forKey: key)
-    let persister = UserDefaultsSettingsStore(defaults: defaults, key: key)
+    let persister = UserDefaultsJSONStore<TimerSettings>(defaults: defaults, key: key)
     let store = TimerSettingsStore(persister: persister)
 
-    store.toggleSound()
+    store.setSoundOn(false)
 
     let archived = try #require(defaults.object(forKey: key + ".unreadable"))
     #expect((archived as? Data) == (value as? Data))
@@ -146,6 +230,7 @@ func malformedSettingsArePreservedAndCanBeReplacedByAnOrdinarySave(_ value: any 
     #expect(decoded.soundOn == false)
     #expect(decoded.durations == .classic)
     #expect(decoded.sessionsPerCycle == TimerSettings.classicSessionsPerCycle)
-    #expect(decoded.autoStartNext)
+    #expect(decoded.autoStartBreaks)
+    #expect(decoded.autoStartFocus)
     #expect(decoded.hapticsOn)
 }

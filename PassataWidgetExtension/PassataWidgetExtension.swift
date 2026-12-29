@@ -6,42 +6,46 @@ import WidgetKit
 struct PassataWidgetExtension: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: PassataActivityAttributes.self) { context in
-            LockScreenView(state: context.state)
-                .activityBackgroundTint(PassataPalette.activityBackground)
+            let state = context.state.displayed(at: .now, isStale: context.isStale)
+            LockScreenView(state: state)
+                .activityBackgroundTint(
+                    PassataPalette.colours(for: state.phase).background
+                )
                 .environment(\.colorScheme, .dark)
         } dynamicIsland: { context in
-            DynamicIsland {
+            let state = context.state.displayed(at: .now, isStale: context.isStale)
+            return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    DynamicIslandExpandedView(state: context.state)
+                    DynamicIslandExpandedView(state: state)
                         .phaseLabel
                         .padding(.leading, 8)
                         .environment(\.colorScheme, .dark)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    DynamicIslandExpandedView(state: context.state)
-                        .sessionCaption
+                    DynamicIslandExpandedView(state: state)
+                        .statusLabel
                         .padding(.trailing, 8)
                         .environment(\.colorScheme, .dark)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    DynamicIslandExpandedView(state: context.state)
+                    DynamicIslandExpandedView(state: state)
                         .environment(\.colorScheme, .dark)
                         .padding(.horizontal, 8)
                         .padding(.bottom, 8)
                 }
             } compactLeading: {
-                DynamicIslandCompactLeadingView(state: context.state)
+                DynamicIslandCompactLeadingView(state: state)
                     .environment(\.colorScheme, .dark)
             } compactTrailing: {
                 if #available(iOS 27.0, *) {
-                    DynamicIslandLimitedWidthCompactTrailingView(state: context.state)
+                    DynamicIslandLimitedWidthCompactTrailingView(state: state)
                         .environment(\.colorScheme, .dark)
                 } else {
-                    DynamicIslandCompactTrailingView(state: context.state, isDynamicIslandLimitedInWidth: false)
+                    DynamicIslandCompactTrailingView(state: state, isDynamicIslandLimitedInWidth: false)
                         .environment(\.colorScheme, .dark)
                 }
             } minimal: {
-                DynamicIslandMinimalView(state: context.state)
+                DynamicIslandMinimalView(state: state)
                     .environment(\.colorScheme, .dark)
             }
         }
@@ -49,21 +53,9 @@ struct PassataWidgetExtension: Widget {
 }
 
 #Preview("Minimal progress states") {
-    let now = Date()
-    let states = [
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .idle(phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .running(phaseStart: now.addingTimeInterval(-300), phaseEnd: now.addingTimeInterval(1200))),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .paused(remainingSeconds: 600, phaseDurationSeconds: 1500)),
-        PassataActivityAttributes.ContentState(phase: .focus, sessionIndex: 1, sessionsPerCycle: 4, render: .complete)
-    ]
-
     return HStack(spacing: 12) {
-        ForEach(Array(states.enumerated()), id: \.offset) { _, state in
-            ActivityProgressView(
-                render: state.render,
-                accent: PassataPalette.accent(for: state.phase)
-            )
-            .frame(width: 19, height: 19)
+        ForEach(Array(LiveActivityPreviewStates.all.enumerated()), id: \.offset) { _, state in
+            LiveActivitySmallProgressRing(state: state)
             .padding(8)
             .background(.black)
         }

@@ -71,16 +71,18 @@ xcodebuild -scheme Passata \
 
 ## TestFlight releases
 
-Set up the local App Store Connect environment and API key, then run a dry run to archive and export locally without uploading:
+Set up the local App Store Connect environment and API key, then run a dry run to archive and export locally without uploading. iOS is the default platform; pass `--platform macos` for the Mac app:
 
 ```sh
 Scripts/upload-testflight.sh --dry-run
+Scripts/upload-testflight.sh --dry-run --platform macos
 ```
 
-After explicit approval to release, upload with:
+After explicit approval to release, upload the selected platform with:
 
 ```sh
 Scripts/upload-testflight.sh --upload
+Scripts/upload-testflight.sh --upload --platform macos
 ```
 
 The upload uses the next project build number by default; the script also accepts `--build-number` and `--marketing-version` overrides.
